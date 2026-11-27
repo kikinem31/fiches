@@ -119,14 +119,15 @@ h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;line-height:1.1
 .cta small{color:#6A6690;font-weight:700}
 .chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .chips.two{grid-template-columns:repeat(2,minmax(0,1fr))}
-.chips>:nth-child(2) svg{background:linear-gradient(135deg,#8C8AA8,#5B6478)}
+.chips>:nth-child(1) svg{background:linear-gradient(135deg,#FF5C8A,#FF8E3C)}
+.chips>:nth-child(3) svg{background:linear-gradient(135deg,#8C8AA8,#5B6478)}
 .mixtop{border:0;border-radius:22px;padding:16px 18px;display:flex;align-items:center;gap:14px;color:#fff;cursor:pointer;text-align:left;background:linear-gradient(135deg,#FF5C8A,#FF8E3C);box-shadow:0 10px 26px rgba(255,92,138,.35);width:100%}
 .mixtop svg{width:30px;height:30px;padding:10px;box-sizing:content-box;border-radius:16px;background:rgba(255,255,255,.22);flex:none}
 .mixtop b{display:block;font-family:var(--f-display);font-size:1.25rem}
 .mixtop small{font-weight:700;opacity:.92}
 .chips>*{display:flex;flex-direction:column;align-items:center;gap:6px;border:0;border-radius:18px;padding:12px 6px;font-weight:800;background:var(--surface);box-shadow:var(--shadow);cursor:pointer;font-size:.85rem;text-align:center}
 .chips svg{width:24px;height:24px;padding:8px;box-sizing:content-box;border-radius:12px;color:#fff}
-.chips>:nth-child(1) svg{background:linear-gradient(135deg,#2BB3FF,#4D6BFF)}
+.chips>:nth-child(2) svg{background:linear-gradient(135deg,#2BB3FF,#4D6BFF)}
 .mbar{height:8px;border-radius:999px;background:var(--surface2);overflow:hidden;margin-top:8px}
 .mbar i{display:block;height:100%;border-radius:999px;background:var(--c,var(--accent));transition:width .5s}
 .tile .mbar{background:rgba(255,255,255,.28);margin-top:10px}
@@ -635,7 +636,6 @@ function viewHome() {
   app.innerHTML = `<div class="wrap" style="padding-top:calc(env(safe-area-inset-top,0px) + 12px)">
     <div class="top">${LOGO}<h1>${total ? hello + ' 👋' : 'Mes Fiches'}<small>${total ? `${plural(total, 'fiche', 'fiches')} · ${plural(S.subjects.length, 'matière', 'matières')}` : 'Tes fiches de révision, rangées par année'}</small></h1>
       ${total ? `<button class="pill ${st ? (doneToday ? 'hot' : '') : 'cold'}" data-act="streakInfo" aria-label="Série de ${st} jours">🔥 ${st}</button>` : ''}</div>
-    ${total && cy && countYear(cy.id) ? `<button class="mixtop" data-act="mix">${I.mix}<span><b>Révision mixte</b><small>Toutes les matières de ${esc(cy.name)}${cy.label ? ' · ' + esc(cy.label) : ''} mélangées</small></span></button>` : ''}
     ${total ? `<div class="hcard">
       <div class="lvl"><div class="badge"><div style="text-align:center"><small>Niv.</small>${L.lvl}</div></div>
         <div class="info"><b>${L.title}</b><div class="xpbar"><i style="width:${L.cur / L.need * 100}%"></i></div><div class="xp">${L.cur} / ${L.need} XP · ${S.game.xp} XP au total</div></div></div>
@@ -647,7 +647,7 @@ function viewHome() {
     ${installEvt ? `<button class="banner" data-act="install" style="border:0;text-align:left;cursor:pointer;--warn:#6C4DFF">${I.install.replace('<svg', '<svg width="26" height="26"')}<span style="flex:1">Installer l’appli sur l’écran d’accueil</span></button>` : ''}
     ${needBackup ? `<div class="banner"><span style="flex:1">${S.lastBackup ? 'Ta dernière sauvegarde date du ' + fmtDate(S.lastBackup) + '.' : 'Tu n’as encore jamais sauvegardé tes fiches.'} Pense à en faire une.</span><a class="btn" href="#/backup">Sauvegarder</a></div>` : ''}
     ${Drive.on && Drive.m.needAuth && Drive.m.dirty ? `<div class="banner"><span style="flex:1">La sauvegarde Google Drive attend une reconnexion.</span><button class="btn" data-act="driveNow">Reconnecter</button></div>` : ''}
-    ${total ? `<div class="chips two"><a href="#/print">${I.print}Imprimer</a><a href="#/backup">${I.gear}Paramètres</a></div>` : ''}
+    ${total ? `<div class="chips"><button data-act="mix">${I.mix}Révision mixte</button><a href="#/print">${I.print}Imprimer</a><a href="#/backup">${I.gear}Paramètres</a></div>` : ''}
     <div class="sec-title"><h2>Mes années</h2></div>
     ${ys.length ? `<div class="list">${ys.map(y => {
       const subs = subjectsOf(y.id);
@@ -720,13 +720,13 @@ function viewYear(id) {
   const subs = subjectsOf(id);
   app.innerHTML = bar(y.name, '/', {sub: y.label || '', color: y.color, actions: `<button class="icon-btn" data-act="yearMenu" data-id="${id}" aria-label="Options">${I.more}</button>`}) + `
   <div class="wrap">
+    ${countYear(id) ? `<button class="mixtop" data-act="mixYear" data-id="${id}">${I.mix}<span><b>Révision mixte</b><small>Toutes les matières de ${esc(y.name)} mélangées · ${plural(countYear(id), 'fiche', 'fiches')}</small></span></button>` : ''}
     ${subs.length ? '' : '<p class="hint" style="font-size:1rem">Ajoute tes matières : Maths, Français, Histoire…</p>'}
     <div class="tiles">${subs.map(s => `<a class="tile" href="#/s/${s.id}" style="--c:${s.color};--on:${onColor(s.color)}">
       <span class="em">${s.emoji}</span><span><b>${esc(s.name)}</b><br><small>${plural(topicsOf(s.id).length, 'sujet', 'sujets')} · ${plural(countSubject(s.id), 'fiche', 'fiches')}</small>${countSubject(s.id) ? mbar(topicIdsOfSubject(s.id).flatMap(cardsOf)) : ''}</span>
       <button class="icon-btn more" data-act="subjectMenu" data-id="${s.id}" aria-label="Options">${I.more}</button></a>`).join('')}
       <button class="tile addtile" data-act="newSubject" data-id="${id}">${I.plus.replace('<svg', '<svg width="28" height="28"')}Matière</button>
     </div>
-    ${subs.length ? `<button class="btn block" data-act="mixYear" data-id="${id}">${I.mix}Révision mixte de l’année</button>` : ''}
   </div>`;
 }
 ACT.mixYear = ({id}) => openMix(topicIdsOfYear(id).filter(t => countTopic(t)), id);
