@@ -281,6 +281,12 @@ h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;line-height:1.1
 .spend .mbar i{background:var(--good)}
 .spend.over .mbar i{background:var(--bad)}.spend.over b{color:var(--bad)}
 
+.chip.due{background:color-mix(in srgb,var(--warn) 25%,var(--surface));color:color-mix(in srgb,var(--warn) 55%,var(--ink))}
+.next{width:100%;text-align:left;gap:6px}
+.next>div{display:flex;justify-content:space-between;font-weight:700}
+.next>div span{color:var(--muted)}
+.next small{color:var(--muted);font-weight:600;font-size:.8rem}
+
 /* Tuiles matières */
 .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .tile{position:relative;border-radius:22px;padding:16px 14px 14px;min-height:132px;background:var(--c);color:var(--on);display:flex;flex-direction:column;justify-content:space-between;box-shadow:var(--shadow);overflow:hidden}
@@ -546,8 +552,30 @@ function normalize(s) {
     s.game = {xp, days: [...new Set(s.history.map(h => dayKey(h.date)))].sort().slice(-400), goal: 20, today: {d: '', n: 0}, best: 0};
   }
   for (const c of s.cards) if (c.stats && c.stats.run === undefined) c.stats.run = c.stats.ok >= 2 && c.stats.ok > c.stats.ko ? 2 : c.stats.ok > c.stats.ko ? 1 : 0;
+  // Répétition espacée : les fiches déjà vues reçoivent une boîte et une date de prochaine révision
+  for (const c of s.cards) if (c.stats && c.stats.ok + c.stats.ko > 0 && c.stats.due === undefined) {
+    c.stats.box = Math.min(c.stats.run || 0, 2);
+    c.stats.due = dayKey((c.stats.last || Date.now()) + SR_DAYS[c.stats.box] * 864e5);
+  }
   return s;
 }
+
+/* ---------- Répétition espacée ----------
+   Chaque fiche vue a une « boîte » (0 à 6) et une date de prochaine révision (stats.due, AAAA-MM-JJ).
+   Réussie du premier coup : elle monte d'une boîte et revient plus tard (1, 2, 4, 7, 15, 30 puis 60 jours).
+   Ratée : elle retombe en boîte 0 et revient dès le lendemain. Les fiches jamais vues sont « nouvelles ». */
+const SR_DAYS = [1, 2, 4, 7, 15, 30, 60];
+function addDays(n) { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n); return dayKey(d); }
+function srReview(c, ok) {
+  const st = c.stats = c.stats || {ok: 0, ko: 0};
+  const box = ok ? Math.min((st.box ?? -1) + 1, SR_DAYS.length - 1) : 0;
+  st.box = box; st.due = addDays(SR_DAYS[box]);
+}
+const isNew = c => !c.stats || !(c.stats.ok + c.stats.ko);
+const isDue = (c, k = dayKey()) => !isNew(c) && (c.stats.due || '') <= k;
+const dueOf = cards => cards.filter(c => isDue(c)).sort((a, b) => (a.stats.due < b.stats.due ? -1 : a.stats.due > b.stats.due ? 1 : 0) || (a.stats.box || 0) - (b.stats.box || 0));
+function daysUntil(k) { const a = new Date(dayKey() + 'T12:00'), b = new Date(k + 'T12:00'); return Math.round((b - a) / 864e5); }
+const whenLabel = n => n <= 0 ? 'aujourd’hui' : n === 1 ? 'demain' : n < 7 ? `dans ${n} jours` : n < 14 ? 'dans 1 semaine' : n < 30 ? `dans ${Math.round(n / 7)} semaines` : n < 60 ? 'dans 1 mois' : `dans ${Math.round(n / 30)} mois`;
 
 /* ---------- Jeu : XP, niveaux, série, objectif, maîtrise ---------- */
 function dayKey(t = Date.now()) { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
@@ -580,9 +608,12 @@ const G = {
   mastery(cards) { return cards.length ? (cards.filter(this.mastered).length + cards.filter(this.learning).length * .5) / cards.length : 0; },
   // Défi du jour : d'abord les fiches ratées, puis les nouvelles, puis les plus anciennes
   challenge(n = 20) {
-    const score = c => { const st = c.stats; if (!st || !(st.ok + st.ko)) return 1; if (st.run === 0) return 0; if (st.run === 1) return 2; return 3 + (Date.now() - (st.last || 0) < 3 * 864e5 ? 1 : 0); };
-    const pool = shuffle(curYearCards()).sort((a, b) => score(a) - score(b) || (a.stats?.last || 0) - (b.stats?.last || 0));
-    return pool.slice(0, n);
+    const all = shuffle(curYearCards()), due = dueOf(all), fresh = all.filter(isNew);
+    const later = all.filter(c => !isNew(c) && !isDue(c)).sort((a, b) => (a.stats.due < b.stats.due ? -1 : 1));
+    const out = due.slice(0, n);
+    out.push(...fresh.slice(0, Math.max(0, n - out.length)));
+    out.push(...later.slice(0, Math.max(0, n - out.length)));
+    return out;
   }
 };
 function mbar(cards, label = true) {
@@ -699,8 +730,8 @@ function viewHome() {
   const doneToday = S.game.days.includes(dayKey());
   const hr = new Date().getHours(), hello = hr < 5 ? 'Encore debout ?' : hr < 12 ? 'Bonjour' : hr < 18 ? 'Salut' : 'Bonsoir';
   const wk = Array.from({length: 7}, (_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); return {k: dayKey(d), l: 'DLMMJVS'[d.getDay()], t: i === 6}; });
-  const ch = G.challenge(), cy = curYear(), chMiss = ch.filter(c => c.stats?.run === 0 && (c.stats.ok + c.stats.ko)).length, chNew = ch.filter(c => !c.stats || !(c.stats.ok + c.stats.ko)).length;
-  const chSub = [chMiss && plural(chMiss, 'à revoir', 'à revoir'), chNew && plural(chNew, 'nouvelle', 'nouvelles')].filter(Boolean).join(' · ') || 'Entretiens ta mémoire';
+  const ch = G.challenge(), cy = curYear(), chDue = ch.filter(c => isDue(c)).length, chNew = ch.filter(isNew).length, chLater = ch.length - chDue - chNew;
+  const chSub = [chDue && `📌 ${chDue} à revoir aujourd’hui`, chNew && plural(chNew, 'nouvelle', 'nouvelles'), chLater && plural(chLater, 'en avance', 'en avance')].filter(Boolean).join(' · ') || 'Entretiens ta mémoire';
   app.innerHTML = `<div class="wrap" style="padding-top:calc(env(safe-area-inset-top,0px) + 12px)">
     <div class="top">${LOGO}<h1>${total ? hello + ' 👋' : 'Mes Fiches'}<small>${total ? `${plural(total, 'fiche', 'fiches')} · ${plural(S.subjects.length, 'matière', 'matières')}` : 'Tes fiches de révision, rangées par année'}</small></h1>
       ${total ? `<button class="pill ${st ? (doneToday ? 'hot' : '') : 'cold'}" data-act="streakInfo" aria-label="Série de ${st} jours">🔥 ${st}</button>` : ''}</div>
@@ -841,7 +872,7 @@ function viewSubject(id) {
   <div class="wrap" style="--c:${s.color};--on:${on}">
     <a class="mixtop frisebtn" href="#/d/${id}">${I.book}<span><b>Mémo</b><small>${esc(memoSummary(id))}</small></span></a>
     <div class="list">${tops.map(t => { const n = countTopic(t.id); return `<div class="topic">
-      <a class="tt" href="#/t/${t.id}"><b>${esc(t.name)}</b><span class="muted">${plural(n, 'fiche', 'fiches')}</span> ${scoreChip(t.last)}${n ? mbar(cardsOf(t.id), false) : ''}</a>
+      <a class="tt" href="#/t/${t.id}"><b>${esc(t.name)}</b><span class="muted">${plural(n, 'fiche', 'fiches')}</span> ${scoreChip(t.last)}${(() => { const d = dueOf(cardsOf(t.id)).length; return d ? ` <span class="chip due">📌 ${d} à revoir</span>` : ''; })()}${n ? mbar(cardsOf(t.id), false) : ''}</a>
       ${n ? `<button class="play" data-act="studyTopic" data-id="${t.id}" aria-label="Réviser ${esc(t.name)}">${I.play}</button>` : ''}
       <button class="icon-btn" data-act="topicMenu" data-id="${t.id}" aria-label="Options">${I.more}</button></div>`; }).join('')}</div>
     ${tops.length ? '' : '<p class="hint" style="font-size:1rem">Crée un sujet pour chaque chapitre ou leçon, par exemple « La Révolution française ».</p>'}
@@ -879,6 +910,7 @@ ACT.topicMenu = ({id}) => {
   ]);
 };
 ACT.studyTopic = ({id}) => startStudy([id], {shuffle: S.prefs.shuffle});
+ACT.studyDue = ({id}) => { const d = dueOf(cardsOf(id)); startStudy([id], {cardIds: d.map(c => c.id), shuffle: true, title: 'Fiches du jour'}); };
 
 /* ---------- Sujet : fiches ---------- */
 function viewTopic(id) {
@@ -890,7 +922,8 @@ function viewTopic(id) {
     ${cards.length ? `<div class="panel">
       <div class="row" style="align-items:center;justify-content:space-between"><b>${plural(cards.length, 'fiche', 'fiches')}</b>${scoreChip(t.last)}</div>
       <div>${mbar(cards, false)}<div class="mlabel"><span>✅ ${cards.filter(G.mastered).length} acquise${cards.filter(G.mastered).length > 1 ? 's' : ''} · 🟡 ${cards.filter(G.learning).length} en cours · 🔁 ${cards.filter(c => c.stats && c.stats.run === 0 && c.stats.ko).length} à revoir</span><span>${Math.round(G.mastery(cards) * 100)} %</span></div></div>
-      <button class="btn tinted big block" data-act="studyTopic" data-id="${id}">${I.play}Réviser ce sujet</button>
+      ${(() => { const d = dueOf(cards).length; return d ? `<button class="btn tinted big block" data-act="studyDue" data-id="${id}">${I.play}Réviser les ${plural(d, 'fiche du jour', 'fiches du jour')}</button><button class="btn block" data-act="studyTopic" data-id="${id}">Tout le sujet (${cards.length})</button>` : `<button class="btn tinted big block" data-act="studyTopic" data-id="${id}">${I.play}Réviser ce sujet</button>`; })()}
+      ${(() => { const nx = cards.filter(c => !isNew(c) && !isDue(c)).map(c => c.stats.due).sort()[0]; return !dueOf(cards).length && nx ? `<p class="hint" style="text-align:center">📅 Prochaines fiches à revoir ${whenLabel(daysUntil(nx))}</p>` : ''; })()}
       <label class="toggle"><input type="checkbox" id="opt-shuffle" ${S.prefs.shuffle ? 'checked' : ''}>Mélanger l’ordre des fiches</label>
       <div class="row"><button class="btn" data-act="printTopic" data-id="${id}">${I.print}Imprimer</button><button class="btn" data-act="bulk" data-id="${id}">${I.upload}Importer</button></div>
     </div>
@@ -1195,7 +1228,7 @@ ACT.orderPick = ({id}) => {
 ACT.orderCheck = () => {
   const items = ORD.ids.map(i => byId(S.cards, i)).filter(Boolean), right = [...items].sort((a, b) => a.sort - b.sort);
   let combo = 0, all = true;
-  ORD.picks.forEach((id, i) => { const ok = right[i]?.id === id; combo = ok ? combo + 1 : 0; all &&= ok; ORD.xp += G.record(ok, combo); });
+  ORD.picks.forEach((id, i) => { const ok = right[i]?.id === id; combo = ok ? combo + 1 : 0; all &&= ok; ORD.xp += G.record(ok, combo); const c = byId(S.cards, id); if (c) { c.stats = c.stats || {ok: 0, ko: 0}; c.stats[ok ? 'ok' : 'ko']++; c.stats.last = Date.now(); c.stats.run = ok ? (c.stats.run || 0) + 1 : 0; srReview(c, ok); } });
   if (all) { ORD.xp += 20; S.game.xp += 20; }
   ORD.checked = true; save(); viewOrder(); if (all) confetti();
 };
@@ -1238,7 +1271,7 @@ ACT.matchR = ({id}) => {
 };
 ACT.matchCheck = () => {
   let combo = 0, all = true;
-  REL.left.forEach(l => { const ok = REL.pairs[l] === l; combo = ok ? combo + 1 : 0; all &&= ok; REL.xp += G.record(ok, combo); });
+  REL.left.forEach(l => { const ok = REL.pairs[l] === l; combo = ok ? combo + 1 : 0; all &&= ok; REL.xp += G.record(ok, combo); const c = byId(S.cards, l); if (c) { c.stats = c.stats || {ok: 0, ko: 0}; c.stats[ok ? 'ok' : 'ko']++; c.stats.last = Date.now(); c.stats.run = ok ? (c.stats.run || 0) + 1 : 0; srReview(c, ok); } });
   if (all) { REL.xp += 20; S.game.xp += 20; }
   REL.checked = true; save(); viewMatch(); if (all) confetti();
 };
@@ -1392,7 +1425,7 @@ ACT.answer = ({ok}) => {
   SES.combo = ok ? SES.combo + 1 : 0; SES.maxCombo = Math.max(SES.maxCombo, SES.combo);
   const gain = G.record(ok, SES.combo); SES.xp += gain;
   if (ok) xpFly(`+${gain} XP${SES.combo >= 3 ? ' 🔥' : ''}`);
-  if (it.attempt === 1) SES.firstRes[it.id] = ok;
+  if (it.attempt === 1) { SES.firstRes[it.id] = ok; if (c) srReview(c, ok); }
   if (ok) { SES.done++; if (it.attempt === 1) SES.firstOk++; }
   else { SES.wrong.add(it.id); SES.queue.push({id: it.id, attempt: it.attempt + 1}); }
   save();
@@ -1435,6 +1468,9 @@ function viewResult() {
     ${lvlUp ? `<div class="lvlup">🎉 Niveau supérieur !<b>Niveau ${L.lvl} · ${L.title}</b></div>` : ''}
     ${goalNow ? `<div class="lvlup" style="background:linear-gradient(140deg,#FFB020,#FF5C8A)">🎯 Objectif du jour atteint !<b>${plural(G.todayN(), 'fiche révisée', 'fiches révisées')} aujourd’hui</b></div>` : ''}
     <div class="stats"><div><b>${SES.total}</b>fiches</div><div><b>${SES.firstOk}</b>du 1er coup</div><div><b>${mins}</b>min</div></div>
+    ${(() => { const g = {}; for (const id of Object.keys(SES.firstRes)) { const c = byId(S.cards, id); if (!c?.stats?.due) continue; const l = whenLabel(daysUntil(c.stats.due)); g[l] = (g[l] || 0) + 1; }
+      const order = Object.keys(g).sort((a, b) => { const f = x => x === 'demain' ? 1 : +((/\d+/.exec(x) || [0])[0]) * (/mois/.test(x) ? 30 : /semaine/.test(x) ? 7 : 1); return f(a) - f(b); });
+      return order.length ? `<div class="next panel"><b>📅 Prochaines révisions</b>${order.map(l => `<div><span>${l}</span><b>${plural(g[l], 'fiche', 'fiches')}</b></div>`).join('')}<small>Les fiches ratées reviennent demain, celles que tu sais reviennent de plus en plus tard.</small></div>` : ''; })()}
     ${missed.length ? `<div class="missed panel"><b>À retravailler (${missed.length})</b>${missed.map(c => `<div><b>${esc(c.q)}</b><br><span class="muted">${esc(c.a)}</span></div>`).join('')}</div>` : ''}
     ${missed.length ? `<button class="btn tinted big block" data-act="redoMissed">${I.play}Revoir seulement mes erreurs</button>` : ''}
     <div class="row" style="width:100%"><button class="btn" data-act="redoAll">Recommencer</button><button class="btn primary" data-act="endStudy">Terminer</button></div>
