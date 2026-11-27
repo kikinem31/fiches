@@ -335,7 +335,7 @@ async function loadState() {
   S = normalize(S || blank());
 }
 let saveTimer;
-function save() { clearTimeout(saveTimer); saveTimer = setTimeout(persist, 150); askPersist(); }
+function save() { clearTimeout(saveTimer); saveTimer = setTimeout(persist, 150); askPersist(); Drive.touch(); }
 async function persist() {
   clearTimeout(saveTimer);
   let ok = false;
@@ -344,7 +344,7 @@ async function persist() {
   if (!ok) toast('Attention : impossible d’enregistrer sur ce téléphone');
 }
 function askPersist() { if (askPersist.done) return; askPersist.done = true; try { navigator.storage?.persist?.(); } catch (e) {} }
-document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { persist(); Drive.flush(); } });
 
 /* ---------- Accès aux données ---------- */
 const byId = (arr, id) => arr.find(x => x.id === id);
@@ -424,11 +424,12 @@ window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); instal
 function viewHome() {
   const ys = yearsSorted();
   const total = S.cards.length;
-  const needBackup = total >= 5 && (!S.lastBackup || Date.now() - S.lastBackup > 14 * 864e5);
+  const needBackup = total >= 5 && !(Drive.on && Drive.m.last && !Drive.m.needAuth) && (!S.lastBackup || Date.now() - S.lastBackup > 14 * 864e5);
   app.innerHTML = `<div class="wrap" style="padding-top:calc(env(safe-area-inset-top,0px) + 12px)">
     <div class="hero">${LOGO}<div><h1>Mes Fiches</h1><p>${total ? `${plural(total, 'fiche', 'fiches')} · ${plural(S.subjects.length, 'matière', 'matières')}` : 'Tes fiches de révision, rangées par année'}</p></div></div>
     ${installEvt ? `<button class="banner" data-act="install" style="border:0;text-align:left;cursor:pointer;--warn:#6C4DFF">${I.install.replace('<svg', '<svg width="26" height="26"')}<span style="flex:1">Installer l’appli sur l’écran d’accueil</span></button>` : ''}
     ${needBackup ? `<div class="banner"><span style="flex:1">${S.lastBackup ? 'Ta dernière sauvegarde date du ' + fmtDate(S.lastBackup) + '.' : 'Tu n’as encore jamais sauvegardé tes fiches.'} Pense à en faire une.</span><a class="btn" href="#/backup">Sauvegarder</a></div>` : ''}
+    ${Drive.on && Drive.m.needAuth && Drive.m.dirty ? `<div class="banner"><span style="flex:1">La sauvegarde Google Drive attend une reconnexion.</span><button class="btn" data-act="driveNow">Reconnecter</button></div>` : ''}
     <div class="quick">
       <button class="qbtn c1" data-act="mix">${I.mix}Révision mixte</button>
       <a class="qbtn c2" href="#/print">${I.print}Imprimer</a>
@@ -976,6 +977,7 @@ function viewBackup() {
       <button class="btn primary big block" data-act="exportFile">${I.save}Télécharger une sauvegarde</button>
       ${canShare ? `<button class="btn block" data-act="shareFile">${I.upload}Envoyer vers Drive, mail…</button>` : ''}
     </div>
+    ${Drive.panel()}
     <div class="panel"><h2>Restaurer</h2>
       <p class="hint" style="font-size:1rem">Choisis un fichier de sauvegarde (.json) pour retrouver tes fiches, par exemple sur un nouveau téléphone.</p>
       <label class="btn block" for="imp-file">${I.upload}Choisir un fichier de sauvegarde</label>
@@ -985,6 +987,7 @@ function viewBackup() {
       <button class="btn bad" data-act="wipe">${I.trash}Tout effacer</button></div>
   </div>`;
   $('#imp-file').onchange = async e => { const f = e.target.files[0]; if (f) importFile(f); e.target.value = ''; };
+  Drive.loadLib();
 }
 function backupFile() {
   const data = JSON.stringify({app: 'mes-fiches', version: 1, exported: new Date().toISOString(), data: S}, null, 1);
@@ -1004,6 +1007,9 @@ ACT.shareFile = async () => {
 async function importFile(f) {
   let obj;
   try { obj = JSON.parse(await f.text()); } catch (e) { return toast('Ce fichier n’est pas une sauvegarde valide'); }
+  offerRestore(obj);
+}
+function offerRestore(obj) {
   const data = obj?.data || obj;
   if (!data || !Array.isArray(data.cards) || !Array.isArray(data.years)) return toast('Ce fichier n’est pas une sauvegarde Mes Fiches');
   openModal(`<h2>Restaurer la sauvegarde</h2><p class="hint" style="font-size:1rem">Elle contient ${plural(data.years.length, 'année', 'années')}, ${plural(data.subjects?.length || 0, 'matière', 'matières')} et ${plural(data.cards.length, 'fiche', 'fiches')}.</p>
@@ -1023,6 +1029,153 @@ async function importFile(f) {
 }
 ACT.wipe = async () => {
   if (await confirmBox('Tout effacer ?', `${plural(S.cards.length, 'fiche', 'fiches')} seront supprimées de ce téléphone. Cette action est définitive.`, 'Tout effacer')) { S = blank(); await persist(); go('/'); toast('Tout a été effacé'); }
+};
+
+/* ---------- Sauvegarde automatique Google Drive ----------
+   Jeton OAuth (Google Identity Services, droit « drive.file » : l'appli ne voit que le fichier qu'elle a créé).
+   Après chaque modification, le fichier « Mes Fiches - sauvegarde.json » est réécrit (Drive garde l'historique des versions).
+   Le jeton dure 1 h ; ensuite il est redemandé au prochain appui à l'écran (une fenêtre Google s'ouvre et se ferme seule). */
+const GOOGLE_CLIENT_ID = '';
+const Drive = {
+  NAME: 'Mes Fiches - sauvegarde.json',
+  KEY: 'mes-fiches-drive',
+  m: (() => { try { return JSON.parse(localStorage.getItem('mes-fiches-drive')) || {}; } catch (e) { return {}; } })(),
+  tok: null, client: null, timer: null, busy: false, lastAsk: 0,
+  get ready() { return !!GOOGLE_CLIENT_ID; },
+  get on() { return this.ready && !!this.m.on; },
+  keep() { try { localStorage.setItem(this.KEY, JSON.stringify(this.m)); } catch (e) {} },
+  validTok() {
+    if (!this.tok) { try { const t = JSON.parse(localStorage.getItem(this.KEY + '-tok')); if (t) this.tok = t; } catch (e) {} }
+    return this.tok && this.tok.exp > Date.now() + 60e3 ? this.tok.v : null;
+  },
+  loadLib() {
+    if (!this.ready || this.lib) return this.lib;
+    return this.lib = new Promise((res, rej) => {
+      const sc = document.createElement('script'); sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true;
+      sc.onload = () => res(); sc.onerror = () => { this.lib = null; rej(new Error('lib')); };
+      document.head.appendChild(sc);
+    });
+  },
+  // Doit être appelé pendant un appui de l'utilisateur (sinon la fenêtre Google est bloquée).
+  auth(interactive) {
+    return new Promise((res, rej) => {
+      if (!window.google?.accounts?.oauth2) return rej(new Error('lib'));
+      this.client = this.client || google.accounts.oauth2.initTokenClient({client_id: GOOGLE_CLIENT_ID, scope: 'https://www.googleapis.com/auth/drive.file', callback: () => {}});
+      this.client.callback = r => {
+        if (r.error) return rej(new Error(r.error));
+        this.tok = {v: r.access_token, exp: Date.now() + (r.expires_in || 3600) * 1000};
+        try { localStorage.setItem(this.KEY + '-tok', JSON.stringify(this.tok)); } catch (e) {}
+        res(this.tok.v);
+      };
+      this.client.error_callback = e => rej(new Error(e?.type || 'popup'));
+      this.client.requestAccessToken(interactive ? {prompt: this.m.email ? '' : 'select_account', login_hint: this.m.email || undefined} : {prompt: '', login_hint: this.m.email || undefined});
+    });
+  },
+  async api(url, opt = {}) {
+    const t = this.validTok();
+    if (!t) throw Object.assign(new Error('token'), {code: 401});
+    const r = await fetch(url, {...opt, headers: {...(opt.headers || {}), Authorization: 'Bearer ' + t}});
+    if (r.status === 401) { this.tok = null; try { localStorage.removeItem(this.KEY + '-tok'); } catch (e) {} }
+    if (!r.ok) throw Object.assign(new Error('http ' + r.status), {code: r.status});
+    return r;
+  },
+  async findRemote() {
+    const q = encodeURIComponent(`name='${this.NAME}' and trashed=false`);
+    const r = await this.api(`https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=modifiedTime desc&fields=files(id,modifiedTime)&spaces=drive`);
+    return (await r.json()).files?.[0] || null;
+  },
+  async download(id) { return (await this.api(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`)).json(); },
+  async upload() {
+    const body = JSON.stringify({app: 'mes-fiches', version: 1, exported: new Date().toISOString(), data: S});
+    if (this.m.fileId) {
+      try {
+        await this.api(`https://www.googleapis.com/upload/drive/v3/files/${this.m.fileId}?uploadType=media`, {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body});
+        return;
+      } catch (e) { if (e.code !== 404) throw e; this.m.fileId = null; }
+    }
+    const b = 'fiches' + Math.random().toString(36).slice(2);
+    const multi = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({name: this.NAME, mimeType: 'application/json'})}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${body}\r\n--${b}--`;
+    const r = await this.api('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {method: 'POST', headers: {'Content-Type': 'multipart/related; boundary=' + b}, body: multi});
+    this.m.fileId = (await r.json()).id;
+  },
+  touch() { if (!this.on) return; this.m.dirty = true; this.keep(); clearTimeout(this.timer); this.timer = setTimeout(() => this.sync(), 15e3); },
+  flush() { if (this.on && this.m.dirty) { clearTimeout(this.timer); this.sync(); } },
+  async sync() {
+    if (!this.on || !this.m.dirty || this.busy) return;
+    if (!this.validTok()) { this.m.needAuth = true; this.keep(); return; }
+    this.busy = true;
+    try {
+      this.m.dirty = false;
+      await this.upload();
+      this.m.last = Date.now(); this.m.err = null; this.m.needAuth = false;
+      S.lastBackup = this.m.last; persist();
+    } catch (e) {
+      this.m.dirty = true;
+      if (e.code === 401) this.m.needAuth = true; else { this.m.err = Date.now(); clearTimeout(this.timer); this.timer = setTimeout(() => this.sync(), 120e3); }
+    } finally { this.busy = false; this.keep(); if (location.hash === '#/backup' && mroot.hidden) render(); }
+  },
+  // Jeton expiré et modifications en attente : on profite du prochain appui (hors révision) pour le renouveler.
+  async onTap() {
+    if (!this.on || !this.m.dirty || this.validTok() || this.busy) return;
+    if ((location.hash || '').startsWith('#/study') || Date.now() - this.lastAsk < 5 * 60e3 || !window.google?.accounts?.oauth2) return;
+    this.lastAsk = Date.now();
+    try { await this.auth(false); this.sync(); } catch (e) {}
+  },
+  panel() {
+    if (!this.ready) return `<div class="panel"><h2>Sauvegarde automatique Google Drive</h2><p class="hint">Pas encore configurée (identifiant Google à renseigner dans l’appli).</p></div>`;
+    const m = this.m;
+    if (!m.on) return `<div class="panel"><h2>Sauvegarde automatique Google Drive</h2>
+      <p class="hint" style="font-size:1rem">Connecte ton compte Google : tes fiches seront enregistrées toutes seules sur ton Drive à chaque modification.</p>
+      <button class="btn primary block" data-act="driveOn">${I.upload}Connecter Google Drive</button></div>`;
+    const state = m.needAuth && m.dirty ? '⚠️ Connexion à renouveler' : m.err && m.dirty ? '⚠️ Échec, nouvel essai bientôt' : m.dirty ? '⏳ Modifications en attente' : '✅ À jour';
+    return `<div class="panel"><h2>Sauvegarde automatique Google Drive</h2>
+      <p><b>${state}</b><br><span class="muted">${m.email ? esc(m.email) + ' · ' : ''}${m.last ? 'dernier envoi le ' + fmtDate(m.last) + ' à ' + new Date(m.last).toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'}) : 'aucun envoi pour l’instant'}</span></p>
+      <p class="hint">Fichier « ${esc(this.NAME)} » sur ton Drive. Drive garde aussi les anciennes versions.</p>
+      <button class="btn primary block" data-act="driveNow">${I.upload}Sauvegarder maintenant</button>
+      <button class="btn block" data-act="driveRestore">${I.save}Restaurer depuis Drive</button>
+      <button class="btn ghost block" data-act="driveOff">Déconnecter</button></div>`;
+  }
+};
+document.addEventListener('click', () => Drive.onTap(), true);
+async function driveToken() {
+  if (Drive.validTok()) return true;
+  try { await Drive.loadLib(); await Drive.auth(true); return true; }
+  catch (e) { toast(e.message === 'lib' ? 'Pas de connexion à Google' : 'Connexion Google annulée'); return false; }
+}
+ACT.driveOn = async () => {
+  if (!window.google?.accounts?.oauth2) { toast('Chargement… réessaie dans un instant'); Drive.loadLib(); return; }
+  if (!await driveToken()) return;
+  try {
+    try { const u = await (await Drive.api('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)')).json(); Drive.m.email = u.user?.emailAddress || null; } catch (e) {}
+    const f = await Drive.findRemote();
+    Drive.m.on = true; Drive.m.fileId = f?.id || null; Drive.keep();
+    if (f) {
+      const obj = await Drive.download(f.id), n = (obj?.data || obj)?.cards?.length || 0;
+      openModal(`<h2>Sauvegarde trouvée sur Drive</h2><p class="hint" style="font-size:1rem">Elle date du ${fmtDate(f.modifiedTime)} et contient ${plural(n, 'fiche', 'fiches')}. Ce téléphone en a ${S.cards.length}.</p>
+        <button class="btn primary block" id="d-get">Récupérer les fiches de Drive</button>
+        <button class="btn block" id="d-put">Garder celles du téléphone (remplace Drive)</button>`, d => {
+        $('#d-get', d).onclick = () => { closeModal(); offerRestore(obj); };
+        $('#d-put', d).onclick = () => { closeModal(); Drive.m.dirty = true; Drive.sync(); toast('Envoi vers Drive…'); };
+      });
+    } else { Drive.m.dirty = true; await Drive.sync(); toast('Google Drive connecté'); }
+    render();
+  } catch (e) { toast('Erreur avec Google Drive'); }
+};
+ACT.driveNow = async () => {
+  if (!await driveToken()) return;
+  Drive.m.dirty = true; await Drive.sync();
+  toast(Drive.m.dirty ? 'Échec de l’envoi vers Drive' : 'Sauvegardé sur Drive');
+};
+ACT.driveRestore = async () => {
+  if (!await driveToken()) return;
+  try { const f = await Drive.findRemote(); if (!f) return toast('Aucune sauvegarde sur Drive'); offerRestore(await Drive.download(f.id)); }
+  catch (e) { toast('Erreur avec Google Drive'); }
+};
+ACT.driveOff = async () => {
+  if (!await confirmBox('Déconnecter Google Drive ?', 'Les fiches ne seront plus envoyées automatiquement. Le fichier déjà sur Drive est conservé.', 'Déconnecter')) return;
+  try { if (Drive.tok && window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(Drive.tok.v, () => {}); } catch (e) {}
+  Drive.m = {}; Drive.tok = null; Drive.keep(); try { localStorage.removeItem(Drive.KEY + '-tok'); } catch (e) {}
+  render(); toast('Google Drive déconnecté');
 };
 
 /* ---------- Exemple ---------- */
@@ -1053,6 +1206,7 @@ ACT.demo = () => {
   await loadState();
   if ((location.hash || '').startsWith('#/study')) location.hash = '/';
   render();
+  if (Drive.on) { Drive.loadLib()?.catch(() => {}); if (Drive.m.dirty) Drive.sync(); }
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 </script>

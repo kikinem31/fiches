@@ -5,3 +5,13 @@ Appli web (PWA) de fiches de révision question / réponse : archives par année
 Adresse : https://kikinem31.github.io/fiches/
 
 Les fiches sont enregistrées uniquement sur le téléphone (IndexedDB). Utiliser « Sauvegarde » pour exporter un fichier .json.
+
+## Sauvegarde automatique Google Drive
+
+Dans « Sauvegarde », bouton « Connecter Google Drive » : ensuite le fichier `Mes Fiches - sauvegarde.json` est réécrit sur le Drive 15 s après chaque modification (et quand on quitte l'appli). Drive conserve les anciennes versions. Sur un nouveau téléphone, se connecter permet de récupérer les fiches.
+
+Mise en place (une seule fois) : créer un identifiant OAuth sur https://console.cloud.google.com/
+1. Nouveau projet → « API et services » → Bibliothèque → activer **Google Drive API**.
+2. « Écran de consentement OAuth » : type Externe, nom « Mes Fiches », ajouter le droit `.../auth/drive.file`, puis **Publier l'application** (pas de validation Google nécessaire pour ce droit).
+3. Identifiants → Créer → ID client OAuth → Application Web, origine JavaScript autorisée : `https://kikinem31.github.io`.
+4. Copier l'ID client (`xxxx.apps.googleusercontent.com`) dans `GOOGLE_CLIENT_ID` dans `index.html`.
