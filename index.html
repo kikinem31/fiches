@@ -1,0 +1,1060 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mes Fiches</title>
+<meta name="description" content="Fiches de révision question / réponse : archives par année, matière et sujet, révision, reconnaissance vocale et impression recto verso.">
+<meta name="theme-color" content="#6C4DFF">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Nunito:wght@500;700;800&display=swap">
+<style>
+/* Layout : une colonne mobile (max 640px), barre du haut collante, tuiles de couleur par matière */
+:root{
+  --bg:#F4F2FF; --surface:#FFFFFF; --surface2:#ECE8FF; --ink:#1D1A38; --muted:#6A6690; --line:#DFDAF5;
+  --accent:#6C4DFF; --accent-ink:#FFFFFF; --good:#13A86E; --bad:#F0435F; --warn:#FFB020;
+  --shadow:0 1px 2px rgba(40,20,120,.06),0 6px 20px rgba(40,20,120,.08);
+  --f-display:"Bricolage Grotesque",ui-rounded,"Segoe UI",system-ui,sans-serif;
+  --f-body:"Nunito",ui-rounded,"Segoe UI",system-ui,-apple-system,sans-serif;
+  --r:18px;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#110F22; --surface:#1C1934; --surface2:#26224A; --ink:#F1EFFF; --muted:#A39FC8; --line:#2F2A55;
+  --accent:#8C76FF; --accent-ink:#FFFFFF; --good:#2FD08F; --bad:#FF6680; --warn:#FFC24D;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.35); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#110F22; --surface:#1C1934; --surface2:#26224A; --ink:#F1EFFF; --muted:#A39FC8; --line:#2F2A55;
+  --accent:#8C76FF; --accent-ink:#FFFFFF; --good:#2FD08F; --bad:#FF6680; --warn:#FFC24D;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.35); color-scheme:dark}
+
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:16px;line-height:1.45;-webkit-tap-highlight-color:transparent;min-height:100vh}
+body.noscroll{overflow:hidden}
+[hidden]{display:none!important}
+button,input,textarea,select{font:inherit;color:inherit}
+a{color:inherit;text-decoration:none}
+h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;line-height:1.15}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:10px}
+.wrap{max-width:640px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:12px 120px;display:flex;flex-direction:column;gap:18px}
+
+/* Barre du haut */
+.bar{position:sticky;top:0;z-index:20;background:var(--tint,var(--bg));color:var(--tint-ink,var(--ink));padding-top:env(safe-area-inset-top,0px)}
+.bar-in{max-width:640px;margin:0 auto;display:flex;align-items:center;gap:8px;min-height:60px;padding-left:max(10px,env(safe-area-inset-left,0px));padding-right:max(10px,env(safe-area-inset-right,0px))}
+.bar h1{font-size:1.25rem;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar .sub{display:block;font-family:var(--f-body);font-size:.8rem;font-weight:700;opacity:.8}
+.icon-btn{width:44px;height:44px;border-radius:14px;border:0;background:transparent;display:grid;place-items:center;cursor:pointer;flex:none;color:inherit}
+.icon-btn:active{background:rgba(127,127,127,.18)}
+.icon-btn svg{width:24px;height:24px}
+
+/* Accueil */
+.hero{display:flex;align-items:center;gap:14px;padding-top:8px}
+.hero .logo{width:56px;height:56px;flex:none}
+.hero h1{font-size:2rem;font-weight:800;letter-spacing:-.02em}
+.hero p{margin:2px 0 0;color:var(--muted);font-weight:700}
+.quick{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.qbtn{border:0;border-radius:var(--r);padding:14px 8px;display:flex;flex-direction:column;align-items:center;gap:6px;font-weight:800;font-size:.9rem;cursor:pointer;color:#fff;box-shadow:var(--shadow);text-align:center}
+.qbtn svg{width:28px;height:28px}
+.qbtn.c1{background:linear-gradient(135deg,#FF5C8A,#FF8E3C)}
+.qbtn.c2{background:linear-gradient(135deg,#2BB3FF,#4D6BFF)}
+.qbtn.c3{background:linear-gradient(135deg,#19C39B,#11A0A8)}
+.sec-title{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.sec-title h2{font-size:1.2rem}
+.list{display:flex;flex-direction:column;gap:10px}
+.year{display:flex;align-items:center;gap:14px;background:var(--surface);border-radius:var(--r);padding:14px 10px 14px 16px;box-shadow:var(--shadow)}
+.year .yb{width:52px;height:52px;border-radius:16px;background:var(--c);color:var(--on);display:grid;place-items:center;font-family:var(--f-display);font-weight:800;font-size:1.05rem;flex:none}
+.year .yt{flex:1;min-width:0}
+.year .yt b{font-family:var(--f-display);font-size:1.15rem;display:block}
+.year .yt small,.muted{color:var(--muted);font-weight:700;font-size:.85rem}
+.dots{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}
+.dots i{width:10px;height:10px;border-radius:50%;background:var(--c)}
+.add{border:2px dashed var(--line);background:transparent;border-radius:var(--r);padding:14px;font-weight:800;color:var(--muted);display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;width:100%}
+.add svg{width:20px;height:20px}
+.banner{display:flex;gap:12px;align-items:center;background:color-mix(in srgb,var(--warn) 22%,var(--surface));border-radius:var(--r);padding:12px 14px;font-weight:700;font-size:.92rem}
+.banner .btn{flex:none}
+
+/* Tuiles matières */
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.tile{position:relative;border-radius:22px;padding:16px 14px 14px;min-height:132px;background:var(--c);color:var(--on);display:flex;flex-direction:column;justify-content:space-between;box-shadow:var(--shadow);overflow:hidden}
+.tile .em{font-size:2rem;line-height:1}
+.tile b{font-family:var(--f-display);font-size:1.15rem;line-height:1.15;word-break:break-word}
+.tile small{font-weight:800;opacity:.85;font-size:.8rem}
+.tile .more{position:absolute;top:6px;right:4px;color:var(--on)}
+.tile::after{content:"";position:absolute;right:-26px;bottom:-26px;width:90px;height:90px;border-radius:26px;transform:rotate(18deg);background:rgba(255,255,255,.18)}
+.tile.addtile{background:transparent;border:2px dashed var(--line);color:var(--muted);box-shadow:none;align-items:center;justify-content:center;font-weight:800;cursor:pointer}
+.tile.addtile::after{display:none}
+
+/* Sujets */
+.topic{display:flex;align-items:center;gap:12px;background:var(--surface);border-radius:var(--r);padding:12px 8px 12px 16px;box-shadow:var(--shadow)}
+.topic .tt{flex:1;min-width:0}
+.topic .tt b{display:block;font-size:1.05rem;font-weight:800}
+.chip{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:2px 10px;font-weight:800;font-size:.8rem;background:var(--surface2);color:var(--ink);font-variant-numeric:tabular-nums}
+.chip.good{background:color-mix(in srgb,var(--good) 20%,var(--surface));color:var(--good)}
+.chip.mid{background:color-mix(in srgb,var(--warn) 25%,var(--surface));color:color-mix(in srgb,var(--warn) 60%,var(--ink))}
+.chip.bad{background:color-mix(in srgb,var(--bad) 18%,var(--surface));color:var(--bad)}
+.play{width:46px;height:46px;border-radius:50%;border:0;background:var(--c,var(--accent));color:var(--on,#fff);display:grid;place-items:center;cursor:pointer;flex:none}
+.play svg{width:20px;height:20px}
+
+/* Boutons */
+.btn{border:0;border-radius:14px;padding:12px 18px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--surface2);color:var(--ink);min-height:46px}
+.btn svg{width:20px;height:20px}
+.btn.primary{background:var(--accent);color:var(--accent-ink)}
+.btn.tinted{background:var(--c);color:var(--on)}
+.btn.good{background:var(--good);color:#fff}
+.btn.bad{background:var(--bad);color:#fff}
+.btn.ghost{background:transparent;color:var(--muted)}
+.btn.big{padding:16px 22px;font-size:1.1rem;border-radius:18px}
+.btn.block{width:100%}
+.btn:disabled{opacity:.45;cursor:default}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row>.btn{flex:1}
+.panel{background:var(--surface);border-radius:var(--r);padding:16px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:12px}
+.toggle{display:flex;align-items:center;gap:10px;font-weight:700;cursor:pointer;user-select:none}
+.toggle input{appearance:none;width:46px;height:28px;border-radius:999px;background:var(--line);position:relative;cursor:pointer;flex:none;margin:0;transition:background .2s}
+.toggle input::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.toggle input:checked{background:var(--c,var(--accent))}
+.toggle input:checked::after{transform:translateX(18px)}
+
+/* Liste des fiches */
+.qa{background:var(--surface);border-radius:16px;padding:12px 14px;box-shadow:var(--shadow);display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;cursor:pointer;text-align:left;border:0;width:100%}
+.qa .n{grid-row:span 2;font-family:var(--f-display);font-weight:800;color:var(--c);font-size:1.1rem;min-width:1.6em;font-variant-numeric:tabular-nums}
+.qa .q{font-weight:800;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;white-space:pre-wrap}
+.qa .a{color:var(--muted);font-weight:600;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:pre-wrap}
+.fab{position:fixed;right:max(18px,calc(env(safe-area-inset-right,0px) + 18px));bottom:calc(env(safe-area-inset-bottom,0px) + 20px);z-index:25;border:0;border-radius:20px;padding:16px 20px;background:var(--c,var(--accent));color:var(--on,#fff);font-weight:800;display:flex;align-items:center;gap:8px;box-shadow:0 8px 24px rgba(30,10,90,.35);cursor:pointer;font-size:1rem}
+.fab svg{width:22px;height:22px}
+.empty{text-align:center;padding:28px 12px;display:flex;flex-direction:column;align-items:center;gap:12px}
+.empty .art{width:120px;height:96px;position:relative}
+.empty .art i{position:absolute;inset:8px 20px;border-radius:14px;background:var(--c1)}
+.empty .art i:nth-child(1){--c1:#FFCA3A;transform:rotate(-12deg) translate(-14px,4px)}
+.empty .art i:nth-child(2){--c1:#4D9BFF;transform:rotate(8deg) translate(14px,2px)}
+.empty .art i:nth-child(3){--c1:#FF5C8A;display:grid;place-items:center;color:#fff;font:800 2rem var(--f-display);font-style:normal}
+.empty p{margin:0;color:var(--muted);font-weight:700;max-width:34ch}
+
+/* Modales */
+#modal-root{position:fixed;inset:0;z-index:100;display:flex;align-items:flex-end;justify-content:center}
+.scrim{position:absolute;inset:0;background:rgba(15,10,40,.5);animation:fade .2s}
+.dlg{position:relative;background:var(--surface);width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:26px 26px 0 0;padding:20px max(18px,env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px)) max(18px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:14px;animation:up .25s cubic-bezier(.2,.9,.3,1.1)}
+@media (min-width:600px){#modal-root{align-items:center}.dlg{border-radius:26px}}
+.dlg h2{font-size:1.3rem}
+.field{display:flex;flex-direction:column;gap:6px;font-weight:800;font-size:.9rem}
+.field input,.field textarea,.field select{border:2px solid var(--line);background:var(--bg);border-radius:14px;padding:12px 14px;font-weight:600;font-size:1rem;width:100%;resize:vertical}
+.field input:focus,.field textarea:focus{border-color:var(--accent);outline:none}
+.field textarea{min-height:96px}
+.hint{color:var(--muted);font-weight:600;font-size:.85rem;margin:0}
+.swatches{display:flex;flex-wrap:wrap;gap:8px}
+.sw{width:40px;height:40px;border-radius:12px;border:3px solid transparent;cursor:pointer;background:var(--c);display:grid;place-items:center;font-size:1.3rem;padding:0}
+.sw.em{background:var(--surface2)}
+.sw[aria-pressed="true"]{border-color:var(--ink)}
+.menu{display:flex;flex-direction:column;gap:4px}
+.menu button{display:flex;align-items:center;gap:12px;border:0;background:transparent;padding:14px 10px;border-radius:12px;font-weight:800;text-align:left;cursor:pointer}
+.menu button:active{background:var(--surface2)}
+.menu button.danger{color:var(--bad)}
+.menu svg{width:22px;height:22px}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 90px);transform:translateX(-50%) translateY(20px);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-weight:800;opacity:0;pointer-events:none;transition:.25s;z-index:200;max-width:90vw;text-align:center}
+#toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+@keyframes fade{from{opacity:0}}
+@keyframes up{from{transform:translateY(40px);opacity:0}}
+
+/* Révision */
+.study{min-height:100vh;display:flex;flex-direction:column;background:var(--bg)}
+.study .wrap{flex:1;padding-bottom:28px;gap:14px}
+.prog{height:10px;border-radius:999px;background:var(--surface2);overflow:hidden}
+.prog i{display:block;height:100%;background:linear-gradient(90deg,var(--good),#5BE0B0);border-radius:999px;transition:width .4s}
+.counters{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;font-weight:800;font-variant-numeric:tabular-nums}
+.scene{perspective:1400px}
+.card3d{display:grid;transition:transform .55s cubic-bezier(.3,.8,.3,1);transform-style:preserve-3d;cursor:pointer;min-height:min(52vh,420px)}
+.card3d.flipped{transform:rotateY(180deg)}
+.face{grid-area:1/1;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:26px;padding:20px;display:flex;flex-direction:column;gap:10px;box-shadow:0 10px 30px rgba(40,20,120,.18);overflow:auto}
+.face.front{background:var(--surface);border-top:10px solid var(--c)}
+.face.back{background:var(--c);color:var(--on);transform:rotateY(180deg)}
+.face .meta{display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:800;font-size:.85rem;opacity:.8}
+.face .txt{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;white-space:pre-wrap;word-break:break-word;font-weight:800;font-family:var(--f-display);padding:8px 0}
+.face .lbl{font-size:.75rem;letter-spacing:.12em;text-transform:uppercase;font-weight:800;opacity:.7}
+.fs1{font-size:2rem}.fs2{font-size:1.55rem}.fs3{font-size:1.2rem}.fs4{font-size:1rem;font-family:var(--f-body)!important}
+.again{background:var(--warn);color:#2A1C00;border-radius:999px;padding:2px 10px;font-size:.75rem}
+.tap{font-weight:700;font-size:.8rem;text-align:center;opacity:.6}
+.heard{background:var(--surface);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;box-shadow:var(--shadow);font-weight:700}
+.heard q{font-style:italic}
+.verdict{font-weight:800}
+.verdict.ok{color:var(--good)}.verdict.ko{color:var(--bad)}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.controls .wide{grid-column:1/-1}
+.btn.suggest{box-shadow:0 0 0 4px var(--bg),0 0 0 7px currentColor}
+.btn.good.suggest{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--good)}
+.btn.bad.suggest{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--bad)}
+.mic-on{animation:pulse 1.2s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--bad) 60%,transparent)}100%{box-shadow:0 0 0 18px transparent}}
+.leave{animation:leave .3s forwards}
+@keyframes leave{to{transform:translateX(-40px) rotate(-3deg);opacity:0}}
+.enter{animation:enter .35s}
+@keyframes enter{from{transform:translateY(24px) scale(.97);opacity:0}}
+
+/* Résultat */
+.result{display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;padding-top:10px}
+.ring{width:190px;height:190px;border-radius:50%;background:conic-gradient(var(--rc) calc(var(--p)*1%),var(--surface2) 0);display:grid;place-items:center}
+.ring div{width:150px;height:150px;border-radius:50%;background:var(--bg);display:grid;place-items:center;font-family:var(--f-display);font-weight:800;font-size:2.8rem;font-variant-numeric:tabular-nums;line-height:1}
+.ring small{display:block;font-size:1rem;color:var(--muted)}
+.stars{font-size:2rem;letter-spacing:6px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%}
+.stats div{background:var(--surface);border-radius:16px;padding:10px;box-shadow:var(--shadow);font-weight:700;font-size:.8rem;color:var(--muted)}
+.stats b{display:block;font-family:var(--f-display);font-size:1.5rem;color:var(--ink);font-variant-numeric:tabular-nums}
+.missed{width:100%;text-align:left}
+.confetti{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:50}
+.confetti i{position:absolute;top:-20px;width:10px;height:16px;border-radius:3px;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.confetti{display:none}}
+
+/* Sélecteur de sujets */
+.pick-year{background:var(--surface);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden}
+.pick-year summary{padding:14px 16px;font-family:var(--f-display);font-weight:800;font-size:1.1rem;cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center}
+.pick-year summary::-webkit-details-marker{display:none}
+.pick-sub{border-top:1px solid var(--line);padding:8px 10px 10px}
+.pick-row{display:flex;align-items:center;gap:12px;padding:8px 6px;cursor:pointer;border-radius:10px;font-weight:700}
+.pick-row.head{font-weight:800}
+.pick-row input{width:22px;height:22px;accent-color:var(--c,var(--accent));flex:none;margin:0}
+.pick-row span{flex:1;min-width:0}
+.pick-row.sub{padding-left:40px}
+.seg{display:flex;background:var(--surface2);border-radius:14px;padding:4px;gap:4px}
+.seg button{flex:1;border:0;background:transparent;border-radius:10px;padding:9px 4px;font-weight:800;cursor:pointer;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:30;background:color-mix(in srgb,var(--bg) 85%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid var(--line)}
+.dock-in{max-width:640px;margin:0 auto;display:flex;gap:12px;align-items:center;padding:12px max(16px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.dock-in .muted{flex:1}
+.steps{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:6px;font-weight:600}
+.preview{display:flex;flex-direction:column;gap:12px}
+.pv{width:100%;aspect-ratio:210/297;overflow:hidden;background:#fff;border-radius:6px;box-shadow:var(--shadow);position:relative}
+.pv .sheet{transform-origin:0 0;position:absolute;top:0;left:0}
+.pv-lbl{font-weight:800;font-size:.85rem;color:var(--muted)}
+
+/* Impression */
+#print-area{display:none}
+.sheet{width:210mm;height:297mm;padding:10mm;display:grid;gap:0;background:#fff;color:#111;font-family:var(--f-body);overflow:hidden}
+.sheet.g8{grid-template-columns:repeat(2,1fr);grid-template-rows:repeat(4,1fr)}
+.sheet.g4{grid-template-columns:repeat(2,1fr);grid-template-rows:repeat(2,1fr)}
+.pc{border:.3mm dashed #9a9a9a;margin:-.15mm;padding:4mm 5mm;display:flex;flex-direction:column;gap:2mm;overflow:hidden;position:relative}
+.pc.blank{border-color:#e4e4e4}
+.pc-head{display:flex;justify-content:space-between;gap:2mm;font-size:7.5pt;font-weight:800;color:#555}
+.pc-head .tag{border-radius:2mm;padding:.4mm 2mm;background:var(--c);color:var(--on)}
+.mono .pc-head .tag{background:none;color:#333;border:.25mm solid #333}
+.pc-body{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;white-space:pre-wrap;word-break:break-word;font-weight:700;line-height:1.25;overflow:hidden}
+.pc.q .pc-body{font-family:var(--f-display);font-weight:800}
+.p1{font-size:17pt}.p2{font-size:13pt}.p3{font-size:10.5pt}.p4{font-size:8.5pt}.p5{font-size:7pt}
+.g4 .p1{font-size:24pt}.g4 .p2{font-size:18pt}.g4 .p3{font-size:14pt}.g4 .p4{font-size:11pt}.g4 .p5{font-size:9pt}
+.pc-foot{font-size:7pt;color:#888;font-weight:800;text-align:right}
+@page{size:A4 portrait;margin:0}
+@media print{
+  html,body{background:#fff!important}
+  #app,#modal-root,#toast,.confetti{display:none!important}
+  #print-area{display:block}
+  .sheet{break-after:page;page-break-after:always}
+  .sheet:last-child{break-after:auto;page-break-after:auto}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="modal-root" hidden></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="print-area"></div>
+<script>
+'use strict';
+/* ---------- Outils ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
+const coll = new Intl.Collator('fr', {numeric: true, sensitivity: 'base'});
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const fmtDate = t => new Date(t).toLocaleDateString('fr-FR', {day: 'numeric', month: 'long', year: 'numeric'});
+function onColor(hex) {
+  const n = parseInt(hex.slice(1), 16), r = n >> 16 & 255, g = n >> 8 & 255, b = n & 255;
+  const L = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return L > 0.66 ? '#1D1A38' : '#FFFFFF';
+}
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('on');
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2200);
+}
+
+const I = {
+  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z"/></svg>',
+  mix: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>',
+  print: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8" rx="1"/></svg>',
+  save: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>',
+  upload: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V9M7 14l5-5 5 5M5 3h14"/></svg>',
+  more: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>',
+  edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>',
+  mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg>',
+  speaker: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
+  x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+  eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>',
+  install: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M12 7v7M9 11l3 3 3-3"/></svg>'
+};
+const LOGO = '<svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect x="6" y="12" width="40" height="44" rx="10" fill="#FFCA3A" transform="rotate(-12 26 34)"/><rect x="18" y="8" width="40" height="44" rx="10" fill="#FF5C8A" transform="rotate(8 38 30)"/><rect x="12" y="10" width="40" height="44" rx="10" fill="#6C4DFF"/><text x="32" y="42" text-anchor="middle" font-family="Bricolage Grotesque,system-ui,sans-serif" font-weight="800" font-size="28" fill="#fff">?</text></svg>';
+
+const COLORS = ['#FF5C5C','#FF8A3D','#FFC93A','#7BC74D','#19B98A','#18B4D8','#3D7BFF','#6C4DFF','#B04DE8','#FF5C9E','#8D6E63','#5B6478'];
+const EMOJIS = ['📐','➗','📖','✍️','🏛️','🌍','🇬🇧','🇪🇸','🇩🇪','🇮🇹','🧬','🧪','⚛️','🔬','💻','🧠','💶','🗳️','🎨','🎵','⚽','📜','🌱','⭐'];
+const GUESS = [
+  [/math/i,'📐','#3D7BFF'],[/fran[cç]/i,'📖','#FF5C5C'],[/hist/i,'🏛️','#8D6E63'],[/g[ée]o/i,'🌍','#19B98A'],
+  [/angl|english/i,'🇬🇧','#6C4DFF'],[/espa/i,'🇪🇸','#FF8A3D'],[/allem/i,'🇩🇪','#FFC93A'],[/ital/i,'🇮🇹','#7BC74D'],
+  [/svt|bio|vie/i,'🧬','#7BC74D'],[/phys|chim/i,'🧪','#18B4D8'],[/techn|info|nsi/i,'💻','#5B6478'],
+  [/philo/i,'🧠','#B04DE8'],[/ses|[ée]co/i,'💶','#19B98A'],[/emc|civi/i,'🗳️','#3D7BFF'],[/music/i,'🎵','#FF5C9E'],
+  [/art/i,'🎨','#FF5C9E'],[/eps|sport/i,'⚽','#FF8A3D'],[/latin|grec/i,'📜','#8D6E63']
+];
+function schoolYear() { const d = new Date(), y = d.getFullYear(); return d.getMonth() >= 7 ? `${y}-${y + 1}` : `${y - 1}-${y}`; }
+
+/* ---------- Stockage (IndexedDB + secours localStorage) ---------- */
+const DB = {
+  db: null,
+  open() { return new Promise((res, rej) => { const r = indexedDB.open('mes-fiches', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(this.db = r.result); r.onerror = () => rej(r.error); }); },
+  get(k) { return new Promise((res, rej) => { const q = this.db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); },
+  put(k, v) { return new Promise((res, rej) => { const tx = this.db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); }); }
+};
+let S;
+const blank = () => ({v: 1, years: [], subjects: [], topics: [], cards: [], history: [], prefs: {shuffle: false}, lastBackup: null});
+function normalize(s) {
+  const b = blank();
+  for (const k of Object.keys(b)) if (s[k] === undefined) s[k] = b[k];
+  return s;
+}
+async function loadState() {
+  try { await DB.open(); S = await DB.get('state'); } catch (e) { console.warn('IndexedDB indisponible', e); }
+  if (!S) { try { S = JSON.parse(localStorage.getItem('mes-fiches')); } catch (e) {} }
+  S = normalize(S || blank());
+}
+let saveTimer;
+function save() { clearTimeout(saveTimer); saveTimer = setTimeout(persist, 150); askPersist(); }
+async function persist() {
+  clearTimeout(saveTimer);
+  let ok = false;
+  try { if (DB.db) { await DB.put('state', S); ok = true; } } catch (e) { console.warn(e); }
+  try { localStorage.setItem('mes-fiches', JSON.stringify(S)); ok = true; } catch (e) {}
+  if (!ok) toast('Attention : impossible d’enregistrer sur ce téléphone');
+}
+function askPersist() { if (askPersist.done) return; askPersist.done = true; try { navigator.storage?.persist?.(); } catch (e) {} }
+document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); });
+
+/* ---------- Accès aux données ---------- */
+const byId = (arr, id) => arr.find(x => x.id === id);
+const yearsSorted = () => [...S.years].sort((a, b) => coll.compare(b.name, a.name));
+const subjectsOf = yid => S.subjects.filter(s => s.yearId === yid).sort((a, b) => coll.compare(a.name, b.name));
+const topicsOf = sid => S.topics.filter(t => t.subjectId === sid).sort((a, b) => a.created - b.created);
+const cardsOf = tid => S.cards.filter(c => c.topicId === tid).sort((a, b) => a.created - b.created);
+const topicIdsOfSubject = sid => topicsOf(sid).map(t => t.id);
+const topicIdsOfYear = yid => subjectsOf(yid).flatMap(s => topicIdsOfSubject(s.id));
+const countTopic = tid => S.cards.reduce((n, c) => n + (c.topicId === tid), 0);
+const countSubject = sid => topicIdsOfSubject(sid).reduce((n, t) => n + countTopic(t), 0);
+const countYear = yid => subjectsOf(yid).reduce((n, s) => n + countSubject(s.id), 0);
+function ctx(topicId) { const t = byId(S.topics, topicId), s = t && byId(S.subjects, t.subjectId), y = s && byId(S.years, s.yearId); return {t, s, y}; }
+function scoreChip(last) {
+  if (!last) return '<span class="chip">Pas encore révisé</span>';
+  const cls = last.note >= 15 ? 'good' : last.note >= 10 ? 'mid' : 'bad';
+  return `<span class="chip ${cls}">${fmtNote(last.note)}/20</span>`;
+}
+const fmtNote = n => String(Math.round(n * 2) / 2).replace('.', ',');
+
+/* ---------- Navigation ---------- */
+const app = $('#app');
+function go(path) { if (location.hash === '#' + path) render(); else location.hash = path; }
+window.addEventListener('hashchange', () => { closeModal(); render(); });
+function render() {
+  stopListening();
+  try { speechSynthesis.cancel(); } catch (e) {}
+  const [, a, b] = (location.hash.slice(1) || '/').split('/');
+  window.scrollTo(0, 0);
+  ({y: viewYear, s: viewSubject, t: viewTopic, mix: viewMix, print: viewPrint, study: viewStudy, backup: viewBackup}[a] || viewHome)(b);
+}
+function bar(title, back, {sub = '', actions = '', color} = {}) {
+  const style = color ? `style="--tint:${color};--tint-ink:${onColor(color)}"` : '';
+  return `<header class="bar" ${style}><div class="bar-in">
+    ${back ? `<a class="icon-btn" href="#${back}" aria-label="Retour">${I.back}</a>` : ''}
+    <h1>${esc(title)}${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</h1>${actions}</div></header>`;
+}
+const ACT = {};
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]');
+  if (!el) return;
+  const fn = ACT[el.dataset.act];
+  if (fn) { e.preventDefault(); fn(el.dataset, el, e); }
+});
+
+/* ---------- Modales ---------- */
+const mroot = $('#modal-root');
+function openModal(html, mount) {
+  mroot.innerHTML = `<div class="scrim" data-close></div><div class="dlg" role="dialog" aria-modal="true">${html}</div>`;
+  mroot.hidden = false; document.body.classList.add('noscroll');
+  mroot.querySelector('.scrim').onclick = closeModal;
+  $$('[data-close]', mroot).forEach(b => b.onclick = closeModal);
+  mount && mount(mroot.querySelector('.dlg'));
+}
+function closeModal() { mroot.hidden = true; mroot.innerHTML = ''; document.body.classList.remove('noscroll'); }
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !mroot.hidden) closeModal(); });
+function confirmBox(title, text, okLabel = 'Supprimer', danger = true) {
+  return new Promise(res => {
+    openModal(`<h2>${esc(title)}</h2><p class="hint" style="font-size:1rem">${esc(text)}</p>
+      <div class="row"><button class="btn" id="cb-no">Annuler</button><button class="btn ${danger ? 'bad' : 'primary'}" id="cb-ok">${esc(okLabel)}</button></div>`, d => {
+      $('#cb-no', d).onclick = () => { closeModal(); res(false); };
+      $('#cb-ok', d).onclick = () => { closeModal(); res(true); };
+    });
+  });
+}
+function menu(title, items) {
+  openModal(`<h2>${esc(title)}</h2><div class="menu">${items.map((it, i) => `<button data-i="${i}" class="${it.danger ? 'danger' : ''}">${it.icon || ''}${esc(it.label)}</button>`).join('')}</div>
+    <button class="btn" data-close>Fermer</button>`, d => {
+    $$('.menu button', d).forEach(b => b.onclick = () => { closeModal(); items[+b.dataset.i].run(); });
+    $('[data-close]', d).onclick = closeModal;
+  });
+}
+
+/* ---------- Accueil ---------- */
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (!location.hash || location.hash === '#/') render(); });
+function viewHome() {
+  const ys = yearsSorted();
+  const total = S.cards.length;
+  const needBackup = total >= 5 && (!S.lastBackup || Date.now() - S.lastBackup > 14 * 864e5);
+  app.innerHTML = `<div class="wrap" style="padding-top:calc(env(safe-area-inset-top,0px) + 12px)">
+    <div class="hero">${LOGO}<div><h1>Mes Fiches</h1><p>${total ? `${plural(total, 'fiche', 'fiches')} · ${plural(S.subjects.length, 'matière', 'matières')}` : 'Tes fiches de révision, rangées par année'}</p></div></div>
+    ${installEvt ? `<button class="banner" data-act="install" style="border:0;text-align:left;cursor:pointer;--warn:#6C4DFF">${I.install.replace('<svg', '<svg width="26" height="26"')}<span style="flex:1">Installer l’appli sur l’écran d’accueil</span></button>` : ''}
+    ${needBackup ? `<div class="banner"><span style="flex:1">${S.lastBackup ? 'Ta dernière sauvegarde date du ' + fmtDate(S.lastBackup) + '.' : 'Tu n’as encore jamais sauvegardé tes fiches.'} Pense à en faire une.</span><a class="btn" href="#/backup">Sauvegarder</a></div>` : ''}
+    <div class="quick">
+      <button class="qbtn c1" data-act="mix">${I.mix}Révision mixte</button>
+      <a class="qbtn c2" href="#/print">${I.print}Imprimer</a>
+      <a class="qbtn c3" href="#/backup">${I.save}Sauvegarde</a>
+    </div>
+    <div class="sec-title"><h2>Mes années</h2></div>
+    ${ys.length ? `<div class="list">${ys.map(y => {
+      const subs = subjectsOf(y.id);
+      return `<div class="year" style="--c:${y.color};--on:${onColor(y.color)}">
+        <a href="#/y/${y.id}" class="yb">${esc(y.name.slice(2, 4) + (y.name.length > 5 ? '–' + y.name.slice(-2) : ''))}</a>
+        <a href="#/y/${y.id}" class="yt"><b>${esc(y.name)}${y.label ? ' · ' + esc(y.label) : ''}</b>
+          <small>${plural(subs.length, 'matière', 'matières')} · ${plural(countYear(y.id), 'fiche', 'fiches')}</small>
+          <div class="dots">${subs.map(s => `<i style="--c:${s.color}" title="${esc(s.name)}"></i>`).join('')}</div></a>
+        <button class="icon-btn" data-act="yearMenu" data-id="${y.id}" aria-label="Options">${I.more}</button></div>`;
+    }).join('')}</div>
+    <button class="add" data-act="newYear">${I.plus}Nouvelle année scolaire</button>` : `
+    <div class="empty"><div class="art"><i></i><i></i><i>?</i></div>
+      <h2>Bienvenue !</h2><p>Commence par créer ton année scolaire, puis tes matières et tes sujets. Ensuite, ajoute tes fiches question / réponse.</p>
+      <button class="btn primary big" data-act="newYear">${I.plus}Créer mon année ${schoolYear()}</button>
+      <button class="btn ghost" data-act="demo">Essayer avec un exemple</button></div>`}
+  </div>`;
+}
+ACT.install = async () => { if (!installEvt) return; installEvt.prompt(); try { await installEvt.userChoice; } catch (e) {} installEvt = null; render(); };
+ACT.newYear = () => yearForm();
+function yearForm(y) {
+  const colors = ['#6C4DFF','#FF5C9E','#19B98A','#FF8A3D','#3D7BFF','#B04DE8'];
+  let color = y?.color || colors[S.years.length % colors.length];
+  openModal(`<h2>${y ? 'Modifier l’année' : 'Nouvelle année scolaire'}</h2>
+    <label class="field">Année<input id="f-name" value="${esc(y?.name || schoolYear())}" placeholder="2026-2027"></label>
+    <label class="field">Classe (facultatif)<input id="f-label" value="${esc(y?.label || '')}" placeholder="ex. 3e, Seconde, Terminale"></label>
+    <div class="field">Couleur<div class="swatches">${colors.map(c => `<button type="button" class="sw" style="--c:${c}" data-c="${c}" aria-pressed="${c === color}" aria-label="Couleur"></button>`).join('')}</div></div>
+    <div class="row"><button class="btn" data-close>Annuler</button><button class="btn primary" id="f-ok">${y ? 'Enregistrer' : 'Créer'}</button></div>`, d => {
+    $$('.sw', d).forEach(b => b.onclick = () => { color = b.dataset.c; $$('.sw', d).forEach(x => x.setAttribute('aria-pressed', x === b)); });
+    $('#f-ok', d).onclick = () => {
+      const name = $('#f-name', d).value.trim(); if (!name) return toast('Donne un nom à l’année');
+      const label = $('#f-label', d).value.trim();
+      if (y) Object.assign(y, {name, label, color}); else { y = {id: uid(), name, label, color, created: Date.now()}; S.years.push(y); }
+      save(); closeModal(); go('/y/' + y.id);
+    };
+    $('#f-name', d).focus();
+  });
+}
+ACT.yearMenu = ({id}) => {
+  const y = byId(S.years, id);
+  menu(y.name, [
+    {label: 'Modifier', icon: I.edit, run: () => yearForm(y)},
+    {label: 'Réviser toute l’année', icon: I.mix, run: () => openMix(topicIdsOfYear(id))},
+    {label: 'Imprimer toute l’année', icon: I.print, run: () => openPrint(topicIdsOfYear(id))},
+    {label: 'Supprimer', icon: I.trash, danger: true, run: async () => {
+      if (await confirmBox('Supprimer ' + y.name + ' ?', `Ses ${plural(subjectsOf(id).length, 'matière', 'matières')} et ${plural(countYear(id), 'fiche', 'fiches')} seront effacées. Fais une sauvegarde avant si tu veux les garder.`)) {
+        const sids = subjectsOf(id).map(s => s.id), tids = topicIdsOfYear(id);
+        S.cards = S.cards.filter(c => !tids.includes(c.topicId)); S.topics = S.topics.filter(t => !sids.includes(t.subjectId));
+        S.subjects = S.subjects.filter(s => s.yearId !== id); S.years = S.years.filter(x => x.id !== id); save(); render(); toast('Année supprimée');
+      }
+    }}
+  ]);
+};
+
+/* ---------- Année : matières ---------- */
+function viewYear(id) {
+  const y = byId(S.years, id); if (!y) return go('/');
+  const subs = subjectsOf(id);
+  app.innerHTML = bar(y.name, '/', {sub: y.label || '', color: y.color, actions: `<button class="icon-btn" data-act="yearMenu" data-id="${id}" aria-label="Options">${I.more}</button>`}) + `
+  <div class="wrap">
+    ${subs.length ? '' : '<p class="hint" style="font-size:1rem">Ajoute tes matières : Maths, Français, Histoire…</p>'}
+    <div class="tiles">${subs.map(s => `<a class="tile" href="#/s/${s.id}" style="--c:${s.color};--on:${onColor(s.color)}">
+      <span class="em">${s.emoji}</span><span><b>${esc(s.name)}</b><br><small>${plural(topicsOf(s.id).length, 'sujet', 'sujets')} · ${plural(countSubject(s.id), 'fiche', 'fiches')}</small></span>
+      <button class="icon-btn more" data-act="subjectMenu" data-id="${s.id}" aria-label="Options">${I.more}</button></a>`).join('')}
+      <button class="tile addtile" data-act="newSubject" data-id="${id}">${I.plus.replace('<svg', '<svg width="28" height="28"')}Matière</button>
+    </div>
+    ${subs.length ? `<button class="btn block" data-act="mixYear" data-id="${id}">${I.mix}Révision mixte de l’année</button>` : ''}
+  </div>`;
+}
+ACT.mixYear = ({id}) => openMix(topicIdsOfYear(id));
+ACT.newSubject = ({id}) => subjectForm(id);
+function subjectForm(yearId, s) {
+  let color = s?.color || COLORS[S.subjects.length % COLORS.length], emoji = s?.emoji || '⭐', touched = !!s;
+  openModal(`<h2>${s ? 'Modifier la matière' : 'Nouvelle matière'}</h2>
+    <label class="field">Nom<input id="f-name" value="${esc(s?.name || '')}" placeholder="ex. Histoire"></label>
+    <div class="field">Icône<div class="swatches" id="f-em">${EMOJIS.map(e => `<button type="button" class="sw em" data-e="${e}" aria-pressed="${e === emoji}">${e}</button>`).join('')}</div></div>
+    <div class="field">Couleur<div class="swatches" id="f-col">${COLORS.map(c => `<button type="button" class="sw" style="--c:${c}" data-c="${c}" aria-pressed="${c === color}" aria-label="Couleur"></button>`).join('')}</div></div>
+    <div class="row"><button class="btn" data-close>Annuler</button><button class="btn primary" id="f-ok">${s ? 'Enregistrer' : 'Créer'}</button></div>`, d => {
+    const sync = () => { $$('#f-em .sw', d).forEach(x => x.setAttribute('aria-pressed', x.dataset.e === emoji)); $$('#f-col .sw', d).forEach(x => x.setAttribute('aria-pressed', x.dataset.c === color)); };
+    $$('#f-em .sw', d).forEach(b => b.onclick = () => { emoji = b.dataset.e; touched = true; sync(); });
+    $$('#f-col .sw', d).forEach(b => b.onclick = () => { color = b.dataset.c; touched = true; sync(); });
+    $('#f-name', d).oninput = e => { if (touched) return; const g = GUESS.find(([re]) => re.test(e.target.value)); if (g) { emoji = g[1]; color = g[2]; sync(); } };
+    $('#f-ok', d).onclick = () => {
+      const name = $('#f-name', d).value.trim(); if (!name) return toast('Donne un nom à la matière');
+      if (s) Object.assign(s, {name, color, emoji}); else { s = {id: uid(), yearId, name, color, emoji, created: Date.now()}; S.subjects.push(s); }
+      save(); closeModal(); go('/s/' + s.id);
+    };
+    $('#f-name', d).focus();
+  });
+}
+ACT.subjectMenu = ({id}) => {
+  const s = byId(S.subjects, id);
+  menu(s.emoji + ' ' + s.name, [
+    {label: 'Modifier', icon: I.edit, run: () => subjectForm(s.yearId, s)},
+    {label: 'Imprimer la matière', icon: I.print, run: () => openPrint(topicIdsOfSubject(id))},
+    {label: 'Supprimer', icon: I.trash, danger: true, run: async () => {
+      if (await confirmBox('Supprimer ' + s.name + ' ?', `Ses ${plural(topicsOf(id).length, 'sujet', 'sujets')} et ${plural(countSubject(id), 'fiche', 'fiches')} seront effacés.`)) {
+        const tids = topicIdsOfSubject(id);
+        S.cards = S.cards.filter(c => !tids.includes(c.topicId)); S.topics = S.topics.filter(t => t.subjectId !== id); S.subjects = S.subjects.filter(x => x.id !== id);
+        save(); go('/y/' + s.yearId); toast('Matière supprimée');
+      }
+    }}
+  ]);
+};
+
+/* ---------- Matière : sujets ---------- */
+function viewSubject(id) {
+  const s = byId(S.subjects, id); if (!s) return go('/');
+  const y = byId(S.years, s.yearId), tops = topicsOf(id), on = onColor(s.color);
+  app.innerHTML = bar(s.emoji + ' ' + s.name, '/y/' + s.yearId, {sub: y.name + (y.label ? ' · ' + y.label : ''), color: s.color, actions: `<button class="icon-btn" data-act="subjectMenu" data-id="${id}" aria-label="Options">${I.more}</button>`}) + `
+  <div class="wrap" style="--c:${s.color};--on:${on}">
+    <div class="list">${tops.map(t => { const n = countTopic(t.id); return `<div class="topic">
+      <a class="tt" href="#/t/${t.id}"><b>${esc(t.name)}</b><span class="muted">${plural(n, 'fiche', 'fiches')}</span> ${scoreChip(t.last)}</a>
+      ${n ? `<button class="play" data-act="studyTopic" data-id="${t.id}" aria-label="Réviser ${esc(t.name)}">${I.play}</button>` : ''}
+      <button class="icon-btn" data-act="topicMenu" data-id="${t.id}" aria-label="Options">${I.more}</button></div>`; }).join('')}</div>
+    ${tops.length ? '' : '<p class="hint" style="font-size:1rem">Crée un sujet pour chaque chapitre ou leçon, par exemple « La Révolution française ».</p>'}
+    <button class="add" data-act="newTopic" data-id="${id}">${I.plus}Nouveau sujet</button>
+    ${countSubject(id) ? `<div class="row"><button class="btn tinted" data-act="mixSubject" data-id="${id}">${I.mix}Réviser toute la matière</button><button class="btn" data-act="printSubject" data-id="${id}">${I.print}Imprimer</button></div>` : ''}
+  </div>`;
+}
+ACT.mixSubject = ({id}) => openMix(topicIdsOfSubject(id));
+ACT.printSubject = ({id}) => openPrint(topicIdsOfSubject(id));
+ACT.newTopic = ({id}) => topicForm(id);
+function topicForm(subjectId, t) {
+  openModal(`<h2>${t ? 'Renommer le sujet' : 'Nouveau sujet'}</h2>
+    <label class="field">Nom du sujet<input id="f-name" value="${esc(t?.name || '')}" placeholder="ex. La Révolution française"></label>
+    <div class="row"><button class="btn" data-close>Annuler</button><button class="btn primary" id="f-ok">${t ? 'Enregistrer' : 'Créer'}</button></div>`, d => {
+    const ok = () => {
+      const name = $('#f-name', d).value.trim(); if (!name) return toast('Donne un nom au sujet');
+      if (t) t.name = name; else { t = {id: uid(), subjectId, name, created: Date.now()}; S.topics.push(t); }
+      save(); closeModal(); go('/t/' + t.id);
+    };
+    $('#f-ok', d).onclick = ok; $('#f-name', d).onkeydown = e => { if (e.key === 'Enter') ok(); };
+    $('#f-name', d).focus();
+  });
+}
+ACT.topicMenu = ({id}) => {
+  const t = byId(S.topics, id);
+  menu(t.name, [
+    {label: 'Renommer', icon: I.edit, run: () => topicForm(t.subjectId, t)},
+    {label: 'Imprimer ce sujet', icon: I.print, run: () => openPrint([id])},
+    {label: 'Importer plusieurs fiches', icon: I.upload, run: () => bulkForm(id)},
+    {label: 'Supprimer', icon: I.trash, danger: true, run: async () => {
+      if (await confirmBox('Supprimer « ' + t.name + ' » ?', `Ses ${plural(countTopic(id), 'fiche', 'fiches')} seront effacées.`)) {
+        S.cards = S.cards.filter(c => c.topicId !== id); S.topics = S.topics.filter(x => x.id !== id); save(); go('/s/' + t.subjectId); toast('Sujet supprimé');
+      }
+    }}
+  ]);
+};
+ACT.studyTopic = ({id}) => startStudy([id], {shuffle: S.prefs.shuffle});
+
+/* ---------- Sujet : fiches ---------- */
+function viewTopic(id) {
+  const {t, s} = ctx(id); if (!t) return go('/');
+  const cards = cardsOf(id), on = onColor(s.color);
+  app.innerHTML = bar(t.name, '/s/' + s.id, {sub: s.emoji + ' ' + s.name, color: s.color, actions: `<button class="icon-btn" data-act="topicMenu" data-id="${id}" aria-label="Options">${I.more}</button>`}) + `
+  <div class="wrap" style="--c:${s.color};--on:${on}">
+    ${cards.length ? `<div class="panel">
+      <div class="row" style="align-items:center;justify-content:space-between"><b>${plural(cards.length, 'fiche', 'fiches')}</b>${scoreChip(t.last)}</div>
+      <button class="btn tinted big block" data-act="studyTopic" data-id="${id}">${I.play}Réviser ce sujet</button>
+      <label class="toggle"><input type="checkbox" id="opt-shuffle" ${S.prefs.shuffle ? 'checked' : ''}>Mélanger l’ordre des fiches</label>
+      <div class="row"><button class="btn" data-act="printTopic" data-id="${id}">${I.print}Imprimer</button><button class="btn" data-act="bulk" data-id="${id}">${I.upload}Importer</button></div>
+    </div>
+    <div class="list">${cards.map((c, i) => `<button class="qa" data-act="editCard" data-id="${c.id}"><span class="n">${i + 1}</span><span class="q">${esc(c.q)}</span><span class="a">${esc(c.a)}</span></button>`).join('')}</div>`
+    : `<div class="empty"><div class="art"><i></i><i></i><i>+</i></div><h2>Aucune fiche pour l’instant</h2>
+      <p>Écris une question au recto et sa réponse au verso. Tu peux aussi en importer plusieurs d’un coup.</p>
+      <button class="btn tinted big" data-act="newCard" data-id="${id}">${I.plus}Créer ma première fiche</button>
+      <button class="btn ghost" data-act="bulk" data-id="${id}">Importer depuis Anki ou un texte</button></div>`}
+  </div>
+  ${cards.length ? `<button class="fab" data-act="newCard" data-id="${id}">${I.plus}Fiche</button>` : ''}`;
+  const sh = $('#opt-shuffle'); if (sh) sh.onchange = () => { S.prefs.shuffle = sh.checked; save(); };
+}
+ACT.printTopic = ({id}) => openPrint([id]);
+ACT.bulk = ({id}) => bulkForm(id);
+ACT.newCard = ({id}) => cardForm(id);
+ACT.editCard = ({id}) => { const c = byId(S.cards, id); cardForm(c.topicId, c); };
+function cardForm(topicId, c) {
+  let added = 0;
+  openModal(`<h2>${c ? 'Modifier la fiche' : 'Nouvelle fiche'}</h2>
+    <label class="field">Question (recto)<textarea id="f-q" rows="3" placeholder="ex. En quelle année a eu lieu la prise de la Bastille ?">${esc(c?.q || '')}</textarea></label>
+    <label class="field">Réponse (verso)<textarea id="f-a" rows="3" placeholder="ex. 1789">${esc(c?.a || '')}</textarea></label>
+    <p class="hint" id="f-count">${c ? '' : 'Astuce : une réponse courte est plus facile à vérifier à l’oral.'}</p>
+    ${c ? `<div class="row"><button class="btn bad" id="f-del">${I.trash}Supprimer</button><button class="btn primary" id="f-ok">Enregistrer</button></div>`
+        : `<div class="row"><button class="btn" id="f-ok">Enregistrer et fermer</button><button class="btn primary" id="f-next">${I.plus}Enregistrer et suivante</button></div>`}`, d => {
+    const q = $('#f-q', d), a = $('#f-a', d);
+    const commit = () => {
+      const qq = q.value.trim(), aa = a.value.trim();
+      if (!qq || !aa) { toast('Remplis la question et la réponse'); return false; }
+      if (c) Object.assign(c, {q: qq, a: aa, updated: Date.now()});
+      else S.cards.push({id: uid(), topicId, q: qq, a: aa, created: Date.now(), stats: {ok: 0, ko: 0}});
+      save(); return true;
+    };
+    $('#f-ok', d).onclick = () => { if (commit()) { closeModal(); render(); if (!c) toast('Fiche ajoutée'); } };
+    const nx = $('#f-next', d); if (nx) nx.onclick = () => { if (commit()) { added++; q.value = ''; a.value = ''; q.focus(); $('#f-count', d).textContent = `${plural(added, 'fiche ajoutée', 'fiches ajoutées')}. Continue !`; render(); } };
+    const del = $('#f-del', d); if (del) del.onclick = async () => { if (await confirmBox('Supprimer cette fiche ?', c.q)) { S.cards = S.cards.filter(x => x.id !== c.id); save(); render(); toast('Fiche supprimée'); } };
+    q.focus();
+  });
+}
+function parseBulk(text) {
+  const out = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim(); if (!line || line.startsWith('#')) continue;
+    let q, a;
+    if (line.includes('\t')) [q, ...a] = line.split('\t');
+    else if (line.includes(';')) [q, ...a] = line.split(';');
+    else if (line.includes(' = ')) [q, ...a] = line.split(' = ');
+    else continue;
+    a = a.join(' ').trim(); q = q.trim();
+    const strip = s => s.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/^"|"$/g, '').trim();
+    q = strip(q); a = strip(a);
+    if (q && a) out.push({q, a});
+  }
+  return out;
+}
+function bulkForm(topicId) {
+  openModal(`<h2>Importer plusieurs fiches</h2>
+    <p class="hint">Une fiche par ligne : la question, puis un point-virgule <b>;</b> (ou une tabulation), puis la réponse. Pour Anki : Fichier › Exporter › « Notes en texte brut », puis colle le contenu ici.</p>
+    <label class="field">Fiches<textarea id="f-bulk" rows="8" placeholder="Capitale de l’Espagne ; Madrid&#10;7 × 8 ; 56&#10;to go ; went, gone"></textarea></label>
+    <label class="field">ou un fichier texte<input type="file" id="f-file" accept=".txt,.csv,.tsv,text/plain"></label>
+    <p class="hint" id="f-info">0 fiche détectée</p>
+    <div class="row"><button class="btn" data-close>Annuler</button><button class="btn primary" id="f-ok" disabled>Importer</button></div>`, d => {
+    const ta = $('#f-bulk', d), info = $('#f-info', d), ok = $('#f-ok', d);
+    const upd = () => { const n = parseBulk(ta.value).length; info.textContent = n ? `${plural(n, 'fiche détectée', 'fiches détectées')}` : '0 fiche détectée'; ok.disabled = !n; };
+    ta.oninput = upd;
+    $('#f-file', d).onchange = async e => { const f = e.target.files[0]; if (f) { ta.value = await f.text(); upd(); } };
+    ok.onclick = () => {
+      const items = parseBulk(ta.value), now = Date.now();
+      items.forEach((it, i) => S.cards.push({id: uid(), topicId, q: it.q, a: it.a, created: now + i, stats: {ok: 0, ko: 0}}));
+      save(); closeModal(); go('/t/' + topicId); render(); toast(`${plural(items.length, 'fiche importée', 'fiches importées')}`);
+    };
+    ta.focus();
+  });
+}
+
+/* ---------- Sélecteur de sujets (révision mixte et impression) ---------- */
+let PICK = new Set();
+function pickerHTML() {
+  const ys = yearsSorted();
+  if (!S.cards.length) return '<div class="empty"><p>Tu n’as pas encore de fiches. Crée d’abord une année, une matière, un sujet et quelques fiches.</p><a class="btn primary" href="#/">Retour à l’accueil</a></div>';
+  return ys.map((y, yi) => {
+    const subs = subjectsOf(y.id).filter(s => countSubject(s.id));
+    if (!subs.length) return '';
+    const open = yi === 0 || topicIdsOfYear(y.id).some(t => PICK.has(t));
+    return `<details class="pick-year" ${open ? 'open' : ''}><summary>${esc(y.name)}${y.label ? ' · ' + esc(y.label) : ''}<span class="muted">${plural(countYear(y.id), 'fiche', 'fiches')}</span></summary>
+      ${subs.map(s => {
+        const tops = topicsOf(s.id).filter(t => countTopic(t.id)), all = tops.every(t => PICK.has(t.id)), some = tops.some(t => PICK.has(t.id));
+        return `<div class="pick-sub" style="--c:${s.color}">
+          <label class="pick-row head"><input type="checkbox" data-sub="${s.id}" ${all ? 'checked' : ''} ${!all && some ? 'data-mixed="1"' : ''}><span>${s.emoji} ${esc(s.name)}</span><span class="muted" style="flex:none">tout</span></label>
+          ${tops.map(t => `<label class="pick-row sub"><input type="checkbox" data-top="${t.id}" ${PICK.has(t.id) ? 'checked' : ''}><span>${esc(t.name)}</span><span class="muted" style="flex:none">${countTopic(t.id)}</span></label>`).join('')}
+        </div>`;
+      }).join('')}</details>`;
+  }).join('');
+}
+function bindPicker(onChange) {
+  $$('input[data-mixed]').forEach(i => i.indeterminate = true);
+  $$('input[data-sub]').forEach(i => i.onchange = () => { topicsOf(i.dataset.sub).filter(t => countTopic(t.id)).forEach(t => i.checked ? PICK.add(t.id) : PICK.delete(t.id)); onChange(); });
+  $$('input[data-top]').forEach(i => i.onchange = () => { i.checked ? PICK.add(i.dataset.top) : PICK.delete(i.dataset.top); onChange(); });
+}
+const pickedCount = () => [...PICK].reduce((n, t) => n + countTopic(t), 0);
+function refreshPicker(rerender) {
+  const y = window.scrollY, open = $$('details.pick-year').map(d => d.open);
+  rerender();
+  $$('details.pick-year').forEach((d, i) => { if (open[i] !== undefined) d.open = open[i]; });
+  window.scrollTo(0, y);
+}
+
+/* ---------- Révision mixte ---------- */
+let MIXMAX = 0;
+function openMix(ids) { PICK = new Set(ids || []); go('/mix'); }
+ACT.mix = () => openMix([]);
+function viewMix() {
+  const n = pickedCount(), total = MIXMAX ? Math.min(MIXMAX, n) : n;
+  app.innerHTML = bar('Révision mixte', '/') + `
+  <div class="wrap">
+    <p class="hint" style="font-size:1rem">Coche les sujets à réviser ensemble. Les fiches seront posées dans un ordre aléatoire.</p>
+    ${pickerHTML()}
+    ${S.cards.length ? `<div class="field">Nombre de fiches<div class="seg">${[0, 10, 20, 40].map(m => `<button data-act="mixMax" data-m="${m}" aria-pressed="${m === MIXMAX}">${m ? m : 'Toutes'}</button>`).join('')}</div></div>` : ''}
+  </div>
+  ${S.cards.length ? `<div class="dock"><div class="dock-in"><span class="muted">${plural(total, 'fiche', 'fiches')}${PICK.size ? ' · ' + plural(PICK.size, 'sujet', 'sujets') : ''}</span>
+    <button class="btn primary" data-act="mixGo" ${n ? '' : 'disabled'}>${I.play}C’est parti</button></div></div>` : ''}`;
+  bindPicker(() => refreshPicker(viewMix));
+}
+ACT.mixMax = ({m}) => { MIXMAX = +m; refreshPicker(viewMix); };
+ACT.mixGo = () => { const ids = [...PICK].filter(id => byId(S.topics, id)); startStudy(ids, {shuffle: true, max: MIXMAX, mixed: true}); };
+
+/* ---------- Session de révision ---------- */
+let SES = null;
+function startStudy(topicIds, {shuffle: sh = false, max = 0, mixed = false, cardIds = null} = {}) {
+  let cards = cardIds ? cardIds.map(id => byId(S.cards, id)).filter(Boolean) : topicIds.flatMap(cardsOf);
+  if (sh) shuffle(cards);
+  if (max) cards = cards.slice(0, max);
+  if (!cards.length) return toast('Aucune fiche à réviser');
+  SES = {topicIds, mixed: mixed || topicIds.length > 1, opts: {shuffle: sh, max, mixed}, queue: cards.map(c => ({id: c.id, attempt: 1})), total: cards.length,
+    done: 0, firstOk: 0, wrong: new Set(), firstRes: {}, flipped: false, heard: null, verdict: null, start: Date.now(), from: location.hash.slice(1) || '/', finished: false};
+  go('/study');
+}
+function viewStudy() {
+  if (!SES) return go('/');
+  if (SES.finished) return viewResult();
+  const it = SES.queue[0], c = byId(S.cards, it.id);
+  if (!c) { SES.queue.shift(); return SES.queue.length ? viewStudy() : finishStudy(); }
+  const {t, s} = ctx(c.topicId), on = onColor(s.color);
+  const fs = txt => { const n = txt.length; return n <= 40 ? 'fs1' : n <= 110 ? 'fs2' : n <= 240 ? 'fs3' : 'fs4'; };
+  const pct = SES.done / SES.total * 100;
+  app.innerHTML = `<div class="study" style="--c:${s.color};--on:${on}">
+    ${bar(SES.mixed ? 'Révision mixte' : t.name, null, {sub: SES.mixed ? plural(SES.topicIds.length, 'sujet', 'sujets') : s.emoji + ' ' + s.name, actions: `<button class="icon-btn" data-act="quitStudy" aria-label="Arrêter">${I.x}</button>`})}
+    <div class="wrap">
+      <div class="prog" aria-label="Progression"><i style="width:${pct}%"></i></div>
+      <div class="counters"><span>${SES.done} / ${SES.total} réussies</span><span style="color:var(--good)">✓ ${SES.firstOk}</span><span style="color:var(--bad)">✗ ${SES.wrong.size}</span><span class="muted">${plural(SES.queue.length, 'restante', 'restantes')}</span></div>
+      <div class="scene enter"><div class="card3d" id="card" data-act="flip">
+        <div class="face front"><div class="meta"><span>${SES.mixed ? s.emoji + ' ' + esc(t.name) : 'Question'}</span>${it.attempt > 1 ? `<span class="again">À revoir · ${it.attempt}e essai</span>` : ''}</div>
+          <div class="txt ${fs(c.q)}">${esc(c.q)}</div><div class="tap">Touche la carte pour la retourner</div></div>
+        <div class="face back"><div class="meta"><span class="lbl">Réponse</span>${SES.mixed ? `<span>${esc(s.name)}</span>` : ''}</div>
+          <div class="txt ${fs(c.a)}">${esc(c.a)}</div></div>
+      </div></div>
+      <div id="heard"></div>
+      <div class="controls" id="controls"></div>
+    </div></div>`;
+  SES.flipped = false; SES.heard = null; SES.verdict = null;
+  drawControls();
+}
+function drawControls(listening = false) {
+  const box = $('#controls'); if (!box) return;
+  const hb = $('#heard');
+  if (listening) {
+    hb.innerHTML = `<div class="heard"><span class="muted">Je t’écoute… dis ta réponse</span><q id="interim"></q></div>`;
+    box.innerHTML = `<button class="btn bad big wide mic-on" data-act="stopMic">${I.mic}J’ai fini de parler</button>`;
+    return;
+  }
+  hb.innerHTML = SES.heard != null ? `<div class="heard"><span>Tu as dit : <q>${esc(SES.heard || '…')}</q></span>
+    <span class="verdict ${SES.verdict ? 'ok' : 'ko'}">${SES.verdict ? '✓ Ça a l’air juste !' : '✗ Pas tout à fait… compare avec la réponse.'}</span>
+    <span class="hint">Tu peux corriger avec les boutons si je me suis trompé.</span></div>` : '';
+  if (!SES.flipped) {
+    box.innerHTML = `${SR ? `<button class="btn big" data-act="mic">${I.mic}Dire ma réponse</button>` : ''}
+      <button class="btn tinted big ${SR ? '' : 'wide'}" data-act="flip">${I.eye}Voir la réponse</button>
+      <button class="btn ghost wide" data-act="speak">${I.speaker}Écouter la question</button>`;
+  } else {
+    const sg = SES.verdict;
+    box.innerHTML = `<button class="btn bad big ${sg === false ? 'suggest' : ''}" data-act="answer" data-ok="0">${I.x}À revoir</button>
+      <button class="btn good big ${sg === true ? 'suggest' : ''}" data-act="answer" data-ok="1">${I.check}Je savais</button>`;
+  }
+}
+ACT.flip = () => { const card = $('#card'); if (!card) return; SES.flipped = !SES.flipped; card.classList.toggle('flipped', SES.flipped); if (SES.flipped || SES.heard == null) drawControls(); else drawControls(); };
+ACT.speak = () => {
+  const c = byId(S.cards, SES.queue[0].id);
+  try { const u = new SpeechSynthesisUtterance(SES.flipped ? c.a : c.q); u.lang = 'fr-FR'; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) { toast('Lecture à voix haute indisponible'); }
+};
+ACT.answer = ({ok}) => {
+  ok = ok === '1';
+  const it = SES.queue.shift(), c = byId(S.cards, it.id);
+  if (c) { c.stats = c.stats || {ok: 0, ko: 0}; c.stats[ok ? 'ok' : 'ko']++; c.stats.last = Date.now(); }
+  if (it.attempt === 1) SES.firstRes[it.id] = ok;
+  if (ok) { SES.done++; if (it.attempt === 1) SES.firstOk++; }
+  else { SES.wrong.add(it.id); SES.queue.push({id: it.id, attempt: it.attempt + 1}); }
+  save();
+  const scene = $('.scene'); if (scene) scene.classList.add('leave');
+  setTimeout(() => { if (!SES.queue.length) finishStudy(); else viewStudy(); }, 260);
+};
+ACT.quitStudy = async () => {
+  if (SES.done === 0 || await confirmBox('Arrêter la révision ?', 'Ta progression de cette séance ne sera pas notée.', 'Arrêter', true)) { const back = SES.from; SES = null; go(back === '/study' ? '/' : back); }
+};
+function finishStudy() {
+  SES.finished = true;
+  const note = SES.firstOk / SES.total * 20, dur = Date.now() - SES.start;
+  SES.note = note; SES.dur = dur;
+  // note par sujet (premier essai)
+  const per = {};
+  for (const [cid, ok] of Object.entries(SES.firstRes)) { const c = byId(S.cards, cid); if (!c) continue; (per[c.topicId] ||= {ok: 0, n: 0}); per[c.topicId].n++; per[c.topicId].ok += ok; }
+  for (const [tid, r] of Object.entries(per)) { const t = byId(S.topics, tid); if (t) t.last = {note: r.ok / r.n * 20, date: Date.now(), n: r.n}; }
+  S.history.push({date: Date.now(), topicIds: SES.topicIds, total: SES.total, firstOk: SES.firstOk, note, dur});
+  if (S.history.length > 500) S.history = S.history.slice(-500);
+  save();
+  viewResult();
+}
+function viewResult() {
+  const note = SES.note, p = note / 20 * 100;
+  const rc = note >= 15 ? 'var(--good)' : note >= 10 ? 'var(--warn)' : 'var(--bad)';
+  const msg = note >= 18 ? 'Excellent, c’est parfait !' : note >= 15 ? 'Très bien joué !' : note >= 10 ? 'Pas mal, continue comme ça !' : 'Encore un petit effort, tu vas y arriver !';
+  const stars = note >= 18 ? 3 : note >= 13 ? 2 : note >= 8 ? 1 : 0;
+  const missed = [...SES.wrong].map(id => byId(S.cards, id)).filter(Boolean);
+  const mins = Math.max(1, Math.round(SES.dur / 60000));
+  const c0 = byId(S.cards, Object.keys(SES.firstRes)[0]); const col = c0 ? ctx(c0.topicId).s.color : '#6C4DFF';
+  app.innerHTML = `<div class="study" style="--c:${col};--on:${onColor(col)}">${bar('Résultat', null, {actions: `<button class="icon-btn" data-act="endStudy" aria-label="Fermer">${I.x}</button>`})}
+  <div class="wrap"><div class="result">
+    <div class="ring" style="--p:${p};--rc:${rc}"><div><span>${fmtNote(note)}<small>sur 20</small></span></div></div>
+    <div class="stars" aria-label="${stars} étoiles sur 3">${'⭐'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>
+    <h2>${msg}</h2>
+    <div class="stats"><div><b>${SES.total}</b>fiches</div><div><b>${SES.firstOk}</b>du 1er coup</div><div><b>${mins}</b>min</div></div>
+    ${missed.length ? `<div class="missed panel"><b>À retravailler (${missed.length})</b>${missed.map(c => `<div><b>${esc(c.q)}</b><br><span class="muted">${esc(c.a)}</span></div>`).join('')}</div>` : ''}
+    ${missed.length ? `<button class="btn tinted big block" data-act="redoMissed">${I.play}Revoir seulement mes erreurs</button>` : ''}
+    <div class="row" style="width:100%"><button class="btn" data-act="redoAll">Recommencer</button><button class="btn primary" data-act="endStudy">Terminer</button></div>
+  </div></div></div>`;
+  if (note >= 15) confetti();
+}
+ACT.redoMissed = () => { const from = SES.from; startStudy(SES.topicIds, {cardIds: [...SES.wrong], shuffle: true, mixed: SES.mixed}); if (SES) SES.from = from; };
+ACT.redoAll = () => { const from = SES.from; startStudy(SES.topicIds, SES.opts); if (SES) SES.from = from; };
+ACT.endStudy = () => { const back = SES?.from || '/'; SES = null; go(back === '/study' ? '/' : back); };
+function confetti() {
+  const box = document.createElement('div'); box.className = 'confetti';
+  const cols = ['#FF5C8A','#FFC93A','#6C4DFF','#19B98A','#18B4D8','#FF8A3D'];
+  for (let i = 0; i < 70; i++) { const p = document.createElement('i'); p.style.left = Math.random() * 100 + 'vw'; p.style.background = cols[i % cols.length]; p.style.animationDuration = 1.6 + Math.random() * 1.8 + 's'; p.style.animationDelay = Math.random() * .6 + 's'; box.appendChild(p); }
+  document.body.appendChild(box); setTimeout(() => box.remove(), 4500);
+}
+
+/* ---------- Reconnaissance vocale ---------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+let rec = null;
+const STOP = new Set('le la les l un une des de du d et a au aux en est c ce cet cette ces qui que qu se s sa son ses par pour sur dans avec il elle ils elles on y ou the a an of to is are euh ben bah alors donc'.split(' '));
+const NUMS = {zero: '0', un: '1', une: '1', deux: '2', trois: '3', quatre: '4', cinq: '5', six: '6', sept: '7', huit: '8', neuf: '9', dix: '10', onze: '11', douze: '12', treize: '13', quatorze: '14', quinze: '15', seize: '16', vingt: '20', trente: '30', quarante: '40', cinquante: '50', soixante: '60', cent: '100', mille: '1000'};
+const normTxt = s => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/œ/g, 'oe').replace(/æ/g, 'ae').replace(/[^a-z0-9]+/g, ' ').trim();
+const words = s => normTxt(s).split(' ').filter(w => w && !STOP.has(w)).map(w => NUMS[w] || w);
+function lev(a, b) {
+  if (a === b) return 0; if (!a.length) return b.length; if (!b.length) return a.length;
+  let prev = Array.from({length: b.length + 1}, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) { const cur = [i]; for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = cur; }
+  return prev[b.length];
+}
+const close = (x, y) => x === y || (x.length > 3 && y.length > 3 && 1 - lev(x, y) / Math.max(x.length, y.length) >= 0.72) || (x.length > 4 && y.startsWith(x)) || (y.length > 4 && x.startsWith(y));
+function checkAnswer(spoken, answer) {
+  const A = [...new Set(words(answer))], Sp = words(spoken);
+  const na = normTxt(answer).replace(/ /g, ''), ns = normTxt(spoken).replace(/ /g, '');
+  const whole = na && ns ? 1 - lev(na, ns) / Math.max(na.length, ns.length) : 0;
+  if (whole >= 0.8 || (na && ns.includes(na))) return true;
+  if (!A.length) return false;
+  const hit = A.filter(a => Sp.some(s => close(a, s))).length;
+  const need = A.length <= 3 ? 1 : A.length <= 6 ? 0.75 : 0.6;
+  return hit / A.length >= need;
+}
+ACT.mic = () => {
+  if (!SR) return toast('La reconnaissance vocale n’est pas disponible sur ce navigateur');
+  stopListening();
+  const c = byId(S.cards, SES.queue[0].id);
+  let finals = [], alts = [], gotAny = false;
+  rec = new SR(); rec.lang = 'fr-FR'; rec.interimResults = true; rec.maxAlternatives = 4; rec.continuous = false;
+  rec.onresult = e => {
+    gotAny = true; let interim = ''; finals = []; alts = [];
+    for (let i = 0; i < e.results.length; i++) {
+      const r = e.results[i];
+      if (r.isFinal) { finals.push(r[0].transcript); for (let k = 0; k < r.length; k++) alts.push(r[k].transcript); } else interim += r[0].transcript;
+    }
+    const el = $('#interim'); if (el) el.textContent = (finals.join(' ') + ' ' + interim).trim();
+  };
+  rec.onerror = e => {
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') toast('Autorise le micro pour cette appli dans les réglages');
+    else if (e.error === 'no-speech') toast('Je n’ai rien entendu, réessaie');
+    else if (e.error === 'network') toast('La reconnaissance vocale a besoin d’Internet');
+  };
+  rec.onend = () => {
+    rec = null;
+    const said = finals.join(' ').trim() || ($('#interim')?.textContent || '').trim();
+    if (!SES || SES.finished) return;
+    if (!said) { drawControls(); return; }
+    const cands = [said, ...alts];
+    SES.heard = said; SES.verdict = cands.some(x => checkAnswer(x, c.a));
+    SES.flipped = true; $('#card')?.classList.add('flipped');
+    drawControls();
+  };
+  try { rec.start(); drawControls(true); } catch (e) { toast('Impossible de démarrer le micro'); rec = null; }
+};
+ACT.stopMic = () => { try { rec && rec.stop(); } catch (e) {} };
+function stopListening() { if (rec) { try { rec.onend = null; rec.abort(); } catch (e) {} rec = null; } }
+
+/* ---------- Impression recto verso ---------- */
+let PRINT = {per: 8, flip: 'long', color: true};
+function openPrint(ids) { PICK = new Set(ids || []); go('/print'); }
+function buildSheets() {
+  const ids = [...PICK].filter(id => byId(S.topics, id));
+  // ordre : année > matière > sujet > fiche
+  const order = []; yearsSorted().forEach(y => subjectsOf(y.id).forEach(s => topicsOf(s.id).forEach(t => { if (ids.includes(t.id)) order.push(...cardsOf(t.id)); })));
+  const per = PRINT.per, cols = 2, rows = per / cols, pages = [];
+  for (let i = 0; i < order.length; i += per) pages.push(order.slice(i, i + per));
+  const sz = t => { const n = t.length; return n <= 30 ? 'p1' : n <= 80 ? 'p2' : n <= 170 ? 'p3' : n <= 320 ? 'p4' : 'p5'; };
+  const cell = (c, num, side) => {
+    if (!c) return '<div class="pc blank"></div>';
+    const {t, s} = ctx(c.topicId);
+    const txt = side === 'q' ? c.q : c.a;
+    return `<div class="pc ${side}"><div class="pc-head"><span class="tag" style="--c:${s.color};--on:${onColor(s.color)}">${s.emoji} ${esc(s.name)}</span><span>${esc(t.name)}</span></div>
+      <div class="pc-body ${sz(txt)}">${esc(txt)}</div><div class="pc-foot">${side === 'q' ? 'Question' : 'Réponse'} n° ${num}</div></div>`;
+  };
+  let html = '', start = 0;
+  const g = 'g' + per + (PRINT.color ? '' : ' mono');
+  for (const pg of pages) {
+    const front = [], back = new Array(per);
+    for (let i = 0; i < per; i++) {
+      const r = Math.floor(i / cols), col = i % cols;
+      front.push(cell(pg[i], start + i + 1, 'q'));
+      // position au verso : miroir horizontal (bord long) ou vertical (bord court)
+      const j = PRINT.flip === 'long' ? r * cols + (cols - 1 - col) : (rows - 1 - r) * cols + col;
+      back[j] = cell(pg[i], start + i + 1, 'a');
+    }
+    html += `<div class="sheet ${g}">${front.join('')}</div><div class="sheet ${g}">${back.join('')}</div>`;
+    start += per;
+  }
+  return {html, cards: order.length, sheets: pages.length};
+}
+function viewPrint() {
+  const b = buildSheets();
+  $('#print-area').innerHTML = b.html;
+  app.innerHTML = bar('Imprimer mes fiches', '/') + `
+  <div class="wrap">
+    <p class="hint" style="font-size:1rem">Choisis les sujets. Les questions s’impriment au recto et les réponses au verso, pile derrière, pour découper des fiches prêtes à l’emploi.</p>
+    ${pickerHTML()}
+    ${S.cards.length ? `<div class="panel">
+      <div class="field">Taille des fiches<div class="seg">
+        <button data-act="pset" data-k="per" data-v="8" aria-pressed="${PRINT.per === 8}">8 par page (petites)</button>
+        <button data-act="pset" data-k="per" data-v="4" aria-pressed="${PRINT.per === 4}">4 par page (grandes)</button></div></div>
+      <div class="field">Retournement recto verso<div class="seg">
+        <button data-act="pset" data-k="flip" data-v="long" aria-pressed="${PRINT.flip === 'long'}">Bord long (habituel)</button>
+        <button data-act="pset" data-k="flip" data-v="short" aria-pressed="${PRINT.flip === 'short'}">Bord court</button></div></div>
+      <label class="toggle"><input type="checkbox" id="p-color" ${PRINT.color ? 'checked' : ''}>Étiquettes de matière en couleur</label>
+    </div>
+    <div class="panel"><b>Réglages dans la fenêtre d’impression</b><ol class="steps">
+      <li>Papier <b>A4</b>, orientation <b>portrait</b>.</li>
+      <li><b>Recto verso</b> activé, retournement sur le <b>${PRINT.flip === 'long' ? 'bord long' : 'bord court'}</b>.</li>
+      <li>Échelle <b>100 %</b> (ou « taille réelle »), pas « ajuster à la page ».</li>
+      <li>Imprimante sans recto verso automatique : imprime les pages impaires, remets la pile dans le bac, puis imprime les pages paires.</li>
+      <li>Découpe le long des pointillés. Le numéro en bas de chaque fiche permet de vérifier que recto et verso correspondent.</li></ol></div>
+    ${b.cards ? `<div class="preview"><span class="pv-lbl">Aperçu de la 1re feuille (recto puis verso)</span><div class="pv" id="pv1"></div><div class="pv" id="pv2"></div>${b.sheets > 1 ? `<span class="pv-lbl">… et ${plural(b.sheets - 1, 'autre feuille', 'autres feuilles')}</span>` : ''}</div>` : ''}` : ''}
+  </div>
+  ${S.cards.length ? `<div class="dock"><div class="dock-in"><span class="muted">${plural(b.cards, 'fiche', 'fiches')} · ${plural(b.sheets, 'feuille', 'feuilles')}</span>
+    <button class="btn primary" data-act="doPrint" ${b.cards ? '' : 'disabled'}>${I.print}Imprimer</button></div></div>` : ''}`;
+  bindPicker(() => refreshPicker(viewPrint));
+  const pc = $('#p-color'); if (pc) pc.onchange = () => { PRINT.color = pc.checked; refreshPicker(viewPrint); };
+  const sheets = $$('#print-area .sheet');
+  ['#pv1', '#pv2'].forEach((sel, i) => { const box = $(sel); if (box && sheets[i]) { const cl = sheets[i].cloneNode(true); box.appendChild(cl); fitPreview(box, cl); } });
+}
+function fitPreview(box, sheet) { const s = box.clientWidth / sheet.offsetWidth; sheet.style.transform = `scale(${s})`; }
+window.addEventListener('resize', () => $$('.pv').forEach(b => { const s = b.querySelector('.sheet'); if (s) fitPreview(b, s); }));
+ACT.pset = ({k, v}) => { PRINT[k] = k === 'per' ? +v : v; refreshPicker(viewPrint); };
+ACT.doPrint = () => { persist(); window.print(); };
+
+/* ---------- Sauvegarde ---------- */
+function viewBackup() {
+  const canShare = !!(navigator.canShare && window.File && navigator.canShare({files: [new File(['x'], 'x.json', {type: 'application/json'})]}));
+  app.innerHTML = bar('Sauvegarde', '/') + `
+  <div class="wrap">
+    <div class="panel"><h2>Garder tes archives à l’abri</h2>
+      <p class="hint" style="font-size:1rem">Tes fiches sont enregistrées dans ce téléphone. Si l’appli est désinstallée ou le téléphone changé, elles seraient perdues : télécharge une sauvegarde de temps en temps et garde-la sur Google Drive ou un ordinateur.</p>
+      <p><b>${plural(S.years.length, 'année', 'années')} · ${plural(S.subjects.length, 'matière', 'matières')} · ${plural(S.topics.length, 'sujet', 'sujets')} · ${plural(S.cards.length, 'fiche', 'fiches')}</b><br>
+      <span class="muted">${S.lastBackup ? 'Dernière sauvegarde : ' + fmtDate(S.lastBackup) : 'Aucune sauvegarde pour l’instant'}</span></p>
+      <button class="btn primary big block" data-act="exportFile">${I.save}Télécharger une sauvegarde</button>
+      ${canShare ? `<button class="btn block" data-act="shareFile">${I.upload}Envoyer vers Drive, mail…</button>` : ''}
+    </div>
+    <div class="panel"><h2>Restaurer</h2>
+      <p class="hint" style="font-size:1rem">Choisis un fichier de sauvegarde (.json) pour retrouver tes fiches, par exemple sur un nouveau téléphone.</p>
+      <label class="btn block" for="imp-file">${I.upload}Choisir un fichier de sauvegarde</label>
+      <input type="file" id="imp-file" accept=".json,application/json" hidden>
+    </div>
+    <div class="panel"><h2>Tout effacer</h2><p class="hint">Supprime toutes les années, matières et fiches de ce téléphone.</p>
+      <button class="btn bad" data-act="wipe">${I.trash}Tout effacer</button></div>
+  </div>`;
+  $('#imp-file').onchange = async e => { const f = e.target.files[0]; if (f) importFile(f); e.target.value = ''; };
+}
+function backupFile() {
+  const data = JSON.stringify({app: 'mes-fiches', version: 1, exported: new Date().toISOString(), data: S}, null, 1);
+  const d = new Date(), name = `mes-fiches-sauvegarde-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.json`;
+  return new File([data], name, {type: 'application/json'});
+}
+ACT.exportFile = () => {
+  const f = backupFile(), url = URL.createObjectURL(f), a = document.createElement('a');
+  a.href = url; a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  S.lastBackup = Date.now(); save(); toast('Sauvegarde téléchargée'); setTimeout(render, 300);
+};
+ACT.shareFile = async () => {
+  try { await navigator.share({files: [backupFile()], title: 'Sauvegarde Mes Fiches'}); S.lastBackup = Date.now(); save(); render(); }
+  catch (e) { if (e.name !== 'AbortError') toast('Partage impossible, utilise le téléchargement'); }
+};
+async function importFile(f) {
+  let obj;
+  try { obj = JSON.parse(await f.text()); } catch (e) { return toast('Ce fichier n’est pas une sauvegarde valide'); }
+  const data = obj?.data || obj;
+  if (!data || !Array.isArray(data.cards) || !Array.isArray(data.years)) return toast('Ce fichier n’est pas une sauvegarde Mes Fiches');
+  openModal(`<h2>Restaurer la sauvegarde</h2><p class="hint" style="font-size:1rem">Elle contient ${plural(data.years.length, 'année', 'années')}, ${plural(data.subjects?.length || 0, 'matière', 'matières')} et ${plural(data.cards.length, 'fiche', 'fiches')}.</p>
+    <button class="btn primary block" id="i-merge">Ajouter à mes fiches actuelles</button>
+    <button class="btn bad block" id="i-replace">Remplacer toutes mes fiches</button>
+    <button class="btn ghost block" data-close>Annuler</button>`, d => {
+    $('#i-merge', d).onclick = () => {
+      let n = 0;
+      for (const k of ['years', 'subjects', 'topics', 'cards']) { const have = new Set(S[k].map(x => x.id)); for (const x of data[k] || []) if (!have.has(x.id)) { S[k].push(x); if (k === 'cards') n++; } }
+      save(); closeModal(); go('/'); toast(`${plural(n, 'fiche ajoutée', 'fiches ajoutées')}`);
+    };
+    $('#i-replace', d).onclick = async () => {
+      closeModal();
+      if (await confirmBox('Remplacer tout ?', 'Tes fiches actuelles seront remplacées par celles de la sauvegarde.', 'Remplacer')) { S = normalize(JSON.parse(JSON.stringify(data))); save(); go('/'); toast('Sauvegarde restaurée'); }
+    };
+  });
+}
+ACT.wipe = async () => {
+  if (await confirmBox('Tout effacer ?', `${plural(S.cards.length, 'fiche', 'fiches')} seront supprimées de ce téléphone. Cette action est définitive.`, 'Tout effacer')) { S = blank(); await persist(); go('/'); toast('Tout a été effacé'); }
+};
+
+/* ---------- Exemple ---------- */
+ACT.demo = () => {
+  const now = Date.now(), y = {id: uid(), name: schoolYear(), label: 'Exemple', color: '#6C4DFF', created: now};
+  const mk = (name, emoji, color, topic, qa) => {
+    const s = {id: uid(), yearId: y.id, name, emoji, color, created: now}, t = {id: uid(), subjectId: s.id, name: topic, created: now};
+    S.subjects.push(s); S.topics.push(t);
+    qa.forEach(([q, a], i) => S.cards.push({id: uid(), topicId: t.id, q, a, created: now + i, stats: {ok: 0, ko: 0}}));
+  };
+  S.years.push(y);
+  mk('Histoire', '🏛️', '#8D6E63', 'La Révolution française', [
+    ['En quelle année a eu lieu la prise de la Bastille ?', '1789'],
+    ['Quel texte est adopté le 26 août 1789 ?', 'La Déclaration des droits de l’homme et du citoyen'],
+    ['Quel roi est guillotiné en 1793 ?', 'Louis XVI'],
+    ['Comment s’appelle l’assemblée élue en 1792 qui proclame la République ?', 'La Convention']]);
+  mk('Anglais', '🇬🇧', '#6C4DFF', 'Verbes irréguliers', [
+    ['to go (prétérit, participe passé)', 'went, gone'], ['to see', 'saw, seen'], ['to take', 'took, taken'], ['to write', 'wrote, written']]);
+  mk('Maths', '📐', '#3D7BFF', 'Théorème de Pythagore', [
+    ['Dans un triangle rectangle, que dit le théorème de Pythagore ?', 'Le carré de l’hypoténuse est égal à la somme des carrés des deux autres côtés'],
+    ['Comment s’appelle le plus grand côté d’un triangle rectangle ?', 'L’hypoténuse'],
+    ['Un triangle a des côtés 3, 4 et 5. Est-il rectangle ?', 'Oui, car 3² + 4² = 5²']]);
+  save(); go('/y/' + y.id); toast('Exemple ajouté : tu pourras le supprimer');
+};
+
+/* ---------- Démarrage ---------- */
+(async () => {
+  await loadState();
+  if ((location.hash || '').startsWith('#/study')) location.hash = '/';
+  render();
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>
