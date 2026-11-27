@@ -1353,6 +1353,7 @@ async function viewerAct(a) {
       ...(VW.i > 0 ? [{label: 'Déplacer avant', icon: I.back, run: () => moveTo(keep.i - 1)}] : []),
       ...(VW.i < ph.length - 1 ? [{label: 'Déplacer après', icon: I.next, run: () => moveTo(keep.i + 1)}] : []),
       ...(AI.on && p.tx && !AI.busy.has(p.id) ? [{label: '✨ Retranscrire cette page', icon: I.rotate, run: () => { VWMODE = 'text'; queueTx(keep.topicId, [p.id]); drawViewer(); }}] : []),
+      ...(AI.on && !AI.busy.has(p.id) && AI.model.id !== 'claude-opus-5-5' ? [{label: '✨ Retranscrire avec Opus 5.5 (plus précis)', icon: I.rotate, run: () => { VWMODE = 'text'; queueTx(keep.topicId, [p.id], 'claude-opus-5-5'); drawViewer(); }}] : []),
       {label: 'Supprimer cette page', icon: I.trash, danger: true, run: async () => {
         if (!await confirmBox('Supprimer cette page ?', 'La photo sera effacée du cours.')) return;
         ph.splice(keep.i, 1); Photos.forget(p.id); try { await DB.del('img:' + p.id); await DB.del('thm:' + p.id); } catch (e) {}
@@ -1428,15 +1429,15 @@ Mise en page (champ html) - uniquement ces balises : h2, h3, p, br, ul, ol, li, 
 
 Schémas (champ figures) : chaque dessin, schéma, graphique, carte, frise ou croquis qu'on ne peut pas recopier en texte devient une figure, et <figure data-fig="N"></figure> est placé à l'endroit où il apparaît dans le texte.
 - x, y, w, h : cadre du dessin dans la photo, en fractions de la largeur et de la hauteur (x, y = coin haut gauche, valeurs entre 0 et 1). Cadre serré autour du seul dessin et de ses légendes, avec une petite marge : n'y inclus pas les phrases ou formules du cours écrites à côté, elles sont déjà recopiées dans html.
-- svg : si le dessin est un schéma simple (récipients, montage, axes et courbe, histogramme, circuit, figure de géométrie, flèches, frise, tableau de variations…), redessine-le proprement en SVG autonome : une seule balise <svg viewBox="0 0 L H"> sans width ni height, L autour de 400, traits nets, mêmes couleurs que l'original, légendes et valeurs du schéma en <text> (font-family="sans-serif", font-size 13 à 16), flèches avec <marker>. Reproduis fidèlement les mêmes éléments, aux mêmes positions relatives, avec les mêmes textes : n'ajoute rien et n'enlève rien. Éléments permis : svg, g, defs, marker, path, line, polyline, polygon, rect, circle, ellipse, text, tspan. Pas d'image, pas de style CSS, pas de script. Pour un dessin trop complexe à redessiner fidèlement (carte, croquis artistique, illustration, photo collée), laisse svg vide : la photo sera découpée.
+- svg : si le dessin est un schéma simple (récipients, montage, axes et courbe, histogramme, circuit, figure de géométrie, flèches, frise, tableau de variations…), redessine-le proprement en SVG autonome : une seule balise <svg viewBox="0 0 L H"> sans width ni height, L autour de 400, traits nets, mêmes couleurs que l'original, légendes et valeurs du schéma en <text> (font-family="sans-serif", font-size 13 à 16), flèches avec <marker>. Reproduis fidèlement les mêmes éléments, aux mêmes positions relatives, avec les mêmes textes : n'ajoute rien et n'enlève rien. Respecte le sens de chaque flèche : regarde de quel côté est la pointe sur la photo (une flèche courbe peut revenir vers la gauche) et mets le marker au bon bout du tracé (marker-end à l'endroit de la pointe, marker-start si la pointe est au départ du tracé). Éléments permis : svg, g, defs, marker, path, line, polyline, polygon, rect, circle, ellipse, text, tspan. Pas d'image, pas de style CSS, pas de script. Pour un dessin trop complexe à redessiner fidèlement (carte, croquis artistique, illustration, photo collée), laisse svg vide : la photo sera découpée.
 - caption : légende écrite sous le schéma, ou une description en quelques mots.
 Si la page n'a pas de schéma, figures est vide.
 
 title : le titre principal de la page s'il y en a un, sinon une chaîne vide.`;
 function blobToB64(b) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(b); }); }
-async function transcribe(p) {
+async function transcribe(p, modelId) {
   const blob = await Photos.get(p.id, 'img'); if (!blob) throw new Error('photo absente');
-  const client = await AI.client(), m = AI.model;
+  const client = await AI.client(), m = AI_MODELS.find(x => x.id === modelId) || AI.model;
   const params = {
     model: m.id, max_tokens: 16000,
     output_config: {effort: 'medium', format: {type: 'json_schema', schema: TX_SCHEMA}},
@@ -1459,17 +1460,17 @@ async function transcribe(p) {
     figs: (out.figures || []).map(f => ({n: f.n, x: clamp(f.x), y: clamp(f.y), w: clamp(f.w), h: clamp(f.h), caption: f.caption || '', svg: String(f.svg || '').slice(0, 60000)})).filter(f => (f.w > .02 && f.h > .02) || f.svg)};
 }
 // File d'attente : une page à la fois
-function queueTx(topicId, ids) {
-  for (const id of ids) if (!AI.busy.has(id)) { AI.busy.add(id); AI.queue.push({topicId, id}); }
+function queueTx(topicId, ids, model) {
+  for (const id of ids) if (!AI.busy.has(id)) { AI.busy.add(id); AI.queue.push({topicId, id, model}); }
   refreshTxBadges(); runTx();
 }
 async function runTx() {
   if (AI.running) return; AI.running = true;
   let done = 0, fail = null;
   while (AI.queue.length) {
-    const {topicId, id} = AI.queue.shift(), t = byId(S.topics, topicId), p = t?.photos?.find(x => x.id === id);
+    const {topicId, id, model} = AI.queue.shift(), t = byId(S.topics, topicId), p = t?.photos?.find(x => x.id === id);
     if (p) {
-      try { await transcribe(p); done++; save(); }
+      try { await transcribe(p, model); done++; save(); }
       catch (e) { console.warn(e); fail = e.msg || AI.errMsg(e); if (e?.status === 401 || /crédit/i.test(fail)) { AI.queue.forEach(q => AI.busy.delete(q.id)); AI.queue = []; } }
     }
     AI.busy.delete(id); refreshTxBadges();
