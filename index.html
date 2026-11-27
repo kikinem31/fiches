@@ -181,6 +181,7 @@ h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;line-height:1.1
 .txview .figsw{border:0;background:#f0eefc;color:#5b3fe0;font-weight:800;font-size:.8rem;border-radius:999px;padding:5px 12px;margin-top:6px;cursor:pointer}
 .txview figcaption{font-size:.85rem;color:#666;margin-top:4px}
 .txview mark{padding:0 2px;border-radius:3px}
+.txview .txbusy{background:#f0eefc;color:#5b3fe0;font-weight:800;font-size:.9rem;border-radius:12px;padding:10px 12px;margin-bottom:12px;animation:pulse2 1.6s infinite}
 .txview .src{font-size:.75rem;color:#999;margin-top:24px;text-align:center}
 .ai-models{display:flex;flex-direction:column;gap:8px}
 .ai-models label{display:flex;gap:10px;align-items:flex-start;border:2px solid var(--line);border-radius:14px;padding:10px 12px;cursor:pointer;font-weight:700}
@@ -1285,7 +1286,12 @@ async function drawViewer() {
       : '<div class="vhint">Pince ou touche deux fois pour zoomer</div>'}`;
   el.querySelectorAll('[data-v]').forEach(b => b.onclick = () => viewerAct(b.dataset.v));
   const box = el.querySelector('.vbox');
-  if (p.tx && VWMODE === 'text') { el.querySelector('[data-v="rot"]').hidden = true; return drawTxView(box, p); }
+  if (p.tx && VWMODE === 'text') {
+    el.querySelector('[data-v="rot"]').hidden = true;
+    await drawTxView(box, p);
+    if (AI.busy.has(p.id)) box.querySelector('.txview')?.prepend(Object.assign(document.createElement('div'), {className: 'txbusy', textContent: '✨ Nouvelle transcription en cours… (environ 30 s à 1 min). Le texte ci-dessous est l’ancienne version.'}));
+    return;
+  }
   let u = await Photos.url(p.id, 'img');
   if (!u) {
     if (p.driveId && Drive.on) {
