@@ -1126,11 +1126,12 @@ const Drive = {
     const m = this.m;
     if (!m.on) return `<div class="panel"><h2>Sauvegarde automatique Google Drive</h2>
       <p class="hint" style="font-size:1rem">Connecte ton compte Google : tes fiches seront enregistrées toutes seules sur ton Drive à chaque modification.</p>
-      <button class="btn primary block" data-act="driveOn">${I.upload}Connecter Google Drive</button></div>`;
+      <button class="btn primary block" data-act="driveOn">${I.upload}Connecter Google Drive</button>
+      <a class="hint" href="confidentialite.html">Règles de confidentialité</a></div>`;
     const state = m.needAuth && m.dirty ? '⚠️ Connexion à renouveler' : m.err && m.dirty ? '⚠️ Échec, nouvel essai bientôt' : m.dirty ? '⏳ Modifications en attente' : '✅ À jour';
     return `<div class="panel"><h2>Sauvegarde automatique Google Drive</h2>
       <p><b>${state}</b><br><span class="muted">${m.email ? esc(m.email) + ' · ' : ''}${m.last ? 'dernier envoi le ' + fmtDate(m.last) + ' à ' + new Date(m.last).toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'}) : 'aucun envoi pour l’instant'}</span></p>
-      <p class="hint">Fichier « ${esc(this.NAME)} » sur ton Drive. Drive garde aussi les anciennes versions.</p>
+      <p class="hint">Fichier « ${esc(this.NAME)} » sur ton Drive. Drive garde aussi les anciennes versions. <a href="confidentialite.html">Confidentialité</a></p>
       <button class="btn primary block" data-act="driveNow">${I.upload}Sauvegarder maintenant</button>
       <button class="btn block" data-act="driveRestore">${I.save}Restaurer depuis Drive</button>
       <button class="btn ghost block" data-act="driveOff">Déconnecter</button></div>`;
