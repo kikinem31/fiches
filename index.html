@@ -344,6 +344,19 @@ h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;line-height:1.1
 .ess-print li{display:list-item;font-size:10.5pt;margin:0 0 1.5mm}
 .ess-print .pe-sum{border:.4mm solid #999;border-radius:3mm;padding:3mm 4mm;font-size:11pt}
 
+.fml{display:inline-flex;align-items:center;flex-wrap:wrap;gap:.18em;font-variant-numeric:tabular-nums;vertical-align:middle;line-height:1.1}
+.ffrac{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;margin:0 .12em}
+.ffrac>span{padding:0 .2em;line-height:1.15}
+.ffrac>span:first-child{border-bottom:.08em solid currentColor;padding-bottom:.08em}
+.ffrac>span:last-child{padding-top:.08em}
+.fop{padding:0 .12em}
+.fml sub,.fml sup{font-size:.62em}
+.face .txt .fml{justify-content:center}
+.face .txt .rt{display:block;text-align:center}
+.face .txt .rt .fml{display:inline-flex}
+.spk{border:0;background:rgba(127,127,127,.16);color:inherit;border-radius:999px;padding:4px 10px;font-weight:800;font-size:.85rem;cursor:pointer;opacity:1}
+.spkw{margin-left:auto;display:inline-flex;gap:4px}
+
 /* Tuiles matières */
 .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .tile{position:relative;border-radius:22px;padding:16px 14px 14px;min-height:132px;background:var(--c);color:var(--on);display:flex;flex-direction:column;justify-content:space-between;box-shadow:var(--shadow);overflow:hidden}
@@ -893,14 +906,18 @@ function subjectForm(yearId, s) {
     <label class="field">Nom<input id="f-name" value="${esc(s?.name || '')}" placeholder="ex. Histoire"></label>
     <div class="field">Icône<div class="swatches" id="f-em">${EMOJIS.map(e => `<button type="button" class="sw em" data-e="${e}" aria-pressed="${e === emoji}">${e}</button>`).join('')}</div></div>
     <div class="field">Couleur<div class="swatches" id="f-col">${COLORS.map(c => `<button type="button" class="sw" style="--c:${c}" data-c="${c}" aria-pressed="${c === color}" aria-label="Couleur"></button>`).join('')}</div></div>
+    <label class="field">Langue étudiée (prononciation et réponse orale)<select id="f-lang">${LANGS.map(([v, l]) => `<option value="${v}" ${v === subjLang(s) ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <div class="row"><button class="btn" data-close>Annuler</button><button class="btn primary" id="f-ok">${s ? 'Enregistrer' : 'Créer'}</button></div>`, d => {
+    let langTouched = !!s;
+    $('#f-lang', d).onchange = () => { langTouched = true; };
     const sync = () => { $$('#f-em .sw', d).forEach(x => x.setAttribute('aria-pressed', x.dataset.e === emoji)); $$('#f-col .sw', d).forEach(x => x.setAttribute('aria-pressed', x.dataset.c === color)); };
     $$('#f-em .sw', d).forEach(b => b.onclick = () => { emoji = b.dataset.e; touched = true; sync(); });
     $$('#f-col .sw', d).forEach(b => b.onclick = () => { color = b.dataset.c; touched = true; sync(); });
-    $('#f-name', d).oninput = e => { if (touched) return; const g = GUESS.find(([re]) => re.test(e.target.value)); if (g) { emoji = g[1]; color = g[2]; sync(); } };
+    $('#f-name', d).oninput = e => { if (!langTouched) $('#f-lang', d).value = guessLang(e.target.value); if (touched) return; const g = GUESS.find(([re]) => re.test(e.target.value)); if (g) { emoji = g[1]; color = g[2]; sync(); } };
     $('#f-ok', d).onclick = () => {
       const name = $('#f-name', d).value.trim(); if (!name) return toast('Donne un nom à la matière');
-      if (s) Object.assign(s, {name, color, emoji}); else { s = {id: uid(), yearId, name, color, emoji, created: Date.now()}; S.subjects.push(s); }
+      const lang = $('#f-lang', d).value;
+      if (s) Object.assign(s, {name, color, emoji, lang}); else { s = {id: uid(), yearId, name, color, emoji, lang, created: Date.now()}; S.subjects.push(s); }
       save(); closeModal(); go('/s/' + s.id);
     };
     $('#f-name', d).focus();
@@ -1188,7 +1205,7 @@ function viewFrise(sid) {
   const showChap = !FRISE.topic && tops.length > 1;
   const item = c => { const ch = showChap ? `<small>${esc(byId(S.topics, c.topicId)?.name || '')}</small>` : '', ok = G.mastered(c) ? '<i class="fm" title="Acquise">✅</i>' : '';
     if (kind === 'date') return `<li><button data-act="editCard" data-id="${c.id}"><b>${esc(c.date)}</b><span>${esc(c.event)}</span>${ch}</button>${ok}</li>`;
-    if (kind === 'formula') return `<div class="mitem"><button data-act="editCard" data-id="${c.id}"><span class="mname">${esc(c.name)}</span><span class="mformula">${esc(c.formula)}</span>${c.vars ? `<span class="mvars">${esc(c.vars)}</span>` : ''}${ch}</button>${ok}</div>`;
+    if (kind === 'formula') return `<div class="mitem"><button data-act="editCard" data-id="${c.id}"><span class="mname">${esc(c.name)}</span><span class="mformula">${fmtFormula(c.formula)}</span>${c.vars ? `<span class="mvars">${esc(c.vars)}</span>` : ''}${ch}</button>${ok}</div>`;
     return `<div class="mitem"><button data-act="editCard" data-id="${c.id}"><span class="mname">${esc(memoTitle(c))}</span><span>${esc(memoBody(c))}</span>${ch}</button>${ok}</div>`; };
   app.innerHTML = bar('Mémo', '/s/' + sid, {sub: s.emoji + ' ' + s.name, color: s.color, actions: list.length ? `<button class="icon-btn" data-act="printFrise" data-id="${sid}" aria-label="Imprimer">${I.print}</button>` : ''}) + `
   <div class="wrap" style="--c:${s.color};--on:${on}">
@@ -1250,7 +1267,7 @@ const dateForm = (sid, c) => memoForm(sid, c?.kind || 'date', c);
 ACT.printFrise = ({id}) => {
   const s = byId(S.subjects, id), list = memoList(id), y = byId(S.years, s.yearId), ft = FRISE.topic && byId(S.topics, FRISE.topic), k = FRISE.tab;
   $('#print-area').innerHTML = `<div class="frise-print"><h1>${esc(s.emoji + ' ' + s.name)} · ${MEMO[k].tab}</h1><p>${esc(y?.name || '')}${ft ? ' · ' + esc(ft.name) : ''}</p>
-    <ol class="${k}">${list.map(c => `<li><b>${esc(memoTitle(c))}</b><span>${esc(k === 'formula' ? c.formula + (c.vars ? '\n' + c.vars : '') : memoBody(c))}</span></li>`).join('')}</ol></div>`;
+    <ol class="${k}">${list.map(c => `<li><b>${esc(memoTitle(c))}</b><span>${k === 'formula' ? fmtFormula(c.formula) + (c.vars ? '<br>' + esc(c.vars).replace(/\n/g, '<br>') : '') : esc(memoBody(c))}</span></li>`).join('')}</ol></div>`;
   persist(); window.print();
 };
 window.addEventListener('afterprint', () => { if ($('#print-area .frise-print')) $('#print-area').innerHTML = ''; });
@@ -1317,7 +1334,7 @@ function viewMatch() {
       <div class="mcol">${REL.left.map(l => { const k = colorOf(l), ok = REL.checked && REL.pairs[l] === l;
         return `<button class="mt left ${REL.sel === l ? 'sel' : ''} ${k >= 0 ? 'pr' + k : ''} ${REL.checked ? (ok ? 'ok' : 'ko') : ''}" data-act="matchL" data-id="${l}" ${REL.checked ? 'disabled' : ''}>${esc(memoTitle(get(l)))}</button>`; }).join('')}</div>
       <div class="mcol">${REL.right.map(r => { const l = leftOf(r), k = l ? colorOf(l) : -1;
-        return `<button class="mt right ${k >= 0 ? 'pr' + k : ''}" data-act="matchR" data-id="${r}" ${REL.checked ? 'disabled' : ''}>${esc(REL.kind === 'formula' ? get(r).formula : memoBody(get(r)))}${REL.checked && REL.pairs[r] !== r ? `<small>→ ${esc(memoTitle(get(r)))}</small>` : ''}</button>`; }).join('')}</div>
+        return `<button class="mt right ${k >= 0 ? 'pr' + k : ''}" data-act="matchR" data-id="${r}" ${REL.checked ? 'disabled' : ''}>${REL.kind === 'formula' ? fmtFormula(get(r).formula) : esc(memoBody(get(r)))}${REL.checked && REL.pairs[r] !== r ? `<small>→ ${esc(memoTitle(get(r)))}</small>` : ''}</button>`; }).join('')}</div>
     </div>
     ${REL.checked ? `<div class="gains"><span class="xpg">+${REL.xp} XP</span></div><div class="row"><button class="btn" data-act="matchQuit">Terminer</button><button class="btn primary" data-act="matchGame" data-id="${REL.sid}">Rejouer</button></div>`
       : `<button class="btn primary big block" data-act="matchCheck" ${paired.length === REL.left.length ? '' : 'disabled'}>${I.check}Vérifier</button>`}
@@ -1416,6 +1433,120 @@ function showMemoProposals(sid, list) {
   });
 }
 
+/* ---------- Langues : prononciation et réponse orale dans la bonne langue ----------
+   Chaque matière peut avoir une langue (s.lang, devinée d'après son nom). Pour chaque fiche, on devine quel côté
+   est en français et lequel est dans la langue étudiée ; la lecture à voix haute et la reconnaissance vocale
+   utilisent alors la bonne langue. */
+const LANGS = [['', 'Aucune (français)'], ['en-GB', 'Anglais'], ['es-ES', 'Espagnol'], ['de-DE', 'Allemand'], ['it-IT', 'Italien'], ['pt-PT', 'Portugais'], ['zh-CN', 'Chinois'], ['ar-SA', 'Arabe'], ['ru-RU', 'Russe'], ['ja-JP', 'Japonais']];
+const LANG_GUESS = [[/angl|english/i, 'en-GB'], [/espa/i, 'es-ES'], [/allem|german/i, 'de-DE'], [/ital/i, 'it-IT'], [/portug/i, 'pt-PT'], [/chin|mandarin/i, 'zh-CN'], [/arab/i, 'ar-SA'], [/russ/i, 'ru-RU'], [/japon/i, 'ja-JP']];
+const guessLang = name => (LANG_GUESS.find(([re]) => re.test(name || '')) || [, ''])[1];
+const subjLang = s => !s ? '' : s.lang !== undefined ? s.lang : guessLang(s.name);
+const WORDS = {
+  fr: 'le la de un à en les des du une est et que qui pour dans pas ce cette sont avec sur au aux il elle ils nous vous je tu mon ma mes son sa ses leur quel quelle comment pourquoi traduis traduire dit dire mot veut signifie français est-ce',
+  en: 'the is are was were to of and you it what how why this that with for my your his her do does did have has be can will not an',
+  es: 'el los las y es que en un una por con no lo se como para pero mi tu su muy esta este hola gracias qué cómo',
+  de: 'der die das und ist nicht ein eine ich du er sie wir ihr zu mit von auf für was wie warum ja nein',
+  it: 'il di e è che un una per non sono gli lo con mi ti come perché questo questa ciao grazie',
+  pt: 'o os as e é que em um uma por com não do da no na para como muito obrigado',
+  ru: '', zh: '', ar: '', ja: ''
+};
+const WSET = Object.fromEntries(Object.entries(WORDS).map(([k, v]) => [k, new Set(v.split(' ').filter(Boolean))]));
+// Plus le score est haut, plus le texte a l'air français
+function frScore(txt, lang) {
+  const t = String(txt).toLowerCase(), l2 = lang.slice(0, 2);
+  if (['ru', 'zh', 'ar', 'ja'].includes(l2)) return /[Ѐ-ӿ؀-ۿ぀-ヿ一-鿿]/.test(t) ? -5 : 1;
+  const ws = t.split(/[^a-zà-ÿœæ'-]+/).filter(Boolean);
+  let fr = 0, fo = 0;
+  for (const w of ws) { if (WSET.fr.has(w)) fr++; if (WSET[l2]?.has(w)) fo++; }
+  fr += (t.match(/[èêàçùâîôœë]/g) || []).length * .5 + (['en', 'de'].includes(l2) ? (t.match(/é/g) || []).length * .5 : 0);
+  if (l2 === 'es') fo += (t.match(/[ñ¿¡áíóú]/g) || []).length;
+  if (l2 === 'de') fo += (t.match(/[äöüß]/g) || []).length;
+  if (l2 === 'pt') fo += (t.match(/[ãõ]/g) || []).length;
+  return fr - fo;
+}
+// Langue de chaque côté d'une fiche ('fr-FR' ou la langue de la matière)
+function sideLangs(c, qa) {
+  const lang = subjLang(ctx(c.topicId).s);
+  if (!lang) return {q: 'fr-FR', a: 'fr-FR'};
+  const dir = c.kind && qa.q !== c.q ? 1 : 0, ov = c.langs?.[dir];
+  let L;
+  if (c.kind === 'def') { const termSide = qa.q.includes(c.term) && !qa.a.includes(c.term) ? 'q' : 'a'; L = termSide === 'q' ? {q: lang, a: 'fr-FR'} : {q: 'fr-FR', a: lang}; }
+  // un côté est en français s'il en a l'air (mots courants, accents), sinon il est dans la langue étudiée
+  else L = {q: frScore(qa.q, lang) > 0 ? 'fr-FR' : lang, a: frScore(qa.a, lang) > 0 ? 'fr-FR' : lang};
+  return ov ? {...L, ...ov} : L;
+}
+function speakText(text, lang) {
+  try {
+    const u = new SpeechSynthesisUtterance(String(text).replace(/\n+/g, '. ')); u.lang = lang;
+    const vs = speechSynthesis.getVoices(), v = vs.find(x => x.lang.replace('_', '-') === lang) || vs.find(x => x.lang.toLowerCase().startsWith(lang.slice(0, 2)));
+    if (v) u.voice = v;
+    if (lang !== 'fr-FR') u.rate = .9;
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  } catch (e) { toast('Lecture à voix haute indisponible'); }
+}
+try { speechSynthesis.getVoices(); } catch (e) {}
+// Toucher le drapeau change la langue de ce côté pour cette fiche (mémorisé)
+ACT.flipLang = ({side}, el, ev) => {
+  ev?.stopPropagation();
+  const it = SES.queue[0], c0 = byId(S.cards, it.id), qa = showQA(c0, it), L = sideLangs(c0, qa), lang = subjLang(ctx(c0.topicId).s);
+  const dir = c0.kind && qa.q !== c0.q ? 1 : 0;
+  c0.langs = c0.langs || {}; c0.langs[dir] = {...(c0.langs[dir] || {}), [side]: L[side] === 'fr-FR' ? lang : 'fr-FR'};
+  save(); const nl = c0.langs[dir][side]; el.textContent = LANG_FLAG[nl.slice(0, 2)]; toast(`Ce côté sera lu en ${nl === 'fr-FR' ? 'français' : (LANGS.find(x => x[0] === nl) || [, 'langue étrangère'])[1].toLowerCase()}`);
+  speakText(side === 'q' ? qa.q : qa.a, nl);
+};
+ACT.speakSide = ({side}, el, ev) => {
+  ev?.stopPropagation();
+  const c0 = byId(S.cards, SES.queue[0].id), qa = showQA(c0, SES.queue[0]), L = sideLangs(c0, qa);
+  speakText(side === 'q' ? qa.q : qa.a, L[side]);
+};
+const LANG_FLAG = {en: '🇬🇧', es: '🇪🇸', de: '🇩🇪', it: '🇮🇹', pt: '🇵🇹', zh: '🇨🇳', ar: '🇸🇦', ru: '🇷🇺', ja: '🇯🇵', fr: '🇫🇷'};
+
+/* ---------- Formules : fractions empilées, exposants et indices ----------
+   « Cm = m / V » → m sur V ; « x^2 » → x² ; « V_0 » → V₀ ; « (a + b) / (2a) » → fraction sans les parenthèses. */
+function fmtFormula(src) {
+  const s = String(src || ''), toks = [];
+  let i = 0;
+  const OP = /[=+\-−×·*<>≤≥≈≠±→⇔⇒]/;
+  while (i < s.length) {
+    const ch = s[i];
+    if (/\s/.test(ch)) { let j = i; while (j < s.length && /\s/.test(s[j])) j++; toks.push({t: 'ws', v: s.slice(i, j)}); i = j; continue; }
+    if (ch === '/') { toks.push({t: 'div'}); i++; continue; }
+    if (OP.test(ch)) { toks.push({t: 'op', v: ch === '*' ? '×' : ch === '-' ? '−' : ch}); i++; continue; }
+    if (ch === '(') { let d = 0, j = i; for (; j < s.length; j++) { if (s[j] === '(') d++; else if (s[j] === ')' && !--d) break; } toks.push({t: 'at', v: s.slice(i, j + 1)}); i = j + 1; continue; }
+    let j = i; while (j < s.length && !/\s/.test(s[j]) && s[j] !== '/' && s[j] !== '(' && !OP.test(s[j])) j++;
+    toks.push({t: 'at', v: s.slice(i, j)}); i = j;
+  }
+  // atomes collés (« Cm » + « (SM) ») → un seul atome
+  const m = [];
+  for (const k of toks) { const last = m[m.length - 1]; if (k.t === 'at' && last?.t === 'at') last.v += k.v; else m.push({...k}); }
+  const atom = (v, strip) => {
+    let x = v; if (strip && /^\(.*\)$/.test(x)) { let d = 0, ok = true; for (let q = 0; q < x.length - 1; q++) { if (x[q] === '(') d++; else if (x[q] === ')') d--; if (d === 0) { ok = false; break; } } if (ok) x = x.slice(1, -1); }
+    return esc(x).replace(/\^\{([^}]*)\}|\^([\w⁻+\-−.]+)/g, (_, a, b) => `<sup>${a ?? b}</sup>`).replace(/_\{([^}]*)\}|_(\w+)/g, (_, a, b) => `<sub>${a ?? b}</sub>`).replace(/\*/g, '×');
+  };
+  const out = [];
+  for (let k = 0; k < m.length; k++) {
+    const x = m[k];
+    if (x.t === 'div') {
+      while (out.length && out[out.length - 1].t === 'ws') out.pop();
+      let n = k + 1; while (n < m.length && m[n].t === 'ws') n++;
+      const left = out.pop(), right = m[n];
+      if (left && right && (left.t === 'at' || left.t === 'frac') && right.t === 'at') {
+        out.push({t: 'frac', h: `<span class="ffrac"><span>${left.t === 'frac' ? left.h : atom(left.v, true)}</span><span>${atom(right.v, true)}</span></span>`}); k = n; continue;
+      }
+      if (left) out.push(left); out.push({t: 'op', v: '/'}); continue;
+    }
+    out.push(x);
+  }
+  return `<span class="fml">${out.map(x => x.t === 'frac' ? x.h : x.t === 'at' ? `<span>${atom(x.v)}</span>` : x.t === 'op' ? `<span class="fop">${esc(x.v)}</span>` : ' ').join('')}</span>`;
+}
+// Texte d'une face de fiche : la formule d'une fiche « formule » est mise en forme
+function richTxt(c, txt) {
+  const h = esc(txt);
+  if (c?.kind !== 'formula' || !c.formula) return h;
+  const f = esc(c.formula);
+  return h.includes(f) ? `<div class="rt">${h.split(f).join(fmtFormula(c.formula))}</div>` : h;
+}
+
 /* ---------- Session de révision ---------- */
 let SES = null;
 function startStudy(topicIds, {shuffle: sh = false, max = 0, mixed = false, cardIds = null, title = ''} = {}) {
@@ -1432,7 +1563,8 @@ function viewStudy() {
   if (SES.finished) return viewResult();
   const it = SES.queue[0], c0 = byId(S.cards, it.id);
   if (!c0) { SES.queue.shift(); return SES.queue.length ? viewStudy() : finishStudy(); }
-  const c = showQA(c0, it), {t, s} = ctx(c0.topicId), on = onColor(s.color);
+  const c = showQA(c0, it), {t, s} = ctx(c0.topicId), on = onColor(s.color), lang = subjLang(s), SL = lang ? sideLangs(c0, c) : null;
+  const spk = side => lang ? `<span class="spkw"><button class="spk flag" data-act="flipLang" data-side="${side}" aria-label="Changer la langue">${LANG_FLAG[SL[side].slice(0, 2)] || ''}</button><button class="spk" data-act="speakSide" data-side="${side}" aria-label="Écouter">🔊</button></span>` : '';
   const fs = txt => { const n = txt.length; return n <= 40 ? 'fs1' : n <= 110 ? 'fs2' : n <= 240 ? 'fs3' : 'fs4'; };
   const pct = SES.done / SES.total * 100;
   app.innerHTML = `<div class="study" style="--c:${s.color};--on:${on}">
@@ -1441,10 +1573,10 @@ function viewStudy() {
       <div class="prog" aria-label="Progression"><i style="width:${pct}%"></i></div>
       <div class="counters"><span>${SES.done} / ${SES.total} réussies</span><span style="color:var(--good)">✓ ${SES.firstOk}</span><span style="color:var(--bad)">✗ ${SES.wrong.size}</span>${SES.combo >= 2 ? `<span class="combo">🔥 x${SES.combo}</span>` : ''}<span class="muted">${plural(SES.queue.length, 'restante', 'restantes')}</span></div>
       <div class="scene enter"><div class="card3d" id="card" data-act="flip">
-        <div class="face front"><div class="meta"><span>${SES.mixed ? s.emoji + ' ' + esc(t.name) : 'Question'}</span>${it.attempt > 1 ? `<span class="again">À revoir · ${it.attempt}e essai</span>` : ''}</div>
-          <div class="txt ${fs(c.q)}">${esc(c.q)}</div><div class="tap">Touche la carte pour la retourner</div></div>
-        <div class="face back"><div class="meta"><span class="lbl">Réponse</span>${SES.mixed ? `<span>${esc(s.name)}</span>` : ''}</div>
-          <div class="txt ${fs(c.a)}">${esc(c.a)}</div></div>
+        <div class="face front"><div class="meta"><span>${SES.mixed ? s.emoji + ' ' + esc(t.name) : 'Question'}</span>${it.attempt > 1 ? `<span class="again">À revoir · ${it.attempt}e essai</span>` : ''}${spk('q')}</div>
+          <div class="txt ${fs(c.q)}">${richTxt(c0, c.q)}</div><div class="tap">Touche la carte pour la retourner</div></div>
+        <div class="face back"><div class="meta"><span class="lbl">Réponse</span>${SES.mixed ? `<span>${esc(s.name)}</span>` : ''}${spk('a')}</div>
+          <div class="txt ${fs(c.a)}">${richTxt(c0, c.a)}</div></div>
       </div></div>
       <div id="heard"></div>
       <div class="controls" id="controls"></div>
@@ -1464,7 +1596,8 @@ function drawControls(listening = false) {
     <span class="verdict ${SES.verdict ? 'ok' : 'ko'}">${SES.verdict ? '✓ Ça a l’air juste !' : '✗ Pas tout à fait… compare avec la réponse.'}</span>
     <span class="hint">Tu peux corriger avec les boutons si je me suis trompé.</span></div>` : '';
   if (!SES.flipped) {
-    box.innerHTML = `${SR ? `<button class="btn big" data-act="mic">${I.mic}Dire ma réponse</button>` : ''}
+    const c0m = byId(S.cards, SES.queue[0].id), la = sideLangs(c0m, showQA(c0m, SES.queue[0])).a;
+    box.innerHTML = `${SR ? `<button class="btn big" data-act="mic">${I.mic}Dire ma réponse${la !== 'fr-FR' ? ' ' + (LANG_FLAG[la.slice(0, 2)] || '') : ''}</button>` : ''}
       <button class="btn tinted big ${SR ? '' : 'wide'}" data-act="flip">${I.eye}Voir la réponse</button>
       <button class="btn ghost wide" data-act="speak">${I.speaker}Écouter la question</button>`;
   } else {
@@ -1475,8 +1608,8 @@ function drawControls(listening = false) {
 }
 ACT.flip = () => { const card = $('#card'); if (!card) return; SES.flipped = !SES.flipped; card.classList.toggle('flipped', SES.flipped); if (SES.flipped || SES.heard == null) drawControls(); else drawControls(); };
 ACT.speak = () => {
-  const c = showQA(byId(S.cards, SES.queue[0].id), SES.queue[0]);
-  try { const u = new SpeechSynthesisUtterance(SES.flipped ? c.a : c.q); u.lang = 'fr-FR'; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) { toast('Lecture à voix haute indisponible'); }
+  const c0 = byId(S.cards, SES.queue[0].id), c = showQA(c0, SES.queue[0]), L = sideLangs(c0, c);
+  speakText(SES.flipped ? c.a : c.q, SES.flipped ? L.a : L.q);
 };
 ACT.answer = ({ok}) => {
   ok = ok === '1';
@@ -1576,7 +1709,7 @@ ACT.mic = () => {
   stopListening();
   const c = byId(S.cards, SES.queue[0].id);
   let finals = [], alts = [], gotAny = false;
-  rec = new SR(); rec.lang = 'fr-FR'; rec.interimResults = true; rec.maxAlternatives = 4; rec.continuous = false;
+  rec = new SR(); rec.lang = sideLangs(c, showQA(c, SES.queue[0])).a; rec.interimResults = true; rec.maxAlternatives = 4; rec.continuous = false;
   rec.onresult = e => {
     gotAny = true; let interim = ''; finals = []; alts = [];
     for (let i = 0; i < e.results.length; i++) {
