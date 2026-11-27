@@ -274,6 +274,13 @@ h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;line-height:1.1
 .mt small{color:var(--bad);font-weight:800}
 .frise-print span{white-space:pre-wrap}
 
+.spend{background:var(--bg);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.spend b{font-family:var(--f-display);font-size:1.6rem}
+.spend span{font-weight:700;color:var(--muted)}
+.spend small{color:var(--muted);font-weight:600;font-size:.78rem;margin-top:4px}
+.spend .mbar i{background:var(--good)}
+.spend.over .mbar i{background:var(--bad)}.spend.over b{color:var(--bad)}
+
 /* Tuiles matières */
 .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .tile{position:relative;border-radius:22px;padding:16px 14px 14px;min-height:132px;background:var(--c);color:var(--on);display:flex;flex-direction:column;justify-content:space-between;box-shadow:var(--shadow);overflow:hidden}
@@ -1268,7 +1275,7 @@ ACT.findDates = async ({id}) => {
     const client = await AI.client(), m = AI.model;
     const params = {model: m.id, max_tokens: 16000, output_config: {effort: 'medium', format: {type: 'json_schema', schema: MEMO_SCHEMA}}, system: MEMO_SYSTEM,
       messages: [{role: 'user', content: `Matière : ${s.name}\n\nChapitres :\n${chap}\n\nDéjà dans le mémo :\n${hv}\n\n<fiches>\n${cl}\n</fiches>\n\n<cours>\n${course}\n</cours>\n\nRemplis le mémo.`}]};
-    const r = m.fallback ? await client.beta.messages.create({...params, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default'}) : await client.messages.create(params);
+    const r = await aiCall(params);
     if (r.stop_reason === 'refusal') throw Object.assign(new Error('refus'), {msg: 'Claude n’a pas pu remplir le mémo'});
     if (r.stop_reason === 'max_tokens') throw Object.assign(new Error('long'), {msg: 'Trop de documents : essaie avec moins de chapitres'});
     const out = JSON.parse(r.content.filter(b => b.type === 'text').map(b => b.text).join('')).items || [];
@@ -1812,6 +1819,32 @@ const AI = {
     return 'Transcription impossible (' + (st || m.slice(0, 60)) + ')';
   }
 };
+// Prix en $ par million de jetons (entrée, sortie) pour estimer la dépense
+const AI_PRICE = {'claude-sonnet-5-5': [2, 10], 'claude-opus-5-5': [4, 20], 'claude-haiku-5-5': [0.10, 0.50], 'claude-sonnet-5': [2, 10], 'claude-opus-5': [5, 25], 'claude-opus-4-8': [5, 25]};
+const monthKey = () => dayKey().slice(0, 7);
+function aiSpend() {
+  const sp = AI.c.spend;
+  return sp && sp.m === monthKey() ? sp : {m: monthKey(), usd: 0, pages: 0, calls: 0, warned: false};
+}
+function trackUsage(r, isPage) {
+  const u = r?.usage || {}, pr = AI_PRICE[r?.model] || AI_PRICE[AI.model.id] || [4, 20];
+  const inTok = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) * 1.25 + (u.cache_read_input_tokens || 0) * 0.1;
+  const sp = aiSpend();
+  sp.usd += (inTok * pr[0] + (u.output_tokens || 0) * pr[1]) / 1e6; sp.calls++; if (isPage) sp.pages++;
+  AI.c.spend = sp; AI.keep();
+  const lim = AI.c.alert ?? 3;
+  if (lim && sp.usd >= lim && !sp.warned) { sp.warned = true; AI.keep(); setTimeout(() => toast(`⚠️ Dépense Claude ce mois-ci : ~${fmtUsd(sp.usd)} (seuil ${fmtUsd(lim)})`), 2500); }
+}
+const fmtUsd = v => (v < 10 ? v.toFixed(2) : v.toFixed(0)).replace('.', ',') + ' $';
+// Appel unique à Claude : modèle de secours si besoin + compteur de dépense
+async function aiCall(params, isPage) {
+  const client = await AI.client(), m = AI_MODELS.find(x => x.id === params.model) || AI.model;
+  const r = m.fallback
+    ? await client.beta.messages.create({...params, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default'})
+    : await client.messages.create(params);
+  trackUsage(r, isPage);
+  return r;
+}
 const TX_SCHEMA = {
   type: 'object', additionalProperties: false, required: ['title', 'html', 'figures'],
   properties: {
@@ -1857,10 +1890,8 @@ async function transcribe(p, modelId) {
       {type: 'text', text: 'Transcris cette page de cours.'}
     ]}]
   };
-  // Si le modèle décline la demande, l'API la relance sur un modèle de secours (Sonnet / Opus 5.5)
-  const r = m.fallback
-    ? await client.beta.messages.create({...params, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default'})
-    : await client.messages.create(params);
+  // Si le modèle décline la demande, l'API la relance sur un modèle de secours (voir aiCall)
+  const r = await aiCall(params, true);
   if (r.stop_reason === 'refusal') throw Object.assign(new Error('refus'), {msg: 'Claude n’a pas pu transcrire cette page'});
   if (r.stop_reason === 'max_tokens') throw Object.assign(new Error('trop long'), {msg: 'Page trop longue à transcrire'});
   const txt = r.content.filter(b => b.type === 'text').map(b => b.text).join('');
@@ -1988,13 +2019,16 @@ ACT.aiSetup = () => {
     <label class="field">Clé API<input id="ai-key" type="password" autocomplete="off" placeholder="sk-ant-…" value="${esc(c.key || '')}"></label>
     <div class="field">Modèle<div class="ai-models">${AI_MODELS.map(m => `<label><input type="radio" name="ai-m" value="${m.id}" ${m.id === AI.model.id ? 'checked' : ''}><span>${m.name}<small>${m.note}</small></span></label>`).join('')}</div></div>
     <label class="toggle"><input type="checkbox" id="ai-auto" ${c.auto !== false ? 'checked' : ''}>Transcrire automatiquement les nouvelles photos</label>
+    <div class="field">Me prévenir quand la dépense du mois dépasse<div class="seg" id="ai-al">${[1, 3, 5, 10, 0].map(v => `<button type="button" data-v="${v}" aria-pressed="${(c.alert ?? 3) === v}">${v ? v + ' $' : 'Jamais'}</button>`).join('')}</div></div>
     <div class="row"><button class="btn" data-close>Annuler</button><button class="btn primary" id="ai-ok">Enregistrer</button></div>
     ${c.key ? '<button class="btn ghost" id="ai-del">Retirer la clé de ce téléphone</button>' : ''}`, d => {
+    let alert = c.alert ?? 3;
+    $$('#ai-al button', d).forEach(b => b.onclick = () => { alert = +b.dataset.v; $$('#ai-al button', d).forEach(x => x.setAttribute('aria-pressed', x === b)); });
     $('#ai-ok', d).onclick = async () => {
       const key = $('#ai-key', d).value.trim(), model = $('input[name="ai-m"]:checked', d).value, auto = $('#ai-auto', d).checked;
       if (!/^sk-ant-/.test(key)) return toast('La clé doit commencer par sk-ant-');
       const btn = $('#ai-ok', d); btn.disabled = true; btn.textContent = 'Vérification…';
-      try { const prev = AI.c; AI.c = {key, model, auto}; const cl = await AI.client(); await cl.models.retrieve(model); AI.keep(); closeModal(); render(); toast('✨ Transcription activée'); }
+      try { const prev = AI.c; AI.c = {...c, key, model, auto, alert}; const cl = await AI.client(); await cl.models.retrieve(model); AI.keep(); closeModal(); render(); toast('✨ Transcription activée'); }
       catch (e) { AI.c = c; btn.disabled = false; btn.textContent = 'Enregistrer'; toast(AI.errMsg(e)); }
     };
     const del = $('#ai-del', d); if (del) del.onclick = () => { AI.c = {}; AI.keep(); closeModal(); render(); toast('Clé retirée'); };
@@ -2047,7 +2081,7 @@ ACT.genCards = async ({id}) => {
     const client = await AI.client(), m = AI.model;
     const params = {model: m.id, max_tokens: 16000, output_config: {effort: 'medium', format: {type: 'json_schema', schema: CARDS_SCHEMA}}, system: CARDS_SYSTEM,
       messages: [{role: 'user', content: `Matière : ${s.name}\nSujet : ${t.name}\n\nQuestions déjà présentes :\n${have}\n\n<cours>\n${course}\n</cours>\n\nPrépare les fiches.`}]};
-    const r = m.fallback ? await client.beta.messages.create({...params, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default'}) : await client.messages.create(params);
+    const r = await aiCall(params);
     if (r.stop_reason === 'refusal') throw Object.assign(new Error('refus'), {msg: 'Claude n’a pas pu préparer de fiches pour ce cours'});
     if (r.stop_reason === 'max_tokens') throw Object.assign(new Error('long'), {msg: 'Cours trop long : essaie avec moins de pages'});
     const list = (JSON.parse(r.content.filter(b => b.type === 'text').map(b => b.text).join('')).cards || [])
@@ -2095,6 +2129,7 @@ function viewBackup() {
     </div>
     ${Drive.panel()}
     <div class="panel"><h2>✨ Transcription des cours</h2>
+      ${AI.on ? (() => { const sp = aiSpend(), lim = AI.c.alert ?? 3; return `<div class="spend ${lim && sp.usd >= lim ? 'over' : ''}"><b>~${fmtUsd(sp.usd)}</b><span>dépensés ce mois-ci · ${plural(sp.pages, 'page transcrite', 'pages transcrites')}${sp.calls - sp.pages > 0 ? ' · ' + plural(sp.calls - sp.pages, 'autre demande', 'autres demandes') : ''}</span>${lim ? `<div class="mbar"><i style="width:${Math.min(100, sp.usd / lim * 100)}%"></i></div><small>Alerte à ${fmtUsd(lim)} · estimation faite sur ce téléphone, le montant exact est sur console.anthropic.com</small>` : '<small>Estimation faite sur ce téléphone, le montant exact est sur console.anthropic.com</small>'}</div>`; })() : ''}
       <p class="hint" style="font-size:1rem">${AI.on ? `Activée avec Claude ${AI.model.name}${AI.c.auto !== false ? ', automatiquement à chaque photo' : ''}.` : 'Avec une clé API Anthropic, Claude recopie les photos de cours en texte propre, avec les couleurs et les schémas.'}</p>
       <button class="btn block ${AI.on ? '' : 'primary'}" data-act="aiSetup">${AI.on ? 'Réglages' : 'Activer'}</button></div>
     <div class="panel"><h2>Restaurer</h2>
