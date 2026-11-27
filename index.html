@@ -118,11 +118,15 @@ h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;line-height:1.1
 .cta b{display:block;font-size:1.05rem;font-family:var(--f-display)}
 .cta small{color:#6A6690;font-weight:700}
 .chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.chips.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.chips>:nth-child(2) svg{background:linear-gradient(135deg,#8C8AA8,#5B6478)}
+.mixtop{border:0;border-radius:22px;padding:16px 18px;display:flex;align-items:center;gap:14px;color:#fff;cursor:pointer;text-align:left;background:linear-gradient(135deg,#FF5C8A,#FF8E3C);box-shadow:0 10px 26px rgba(255,92,138,.35);width:100%}
+.mixtop svg{width:30px;height:30px;padding:10px;box-sizing:content-box;border-radius:16px;background:rgba(255,255,255,.22);flex:none}
+.mixtop b{display:block;font-family:var(--f-display);font-size:1.25rem}
+.mixtop small{font-weight:700;opacity:.92}
 .chips>*{display:flex;flex-direction:column;align-items:center;gap:6px;border:0;border-radius:18px;padding:12px 6px;font-weight:800;background:var(--surface);box-shadow:var(--shadow);cursor:pointer;font-size:.85rem;text-align:center}
 .chips svg{width:24px;height:24px;padding:8px;box-sizing:content-box;border-radius:12px;color:#fff}
-.chips>:nth-child(1) svg{background:linear-gradient(135deg,#FF5C8A,#FF8E3C)}
-.chips>:nth-child(2) svg{background:linear-gradient(135deg,#2BB3FF,#4D6BFF)}
-.chips>:nth-child(3) svg{background:linear-gradient(135deg,#19C39B,#11A0A8)}
+.chips>:nth-child(1) svg{background:linear-gradient(135deg,#2BB3FF,#4D6BFF)}
 .mbar{height:8px;border-radius:999px;background:var(--surface2);overflow:hidden;margin-top:8px}
 .mbar i{display:block;height:100%;border-radius:999px;background:var(--c,var(--accent));transition:width .5s}
 .tile .mbar{background:rgba(255,255,255,.28);margin-top:10px}
@@ -416,6 +420,7 @@ function toast(msg) {
 }
 
 const I = {
+  gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
   camera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8a2 2 0 0 1 2-2h2l2-3h6l2 3h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="4"/></svg>',
   image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg>',
   rotate: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>',
@@ -505,9 +510,9 @@ const G = {
   learning: c => (c.stats?.run || 0) === 1,
   mastery(cards) { return cards.length ? (cards.filter(this.mastered).length + cards.filter(this.learning).length * .5) / cards.length : 0; },
   // Défi du jour : d'abord les fiches ratées, puis les nouvelles, puis les plus anciennes
-  challenge(n = 10) {
+  challenge(n = 20) {
     const score = c => { const st = c.stats; if (!st || !(st.ok + st.ko)) return 1; if (st.run === 0) return 0; if (st.run === 1) return 2; return 3 + (Date.now() - (st.last || 0) < 3 * 864e5 ? 1 : 0); };
-    const pool = shuffle([...S.cards]).sort((a, b) => score(a) - score(b) || (a.stats?.last || 0) - (b.stats?.last || 0));
+    const pool = shuffle(curYearCards()).sort((a, b) => score(a) - score(b) || (a.stats?.last || 0) - (b.stats?.last || 0));
     return pool.slice(0, n);
   }
 };
@@ -540,6 +545,9 @@ const topicsOf = sid => S.topics.filter(t => t.subjectId === sid).sort((a, b) =>
 const cardsOf = tid => S.cards.filter(c => c.topicId === tid).sort((a, b) => a.created - b.created);
 const topicIdsOfSubject = sid => topicsOf(sid).map(t => t.id);
 const topicIdsOfYear = yid => subjectsOf(yid).flatMap(s => topicIdsOfSubject(s.id));
+// Année en cours : celle qui porte le nom de l'année scolaire actuelle (ex. 2026-2027), sinon la plus récente
+const curYear = () => S.years.find(y => y.name.replace(/\s/g, '').replace(/[–—\/]/g, '-') === schoolYear()) || yearsSorted()[0] || null;
+const curYearCards = () => { const y = curYear(); return y ? topicIdsOfYear(y.id).flatMap(cardsOf) : []; };
 const countTopic = tid => S.cards.reduce((n, c) => n + (c.topicId === tid), 0);
 const countSubject = sid => topicIdsOfSubject(sid).reduce((n, t) => n + countTopic(t), 0);
 const countYear = yid => subjectsOf(yid).reduce((n, s) => n + countSubject(s.id), 0);
@@ -622,23 +630,24 @@ function viewHome() {
   const doneToday = S.game.days.includes(dayKey());
   const hr = new Date().getHours(), hello = hr < 5 ? 'Encore debout ?' : hr < 12 ? 'Bonjour' : hr < 18 ? 'Salut' : 'Bonsoir';
   const wk = Array.from({length: 7}, (_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); return {k: dayKey(d), l: 'DLMMJVS'[d.getDay()], t: i === 6}; });
-  const ch = G.challenge(10), chMiss = ch.filter(c => c.stats?.run === 0 && (c.stats.ok + c.stats.ko)).length, chNew = ch.filter(c => !c.stats || !(c.stats.ok + c.stats.ko)).length;
+  const ch = G.challenge(), cy = curYear(), chMiss = ch.filter(c => c.stats?.run === 0 && (c.stats.ok + c.stats.ko)).length, chNew = ch.filter(c => !c.stats || !(c.stats.ok + c.stats.ko)).length;
   const chSub = [chMiss && plural(chMiss, 'à revoir', 'à revoir'), chNew && plural(chNew, 'nouvelle', 'nouvelles')].filter(Boolean).join(' · ') || 'Entretiens ta mémoire';
   app.innerHTML = `<div class="wrap" style="padding-top:calc(env(safe-area-inset-top,0px) + 12px)">
     <div class="top">${LOGO}<h1>${total ? hello + ' 👋' : 'Mes Fiches'}<small>${total ? `${plural(total, 'fiche', 'fiches')} · ${plural(S.subjects.length, 'matière', 'matières')}` : 'Tes fiches de révision, rangées par année'}</small></h1>
       ${total ? `<button class="pill ${st ? (doneToday ? 'hot' : '') : 'cold'}" data-act="streakInfo" aria-label="Série de ${st} jours">🔥 ${st}</button>` : ''}</div>
+    ${total && cy && countYear(cy.id) ? `<button class="mixtop" data-act="mix">${I.mix}<span><b>Révision mixte</b><small>Toutes les matières de ${esc(cy.name)}${cy.label ? ' · ' + esc(cy.label) : ''} mélangées</small></span></button>` : ''}
     ${total ? `<div class="hcard">
       <div class="lvl"><div class="badge"><div style="text-align:center"><small>Niv.</small>${L.lvl}</div></div>
         <div class="info"><b>${L.title}</b><div class="xpbar"><i style="width:${L.cur / L.need * 100}%"></i></div><div class="xp">${L.cur} / ${L.need} XP · ${S.game.xp} XP au total</div></div></div>
       <button class="goalrow" data-act="goalSet"><div class="gring ${tn >= goal ? 'done' : ''}" style="--p:${gp}"><span>${tn >= goal ? '✓' : tn + '/' + goal}</span></div>
         <div><b>${tn >= goal ? 'Objectif du jour atteint !' : 'Objectif du jour'}</b><small>${tn >= goal ? 'Bravo, tu peux continuer pour gagner encore de l’XP' : st && !doneToday ? `Révise au moins 1 fiche pour garder ta série de ${plural(st, 'jour', 'jours')} 🔥` : `Encore ${plural(goal - tn, 'fiche', 'fiches')} pour le valider`}</small></div></button>
       <div class="week">${wk.map(d => `<div class="${d.t ? 'today' : ''}"><i class="${S.game.days.includes(d.k) ? 'on' : ''}">${S.game.days.includes(d.k) ? '🔥' : ''}</i>${d.l}</div>`).join('')}</div>
-      <button class="cta" data-act="challenge"><span class="ic">${I.play}</span><span><b>Défi du jour · ${plural(ch.length, 'fiche', 'fiches')}</b><small>${chSub}</small></span></button>
+      ${ch.length ? `<button class="cta" data-act="challenge"><span class="ic">${I.play}</span><span><b>Défi du jour · ${plural(ch.length, 'fiche', 'fiches')}</b><small>${chSub}${cy ? ' · ' + esc(cy.name) : ''}</small></span></button>` : ''}
     </div>` : ''}
     ${installEvt ? `<button class="banner" data-act="install" style="border:0;text-align:left;cursor:pointer;--warn:#6C4DFF">${I.install.replace('<svg', '<svg width="26" height="26"')}<span style="flex:1">Installer l’appli sur l’écran d’accueil</span></button>` : ''}
     ${needBackup ? `<div class="banner"><span style="flex:1">${S.lastBackup ? 'Ta dernière sauvegarde date du ' + fmtDate(S.lastBackup) + '.' : 'Tu n’as encore jamais sauvegardé tes fiches.'} Pense à en faire une.</span><a class="btn" href="#/backup">Sauvegarder</a></div>` : ''}
     ${Drive.on && Drive.m.needAuth && Drive.m.dirty ? `<div class="banner"><span style="flex:1">La sauvegarde Google Drive attend une reconnexion.</span><button class="btn" data-act="driveNow">Reconnecter</button></div>` : ''}
-    ${total ? `<div class="chips"><button data-act="mix">${I.mix}Révision mixte</button><a href="#/print">${I.print}Imprimer</a><a href="#/backup">${I.save}Sauvegarde</a></div>` : ''}
+    ${total ? `<div class="chips two"><a href="#/print">${I.print}Imprimer</a><a href="#/backup">${I.gear}Paramètres</a></div>` : ''}
     <div class="sec-title"><h2>Mes années</h2></div>
     ${ys.length ? `<div class="list">${ys.map(y => {
       const subs = subjectsOf(y.id);
@@ -657,7 +666,7 @@ function viewHome() {
       <button class="btn ghost" data-act="demo">Essayer avec un exemple</button></div>`}
   </div>`;
 }
-ACT.challenge = () => { const ch = G.challenge(10); if (!ch.length) return toast('Ajoute des fiches pour commencer'); startStudy([...new Set(ch.map(c => c.topicId))], {cardIds: ch.map(c => c.id), mixed: true, title: 'Défi du jour'}); };
+ACT.challenge = () => { const ch = G.challenge(); if (!ch.length) return toast('Ajoute des fiches dans ton année en cours pour commencer'); startStudy([...new Set(ch.map(c => c.topicId))], {cardIds: ch.map(c => c.id), mixed: true, title: 'Défi du jour'}); };
 ACT.goalSet = () => {
   openModal(`<h2>🎯 Objectif du jour</h2><p class="hint" style="font-size:1rem">Combien de fiches veux-tu réviser chaque jour ? Réviser au moins une fiche par jour fait grandir ta série 🔥.</p>
     <div class="seg">${[10, 20, 40, 60].map(n => `<button data-n="${n}" aria-pressed="${n === S.game.goal}">${n}</button>`).join('')}</div>
@@ -720,7 +729,7 @@ function viewYear(id) {
     ${subs.length ? `<button class="btn block" data-act="mixYear" data-id="${id}">${I.mix}Révision mixte de l’année</button>` : ''}
   </div>`;
 }
-ACT.mixYear = ({id}) => openMix(topicIdsOfYear(id));
+ACT.mixYear = ({id}) => openMix(topicIdsOfYear(id).filter(t => countTopic(t)), id);
 ACT.newSubject = ({id}) => subjectForm(id);
 function subjectForm(yearId, s) {
   let color = s?.color || COLORS[S.subjects.length % COLORS.length], emoji = s?.emoji || '⭐', touched = !!s;
@@ -895,7 +904,7 @@ function bulkForm(topicId) {
 /* ---------- Sélecteur de sujets (révision mixte et impression) ---------- */
 let PICK = new Set();
 function pickerHTML() {
-  const ys = yearsSorted();
+  const ys = yearsSorted().filter(y => !MIXYEAR || location.hash !== '#/mix' || y.id === MIXYEAR);
   if (!S.cards.length) return '<div class="empty"><p>Tu n’as pas encore de fiches. Crée d’abord une année, une matière, un sujet et quelques fiches.</p><a class="btn primary" href="#/">Retour à l’accueil</a></div>';
   return ys.map((y, yi) => {
     const subs = subjectsOf(y.id).filter(s => countSubject(s.id));
@@ -925,12 +934,13 @@ function refreshPicker(rerender) {
 }
 
 /* ---------- Révision mixte ---------- */
-let MIXMAX = 0;
-function openMix(ids) { PICK = new Set(ids || []); go('/mix'); }
-ACT.mix = () => openMix([]);
+let MIXMAX = 0, MIXYEAR = null;
+function openMix(ids, yearId) { PICK = new Set(ids || []); MIXYEAR = yearId || null; go('/mix'); }
+ACT.mix = () => { const y = curYear(); if (!y) return toast('Crée d’abord ton année scolaire'); openMix(topicIdsOfYear(y.id).filter(t => countTopic(t)), y.id); };
 function viewMix() {
   const n = pickedCount(), total = MIXMAX ? Math.min(MIXMAX, n) : n;
-  app.innerHTML = bar('Révision mixte', '/') + `
+  const my = MIXYEAR && byId(S.years, MIXYEAR);
+  app.innerHTML = bar('Révision mixte', '/', {sub: my ? my.name + (my.label ? ' · ' + my.label : '') : ''}) + `
   <div class="wrap">
     <p class="hint" style="font-size:1rem">Coche les sujets à réviser ensemble. Les fiches seront posées dans un ordre aléatoire.</p>
     ${pickerHTML()}
@@ -1062,7 +1072,7 @@ function viewResult() {
   if (note >= 15 || lvlUp || goalNow) confetti();
 }
 ACT.redoMissed = () => { const from = SES.from; startStudy(SES.topicIds, {cardIds: [...SES.wrong], shuffle: true, mixed: SES.mixed}); if (SES) SES.from = from; };
-ACT.redoAll = () => { const from = SES.from; startStudy(SES.topicIds, SES.title === 'Défi du jour' ? {...SES.opts, cardIds: G.challenge(10).map(c => c.id)} : SES.opts); if (SES) SES.from = from; };
+ACT.redoAll = () => { const from = SES.from; startStudy(SES.topicIds, SES.title === 'Défi du jour' ? {...SES.opts, cardIds: G.challenge().map(c => c.id)} : SES.opts); if (SES) SES.from = from; };
 ACT.endStudy = () => { const back = SES?.from || '/'; SES = null; go(back === '/study' ? '/' : back); };
 function confetti() {
   const box = document.createElement('div'); box.className = 'confetti';
@@ -1327,7 +1337,7 @@ async function drawViewer() {
     if (p.driveId && Drive.on) {
       box.innerHTML = `<div class="vload"><span>Cette page est sur ton Google Drive.</span><button class="btn primary" id="v-dl">${I.save}La télécharger</button></div>`;
       $('#v-dl', box).onclick = async () => { box.innerHTML = '<div class="vload">Téléchargement…</div>'; try { if (await Photos.fetchFromDrive(p)) return drawViewer(); } catch (e) {} box.innerHTML = '<div class="vload">Téléchargement impossible</div>'; };
-    } else box.innerHTML = '<div class="vload">Photo introuvable sur ce téléphone.<br>Connecte Google Drive (écran Sauvegarde) pour la récupérer.</div>';
+    } else box.innerHTML = '<div class="vload">Photo introuvable sur ce téléphone.<br>Connecte Google Drive (écran Paramètres) pour la récupérer.</div>';
     return;
   }
   const img = new Image(); img.src = u; img.alt = 'Page ' + (VW.i + 1);
@@ -1430,7 +1440,7 @@ const AI = {
   },
   errMsg(e) {
     const st = e?.status, m = String(e?.message || '');
-    if (st === 401) return 'Clé API refusée : vérifie-la dans Sauvegarde › Transcription';
+    if (st === 401) return 'Clé API refusée : vérifie-la dans Paramètres › Transcription';
     if (/credit|billing|balance/i.test(m)) return 'Crédit API épuisé (console.anthropic.com)';
     if (st === 429) return 'Trop de demandes, réessaie dans une minute';
     if (st === 529 || st >= 500) return 'Service Claude surchargé, réessaie plus tard';
@@ -1709,7 +1719,7 @@ function showProposals(topicId, list) {
 /* ---------- Sauvegarde ---------- */
 function viewBackup() {
   const canShare = !!(navigator.canShare && window.File && navigator.canShare({files: [new File(['x'], 'x.json', {type: 'application/json'})]}));
-  app.innerHTML = bar('Sauvegarde', '/') + `
+  app.innerHTML = bar('Paramètres', '/') + `
   <div class="wrap">
     <div class="panel"><h2>Garder tes archives à l’abri</h2>
       <p class="hint" style="font-size:1rem">Tes fiches sont enregistrées dans ce téléphone. Si l’appli est désinstallée ou le téléphone changé, elles seraient perdues : télécharge une sauvegarde de temps en temps et garde-la sur Google Drive ou un ordinateur.</p>
