@@ -45,6 +45,8 @@ h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;line-height:1.1
 
 /* Barre du haut */
 .bar{position:sticky;top:0;z-index:20;background:var(--tint,var(--bg));color:var(--tint-ink,var(--ink));padding-top:env(safe-area-inset-top,0px)}
+.bar[style*="--tint"]{background:linear-gradient(160deg,var(--tint) 30%,color-mix(in srgb,var(--tint) 78%,#fff));border-radius:0 0 26px 26px;box-shadow:0 8px 24px color-mix(in srgb,var(--tint) 30%,transparent);margin-bottom:6px}
+.bar[style*="--tint"] .bar-in{min-height:68px}
 .bar-in{max-width:640px;margin:0 auto;display:flex;align-items:center;gap:8px;min-height:60px;padding-left:max(10px,env(safe-area-inset-left,0px));padding-right:max(10px,env(safe-area-inset-right,0px))}
 .bar h1{font-size:1.25rem;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bar .sub{display:block;font-family:var(--f-body);font-size:.8rem;font-weight:700;opacity:.8}
@@ -480,6 +482,13 @@ function render() {
   const [, a, b] = (location.hash.slice(1) || '/').split('/');
   window.scrollTo(0, 0);
   ({y: viewYear, s: viewSubject, t: viewTopic, mix: viewMix, print: viewPrint, study: viewStudy, backup: viewBackup}[a] || viewHome)(b);
+  syncThemeColor();
+}
+// La barre d'état du téléphone prend la couleur du haut de l'écran
+function syncThemeColor() {
+  const m = $('meta[name="theme-color"]'); if (!m) return;
+  const tinted = $('.bar[style*="--tint"]');
+  m.content = tinted ? tinted.style.getPropertyValue('--tint').trim() : getComputedStyle(document.body).backgroundColor;
 }
 function bar(title, back, {sub = '', actions = '', color} = {}) {
   const style = color ? `style="--tint:${color};--tint-ink:${onColor(color)}"` : '';
