@@ -169,12 +169,16 @@ h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;line-height:1.1
 #viewer .vfoot .seg button{color:#fff;padding:9px 16px}
 #viewer .vfoot .seg button[aria-pressed="true"]{background:#fff;color:#1D1A38}
 #viewer .vfoot .btn{min-height:42px;padding:8px 14px}
+#viewer .vnav2{width:46px;height:42px;border:0;border-radius:14px;background:rgba(0,0,0,.55);color:#fff;display:grid;place-items:center;cursor:pointer}
+#viewer .vnav2 svg{width:22px;height:22px;transform:scaleX(-1)}#viewer .vnav2.r svg{transform:none}
 .txview{background:#fff;color:#1d1d2b;width:100%;max-width:720px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 64px) 20px 110px;font-size:1.02rem;line-height:1.55;min-height:100%}
 .txview h2{font-size:1.35rem;margin:18px 0 8px}.txview h3{font-size:1.12rem;margin:14px 0 6px}
 .txview p{margin:0 0 10px}.txview ul,.txview ol{margin:0 0 10px;padding-left:1.4em}
 .txview .box{border:2.5px solid currentColor;border-radius:12px;padding:10px 12px;margin:10px 0}
 .txview table{border-collapse:collapse;margin:10px 0;width:100%}.txview td,.txview th{border:1px solid #bbb;padding:5px 7px;vertical-align:top}
 .txview figure{margin:12px 0;text-align:center}.txview figure canvas{max-width:100%;height:auto;border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.15)}
+.txview figure.redrawn svg{width:100%;max-width:520px;height:auto;display:block;margin:0 auto;background:#fff;border:1px solid #eee;border-radius:10px}
+.txview .figsw{border:0;background:#f0eefc;color:#5b3fe0;font-weight:800;font-size:.8rem;border-radius:999px;padding:5px 12px;margin-top:6px;cursor:pointer}
 .txview figcaption{font-size:.85rem;color:#666;margin-top:4px}
 .txview mark{padding:0 2px;border-radius:3px}
 .txview .src{font-size:.75rem;color:#999;margin-top:24px;text-align:center}
@@ -1274,10 +1278,10 @@ async function drawViewer() {
   el.innerHTML = `<div class="vbar"><button class="icon-btn" data-v="close" aria-label="Fermer">${I.x}</button><b>Page ${VW.i + 1} / ${ph.length}</b>
       <button class="icon-btn" data-v="rot" aria-label="Pivoter">${I.rotate}</button><button class="icon-btn" data-v="more" aria-label="Options">${I.more}</button></div>
     <div class="vbox"><div class="vload">Chargement…</div></div>
-    ${VW.i > 0 ? `<button class="vnav l" data-v="prev" aria-label="Page précédente">${I.next}</button>` : ''}
-    ${VW.i < ph.length - 1 ? `<button class="vnav r" data-v="next" aria-label="Page suivante">${I.next}</button>` : ''}
-    ${p.tx || AI.on || AI.busy.has(p.id) ? `<div class="vfoot">${p.tx ? `<div class="seg"><button data-v="mphoto" aria-pressed="${VWMODE !== 'text'}">Photo</button><button data-v="mtext" aria-pressed="${VWMODE === 'text'}">Texte</button></div>`
-      : AI.busy.has(p.id) ? '<button class="btn" disabled>✨ Transcription en cours…</button>' : `<button class="btn primary" data-v="tx">✨ Transcrire cette page</button>`}</div>`
+    ${VW.i > 0 && !(p.tx && VWMODE === 'text') ? `<button class="vnav l" data-v="prev" aria-label="Page précédente">${I.next}</button>` : ''}
+    ${VW.i < ph.length - 1 && !(p.tx && VWMODE === 'text') ? `<button class="vnav r" data-v="next" aria-label="Page suivante">${I.next}</button>` : ''}
+    ${p.tx || AI.on || AI.busy.has(p.id) ? `<div class="vfoot">${p.tx && VWMODE === 'text' && VW.i > 0 ? `<button class="vnav2" data-v="prev" aria-label="Page précédente">${I.next}</button>` : ''}${p.tx ? `<div class="seg"><button data-v="mphoto" aria-pressed="${VWMODE !== 'text'}">Photo</button><button data-v="mtext" aria-pressed="${VWMODE === 'text'}">Texte</button></div>`
+      : AI.busy.has(p.id) ? '<button class="btn" disabled>✨ Transcription en cours…</button>' : `<button class="btn primary" data-v="tx">✨ Transcrire cette page</button>`}${p.tx && VWMODE === 'text' && VW.i < ph.length - 1 ? `<button class="vnav2 r" data-v="next" aria-label="Page suivante">${I.next}</button>` : ''}</div>`
       : '<div class="vhint">Pince ou touche deux fois pour zoomer</div>'}`;
   el.querySelectorAll('[data-v]').forEach(b => b.onclick = () => viewerAct(b.dataset.v));
   const box = el.querySelector('.vbox');
@@ -1348,6 +1352,7 @@ async function viewerAct(a) {
     menu('Page ' + (VW.i + 1), [
       ...(VW.i > 0 ? [{label: 'Déplacer avant', icon: I.back, run: () => moveTo(keep.i - 1)}] : []),
       ...(VW.i < ph.length - 1 ? [{label: 'Déplacer après', icon: I.next, run: () => moveTo(keep.i + 1)}] : []),
+      ...(AI.on && p.tx && !AI.busy.has(p.id) ? [{label: '✨ Retranscrire cette page', icon: I.rotate, run: () => { VWMODE = 'text'; queueTx(keep.topicId, [p.id]); drawViewer(); }}] : []),
       {label: 'Supprimer cette page', icon: I.trash, danger: true, run: async () => {
         if (!await confirmBox('Supprimer cette page ?', 'La photo sera effacée du cours.')) return;
         ph.splice(keep.i, 1); Photos.forget(p.id); try { await DB.del('img:' + p.id); await DB.del('thm:' + p.id); } catch (e) {}
@@ -1401,8 +1406,8 @@ const TX_SCHEMA = {
   properties: {
     title: {type: 'string'},
     html: {type: 'string'},
-    figures: {type: 'array', items: {type: 'object', additionalProperties: false, required: ['n', 'x', 'y', 'w', 'h', 'caption'],
-      properties: {n: {type: 'integer'}, x: {type: 'number'}, y: {type: 'number'}, w: {type: 'number'}, h: {type: 'number'}, caption: {type: 'string'}}}}
+    figures: {type: 'array', items: {type: 'object', additionalProperties: false, required: ['n', 'x', 'y', 'w', 'h', 'caption', 'svg'],
+      properties: {n: {type: 'integer'}, x: {type: 'number'}, y: {type: 'number'}, w: {type: 'number'}, h: {type: 'number'}, caption: {type: 'string'}, svg: {type: 'string'}}}}
   }
 };
 const TX_SYSTEM = `Tu transcris la photo d'une page de cours d'un élève de lycée (cahier manuscrit, manuel ou polycopié) en une page web propre, en français.
@@ -1421,7 +1426,11 @@ Mise en page (champ html) - uniquement ces balises : h2, h3, p, br, ul, ol, li, 
 - Formules : texte simple avec sub/sup.
 - Pas d'attribut autre que style (seulement color et background), class="box", data-fig, colspan, rowspan.
 
-Schémas (champ figures) : chaque dessin, schéma, graphique, carte, frise ou croquis qu'on ne peut pas recopier en texte devient une figure. Donne son cadre dans la photo en fractions de la largeur et de la hauteur (x, y = coin haut gauche, w, h entre 0 et 1), avec une petite marge autour, et place <figure data-fig="N"></figure> à l'endroit où il apparaît dans le texte. caption : légende écrite sous le schéma, ou une description en quelques mots. Si la page n'a pas de schéma, figures est vide.
+Schémas (champ figures) : chaque dessin, schéma, graphique, carte, frise ou croquis qu'on ne peut pas recopier en texte devient une figure, et <figure data-fig="N"></figure> est placé à l'endroit où il apparaît dans le texte.
+- x, y, w, h : cadre du dessin dans la photo, en fractions de la largeur et de la hauteur (x, y = coin haut gauche, valeurs entre 0 et 1). Cadre serré autour du seul dessin et de ses légendes, avec une petite marge : n'y inclus pas les phrases ou formules du cours écrites à côté, elles sont déjà recopiées dans html.
+- svg : si le dessin est un schéma simple (récipients, montage, axes et courbe, histogramme, circuit, figure de géométrie, flèches, frise, tableau de variations…), redessine-le proprement en SVG autonome : une seule balise <svg viewBox="0 0 L H"> sans width ni height, L autour de 400, traits nets, mêmes couleurs que l'original, légendes et valeurs du schéma en <text> (font-family="sans-serif", font-size 13 à 16), flèches avec <marker>. Reproduis fidèlement les mêmes éléments, aux mêmes positions relatives, avec les mêmes textes : n'ajoute rien et n'enlève rien. Éléments permis : svg, g, defs, marker, path, line, polyline, polygon, rect, circle, ellipse, text, tspan. Pas d'image, pas de style CSS, pas de script. Pour un dessin trop complexe à redessiner fidèlement (carte, croquis artistique, illustration, photo collée), laisse svg vide : la photo sera découpée.
+- caption : légende écrite sous le schéma, ou une description en quelques mots.
+Si la page n'a pas de schéma, figures est vide.
 
 title : le titre principal de la page s'il y en a un, sinon une chaîne vide.`;
 function blobToB64(b) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(b); }); }
@@ -1447,7 +1456,7 @@ async function transcribe(p) {
   const out = JSON.parse(txt);
   const clamp = v => Math.max(0, Math.min(1, +v || 0));
   p.tx = {title: out.title || '', html: out.html || '', model: m.name, date: Date.now(),
-    figs: (out.figures || []).map(f => ({n: f.n, x: clamp(f.x), y: clamp(f.y), w: clamp(f.w), h: clamp(f.h), caption: f.caption || ''})).filter(f => f.w > .02 && f.h > .02)};
+    figs: (out.figures || []).map(f => ({n: f.n, x: clamp(f.x), y: clamp(f.y), w: clamp(f.w), h: clamp(f.h), caption: f.caption || '', svg: String(f.svg || '').slice(0, 60000)})).filter(f => (f.w > .02 && f.h > .02) || f.svg)};
 }
 // File d'attente : une page à la fois
 function queueTx(topicId, ids) {
@@ -1500,17 +1509,58 @@ function cleanTx(html) {
   };
   walk(src, out); return out;
 }
+// Schéma redessiné : on reconstruit un SVG propre avec seulement les éléments et attributs de dessin
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const SVG_TAGS = new Set(['svg', 'g', 'defs', 'marker', 'path', 'line', 'polyline', 'polygon', 'rect', 'circle', 'ellipse', 'text', 'tspan', 'title']);
+const SVG_ATTRS = new Set(['viewBox', 'preserveAspectRatio', 'd', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'dx', 'dy', 'points', 'width', 'height',
+  'fill', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-linecap', 'stroke-linejoin', 'fill-opacity', 'stroke-opacity', 'opacity',
+  'font-size', 'font-family', 'font-weight', 'font-style', 'text-anchor', 'dominant-baseline', 'baseline-shift', 'transform', 'id',
+  'marker-start', 'marker-mid', 'marker-end', 'markerWidth', 'markerHeight', 'refX', 'refY', 'orient', 'markerUnits']);
+function cleanSvg(src) {
+  const doc = new DOMParser().parseFromString(src, 'image/svg+xml'), root = doc.documentElement;
+  if (!root || root.nodeName.toLowerCase() !== 'svg' || doc.querySelector('parsererror')) return null;
+  const build = n => {
+    const name = n.nodeName; if (!SVG_TAGS.has(name)) return null;
+    const e = document.createElementNS(SVG_NS, name);
+    for (const a of n.attributes) {
+      const v = a.value.trim();
+      if (!SVG_ATTRS.has(a.name) || /javascript:|data:|expression|@import/i.test(v)) continue;
+      if (/url\(/i.test(v) && !/^url\(#[\w-]+\)$/.test(v)) continue;
+      if (name === 'svg' && (a.name === 'width' || a.name === 'height')) continue;
+      e.setAttribute(a.name, v);
+    }
+    for (const c of n.childNodes) {
+      if (c.nodeType === 3) { if (name === 'text' || name === 'tspan' || name === 'title') e.appendChild(document.createTextNode(c.nodeValue)); }
+      else if (c.nodeType === 1) { const k = build(c); if (k) e.appendChild(k); }
+    }
+    return e;
+  };
+  const out = build(root); if (!out || !out.getAttribute('viewBox')) return null;
+  out.setAttribute('role', 'img'); return out;
+}
 async function drawTxView(box, p) {
   const art = document.createElement('article'); art.className = 'txview';
   art.appendChild(cleanTx(p.tx.html));
   const figs = new Map(p.tx.figs.map(f => [String(f.n), f]));
   let bmp = null; try { const b = await Photos.get(p.id, 'img'); if (b) bmp = await loadBitmap(b); } catch (e) {}
+  const crop = f => {
+    const sx = f.x * bmp.width, sy = f.y * bmp.height, sw = Math.min(f.w * bmp.width, bmp.width - sx), sh = Math.min(f.h * bmp.height, bmp.height - sy);
+    const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(sw)); cv.height = Math.max(1, Math.round(sh));
+    cv.getContext('2d').drawImage(bmp, sx, sy, sw, sh, 0, 0, cv.width, cv.height); return cv;
+  };
   const place = (el, f) => {
     const fig = document.createElement('figure');
-    if (bmp) {
-      const sx = f.x * bmp.width, sy = f.y * bmp.height, sw = Math.min(f.w * bmp.width, bmp.width - sx), sh = Math.min(f.h * bmp.height, bmp.height - sy);
-      const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(sw)); cv.height = Math.max(1, Math.round(sh));
-      cv.getContext('2d').drawImage(bmp, sx, sy, sw, sh, 0, 0, cv.width, cv.height); fig.appendChild(cv);
+    const svg = f.svg ? cleanSvg(f.svg) : null;
+    if (svg) {
+      fig.className = 'redrawn'; fig.appendChild(svg);
+      if (bmp && f.w > .02 && f.h > .02) {
+        const t = document.createElement('button'); t.className = 'figsw'; t.textContent = 'Voir l’original';
+        let orig = null;
+        t.onclick = () => { const showOrig = !orig || orig.hidden; if (!orig) { orig = crop(f); fig.insertBefore(orig, t); } orig.hidden = !showOrig; svg.style.display = showOrig ? 'none' : ''; t.textContent = showOrig ? 'Voir le schéma redessiné' : 'Voir l’original'; };
+        fig.appendChild(t);
+      }
+    } else if (bmp && f.w > .02 && f.h > .02) {
+      fig.appendChild(crop(f));
     } else fig.appendChild(Object.assign(document.createElement('div'), {className: 'hint', textContent: '[Schéma : photo à télécharger]'}));
     if (f.caption) fig.appendChild(Object.assign(document.createElement('figcaption'), {textContent: f.caption}));
     el.replaceWith(fig);
