@@ -381,6 +381,13 @@ h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;line-height:1.1
 #viewer .vedit{flex-wrap:wrap}
 #viewer .vedit .btn{min-height:40px;padding:6px 12px}
 
+.swap{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.swap button{border:0;border-radius:18px;padding:12px 10px;display:flex;align-items:center;gap:10px;background:var(--surface);box-shadow:var(--shadow);cursor:pointer;text-align:left;color:var(--ink)}
+.swap button:disabled{opacity:.5}
+.swap span{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-size:1.2rem;background:linear-gradient(135deg,#FFE066,#FFB020);flex:none}
+.swap button:last-child span{background:linear-gradient(135deg,#A7F3D0,#19C39B)}
+.swap b{font-size:.9rem;line-height:1.2}
+
 /* Tuiles matières */
 .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .tile{position:relative;border-radius:22px;padding:16px 14px 14px;min-height:132px;background:var(--c);color:var(--on);display:flex;flex-direction:column;justify-content:space-between;box-shadow:var(--shadow);overflow:hidden}
@@ -841,6 +848,7 @@ function viewHome() {
     ${needBackup ? `<div class="banner"><span style="flex:1">${S.lastBackup ? 'Ta dernière sauvegarde date du ' + fmtDate(S.lastBackup) + '.' : 'Tu n’as encore jamais sauvegardé tes fiches.'} Pense à en faire une.</span><a class="btn" href="#/backup">Sauvegarder</a></div>` : ''}
     ${Drive.on && Drive.m.needAuth && Drive.m.dirty ? `<div class="banner"><span style="flex:1">La sauvegarde Google Drive attend une reconnexion.</span><button class="btn" data-act="driveNow">Reconnecter</button></div>` : ''}
     ${total ? `<div class="chips"><button data-act="mix">${I.mix}Révision mixte</button><a href="#/print">${I.print}Imprimer</a><a href="#/backup">${I.gear}Paramètres</a></div>` : ''}
+    <div class="swap"><button data-act="sendPick" ${total ? '' : 'disabled'}><span>📤</span><b>Envoyer à un copain</b></button><button data-act="importPack"><span>📥</span><b>Recevoir d’un copain</b></button></div>
     <div class="sec-title"><h2>Mes années</h2></div>
     ${ys.length ? `<div class="list">${ys.map(y => {
       const subs = subjectsOf(y.id);
@@ -954,7 +962,7 @@ ACT.subjectMenu = ({id}) => {
   menu(s.emoji + ' ' + s.name, [
     {label: 'Modifier', icon: I.edit, run: () => subjectForm(s.yearId, s)},
     {label: 'Imprimer la matière', icon: I.print, run: () => openPrint(topicIdsOfSubject(id))},
-    {label: 'Partager la matière', icon: I.upload, run: () => shareForm(id)},
+    {label: 'Envoyer à un copain', icon: I.upload, run: () => shareForm(id)},
     {label: 'Supprimer', icon: I.trash, danger: true, run: async () => {
       if (await confirmBox('Supprimer ' + s.name + ' ?', `Ses ${plural(topicsOf(id).length, 'sujet', 'sujets')} et ${plural(countSubject(id), 'fiche', 'fiches')} seront effacés.`)) {
         const tids = topicIdsOfSubject(id);
@@ -981,7 +989,7 @@ function viewSubject(id) {
     ${tops.length ? '' : '<p class="hint" style="font-size:1rem">Crée un sujet pour chaque chapitre ou leçon, par exemple « La Révolution française ».</p>'}
     <button class="add" data-act="newTopic" data-id="${id}">${I.plus}Nouveau sujet</button>
     ${countSubject(id) ? `<div class="row"><button class="btn tinted" data-act="mixSubject" data-id="${id}">${I.mix}Réviser toute la matière</button><button class="btn" data-act="printSubject" data-id="${id}">${I.print}Imprimer</button></div>
-      <button class="btn block" data-act="shareSubject" data-id="${id}">🤝 Partager avec un copain</button>` : ''}
+      <button class="btn block" data-act="shareSubject" data-id="${id}">🤝 Envoyer à un copain</button>` : ''}
   </div>`;
 }
 ACT.mixSubject = ({id}) => openMix(topicIdsOfSubject(id));
@@ -1006,7 +1014,7 @@ ACT.topicMenu = ({id}) => {
     {label: 'Renommer', icon: I.edit, run: () => topicForm(t.subjectId, t)},
     {label: 'Imprimer ce sujet', icon: I.print, run: () => openPrint([id])},
     {label: 'Importer plusieurs fiches', icon: I.upload, run: () => bulkForm(id)},
-    {label: 'Partager ce chapitre', icon: I.upload, run: () => shareForm(t.subjectId, id)},
+    {label: 'Envoyer à un copain', icon: I.upload, run: () => shareForm(t.subjectId, id)},
     {label: 'Supprimer', icon: I.trash, danger: true, run: async () => {
       if (await confirmBox('Supprimer « ' + t.name + ' » ?', `Ses ${plural(countTopic(id), 'fiche', 'fiches')} seront effacées.`)) {
         S.cards = S.cards.filter(c => c.topicId !== id); S.topics = S.topics.filter(x => x.id !== id); save(); go('/s/' + t.subjectId); toast('Sujet supprimé');
@@ -1031,6 +1039,7 @@ function viewTopic(id) {
       ${(() => { const nx = cards.filter(c => !isNew(c) && !isDue(c)).map(c => c.stats.due).sort()[0]; return !dueOf(cards).length && nx ? `<p class="hint" style="text-align:center">📅 Prochaines fiches à revoir ${whenLabel(daysUntil(nx))}</p>` : ''; })()}
       <label class="toggle"><input type="checkbox" id="opt-shuffle" ${S.prefs.shuffle ? 'checked' : ''}>Mélanger l’ordre des fiches</label>
       <div class="row"><button class="btn" data-act="printTopic" data-id="${id}">${I.print}Imprimer</button><button class="btn" data-act="bulk" data-id="${id}">${I.upload}Importer</button></div>
+      <button class="btn block" data-act="shareTopic" data-id="${id}">🤝 Envoyer ce chapitre à un copain</button>
       ${AI.on ? `<button class="btn block" data-act="examSetup" data-id="${s.id}" data-t="${id}">📝 Contrôle blanc sur ce chapitre</button>` : ''}
     </div>
     <div class="sec-title"><h2>Fiches</h2></div>
@@ -2737,12 +2746,12 @@ function shareForm(sid, onlyTopic) {
   const sel = new Set(onlyTopic ? [onlyTopic] : tops.map(t => t.id));
   let photos = true;
   const size = () => { const n = tops.filter(t => sel.has(t.id)).reduce((k, t) => k + (t.photos || []).length, 0); return photos && n ? `~${Math.max(1, Math.round(n * .33))} Mo avec ${plural(n, 'photo', 'photos')}` : 'fichier léger (sans photos)'; };
-  openModal(`<h2>🤝 Partager · ${esc(s.emoji + ' ' + s.name)}</h2>
+  openModal(`<h2>📤 Envoyer · ${esc(s.emoji + ' ' + s.name)}</h2>
     <p class="hint">Crée un fichier à envoyer à un copain (WhatsApp, mail, Drive…). Il l’ouvre dans son appli avec « Importer un paquet ». Tes scores et ta clé API ne sont jamais partagés.</p>
     <div class="field">Chapitres<div class="exch">${tops.map(t => `<label class="pick-row"><input type="checkbox" value="${t.id}" ${sel.has(t.id) ? 'checked' : ''}><span>${esc(t.name)}</span><span class="muted" style="flex:none">${countTopic(t.id)}${(t.photos || []).length ? ' · 📷' + t.photos.length : ''}</span></label>`).join('')}</div></div>
     <label class="toggle"><input type="checkbox" id="sh-ph" checked>Inclure les photos du cours</label>
     <p class="hint" id="sh-size">${size()}</p>
-    <button class="btn primary big block" id="sh-go">${I.upload}Partager</button>
+    <button class="btn primary big block" id="sh-go">${I.upload}Envoyer</button>
     <button class="btn ghost" data-close>Annuler</button>`, d => {
     const upd = () => { $('#sh-size', d).textContent = size(); $('#sh-go', d).disabled = !sel.size; };
     $$('.exch input', d).forEach(i => i.onchange = () => { i.checked ? sel.add(i.value) : sel.delete(i.value); upd(); });
@@ -2750,7 +2759,7 @@ function shareForm(sid, onlyTopic) {
     $('#sh-go', d).onclick = async () => {
       const b = $('#sh-go', d); b.disabled = true; b.textContent = 'Préparation…';
       try { await sendPack(s, tops.filter(t => sel.has(t.id)), photos); closeModal(); }
-      catch (e) { console.warn(e); if (e.name !== 'AbortError') toast('Partage impossible'); b.disabled = false; b.innerHTML = I.upload + 'Partager'; }
+      catch (e) { console.warn(e); if (e.name !== 'AbortError') toast('Partage impossible'); b.disabled = false; b.innerHTML = I.upload + 'Envoyer'; }
     };
   });
 }
@@ -2783,6 +2792,14 @@ async function sendPack(s, tops, withPhotos) {
   }
 }
 ACT.shareSubject = ({id}) => shareForm(id);
+const sharable = s => countSubject(s.id) || topicsOf(s.id).some(t => (t.photos || []).length);
+ACT.sendPick = () => {
+  const ys = yearsSorted().filter(y => subjectsOf(y.id).some(sharable));
+  if (!ys.length) return toast('Ajoute d’abord des fiches à partager');
+  openModal(`<h2>📤 Envoyer à un copain</h2><p class="hint">Choisis la matière à envoyer. Tu pourras ensuite choisir les chapitres.</p>
+    ${ys.map(y => `<div class="field">${esc(y.name)}${y.label ? ' · ' + esc(y.label) : ''}<div class="menu">${subjectsOf(y.id).filter(sharable).map(s => `<button data-s="${s.id}"><span style="font-size:1.3rem">${s.emoji}</span>${esc(s.name)}<span class="muted" style="margin-left:auto">${plural(countSubject(s.id), 'fiche', 'fiches')}</span></button>`).join('')}</div></div>`).join('')}
+    <button class="btn" data-close>Fermer</button>`, d => $$('[data-s]', d).forEach(b => b.onclick = () => { closeModal(); shareForm(b.dataset.s); }));
+};
 ACT.shareTopic = ({id}) => shareForm(byId(S.topics, id).subjectId, id);
 ACT.importPack = () => { const i = Object.assign(document.createElement('input'), {type: 'file', accept: '.json,application/json'}); i.onchange = () => { const f = i.files[0]; if (f) importFile(f); }; i.click(); };
 function offerPack(pack, yearId) {
