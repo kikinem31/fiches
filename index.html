@@ -1068,40 +1068,68 @@ function cardForm(topicId, c) {
     q.focus();
   });
 }
-function parseBulk(text) {
+function parseBulk(text, lex) {
   const out = [];
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim(); if (!line || line.startsWith('#')) continue;
-    let q, a;
+    let q, a, m;
     if (line.includes('\t')) [q, ...a] = line.split('\t');
     else if (line.includes(';')) [q, ...a] = line.split(';');
     else if (line.includes(' = ')) [q, ...a] = line.split(' = ');
+    // lexique : « mot : définition » ou « mot – définition »
+    else if (lex && (m = /^(.{1,80}?)\s*(?::|\s[–—-])\s+(.+)$/.exec(line))) { q = m[1]; a = [m[2]]; }
     else continue;
     a = a.join(' ').trim(); q = q.trim();
-    const strip = s => s.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/^"|"$/g, '').trim();
+    const strip = s => s.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/^"|"$/g, '').replace(/^[-•*·]\s+/, '').trim();
     q = strip(q); a = strip(a);
     if (q && a) out.push({q, a});
   }
   return out;
 }
-function bulkForm(topicId) {
-  openModal(`<h2>Importer plusieurs fiches</h2>
-    <p class="hint">Une fiche par ligne : la question, puis un point-virgule <b>;</b> (ou une tabulation), puis la réponse. Pour Anki : Fichier › Exporter › « Notes en texte brut », puis colle le contenu ici.</p>
-    <label class="field">Fiches<textarea id="f-bulk" rows="8" placeholder="Capitale de l’Espagne ; Madrid&#10;7 × 8 ; 56&#10;to go ; went, gone"></textarea></label>
-    <label class="field">ou un fichier texte<input type="file" id="f-file" accept=".txt,.csv,.tsv,text/plain"></label>
-    <p class="hint" id="f-info">0 fiche détectée</p>
-    <div class="row"><button class="btn" data-close>Annuler</button><button class="btn primary" id="f-ok" disabled>Importer</button></div>`, d => {
-    const ta = $('#f-bulk', d), info = $('#f-info', d), ok = $('#f-ok', d);
-    const upd = () => { const n = parseBulk(ta.value).length; info.textContent = n ? `${plural(n, 'fiche détectée', 'fiches détectées')}` : '0 fiche détectée'; ok.disabled = !n; };
-    ta.oninput = upd;
-    $('#f-file', d).onchange = async e => { const f = e.target.files[0]; if (f) { ta.value = await f.text(); upd(); } };
-    ok.onclick = () => {
-      const items = parseBulk(ta.value), now = Date.now();
-      items.forEach((it, i) => S.cards.push({id: uid(), topicId, q: it.q, a: it.a, created: now + i, stats: {ok: 0, ko: 0}}));
-      save(); closeModal(); go('/t/' + topicId); render(); toast(`${plural(items.length, 'fiche importée', 'fiches importées')}`);
-    };
-    ta.focus();
-  });
+function bulkForm(topicId, mode = 'cards') {
+  const {s} = ctx(topicId), tops = topicsOf(s.id);
+  const draw = () => {
+    const lex = mode === 'def';
+    openModal(`<h2>${lex ? '📖 Importer dans le lexique' : 'Importer plusieurs fiches'}</h2>
+      <div class="seg" id="f-mode"><button data-m="cards" aria-pressed="${!lex}">Fiches question / réponse</button><button data-m="def" aria-pressed="${lex}">📖 Lexique du Mémo</button></div>
+      <p class="hint">${lex ? 'Un mot par ligne : le mot, puis <b>;</b> ou <b>:</b> (ou une tabulation), puis sa définition. Les mots déjà dans le lexique de la matière sont ignorés.' : 'Une fiche par ligne : la question, puis un point-virgule <b>;</b> (ou une tabulation), puis la réponse. Pour Anki : Fichier › Exporter › « Notes en texte brut », puis colle le contenu ici.'}</p>
+      ${lex && tops.length > 1 ? `<label class="field">Chapitre ou période<select id="f-top">${tops.map(t => `<option value="${t.id}" ${t.id === topicId ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>` : ''}
+      <label class="field">${lex ? 'Mots et définitions' : 'Fiches'}<textarea id="f-bulk" rows="8" placeholder="${lex ? 'Allégorie : représentation d’une idée abstraite par une image&#10;Métaphore ; comparaison sans outil de comparaison&#10;Hyperbole : exagération pour frapper l’esprit' : 'Capitale de l’Espagne ; Madrid&#10;7 × 8 ; 56&#10;to go ; went, gone'}"></textarea></label>
+      <label class="field">ou un fichier texte<input type="file" id="f-file" accept=".txt,.csv,.tsv,text/plain"></label>
+      <p class="hint" id="f-info"></p>
+      <div class="row"><button class="btn" data-close>Annuler</button><button class="btn primary" id="f-ok" disabled>Importer</button></div>`, d => {
+      $$('#f-mode button', d).forEach(b => b.onclick = () => { const v = $('#f-bulk', d).value; mode = b.dataset.m; draw(); $('#f-bulk').value = v; $('#f-bulk').dispatchEvent(new Event('input')); });
+      const ta = $('#f-bulk', d), info = $('#f-info', d), ok = $('#f-ok', d);
+      const have = () => new Set(memoOf(s.id, 'def').map(c => normTxt(c.term)));
+      const upd = () => {
+        const items = parseBulk(ta.value, lex);
+        if (!lex) { info.textContent = items.length ? plural(items.length, 'fiche détectée', 'fiches détectées') : '0 fiche détectée'; ok.disabled = !items.length; return; }
+        const h = have(), fresh = items.filter(it => { const k = normTxt(it.q); if (h.has(k)) return false; h.add(k); return true; }), dup = items.length - fresh.length;
+        info.textContent = items.length ? `${plural(fresh.length, 'mot à ajouter', 'mots à ajouter')}${dup ? ` · ${plural(dup, 'déjà présent', 'déjà présents')}` : ''}` : '0 mot détecté';
+        ok.disabled = !fresh.length;
+      };
+      ta.oninput = upd; upd();
+      $('#f-file', d).onchange = async e => { const f = e.target.files[0]; if (f) { ta.value = await f.text(); upd(); } };
+      ok.onclick = () => {
+        const now = Date.now();
+        if (!lex) {
+          const items = parseBulk(ta.value);
+          items.forEach((it, i) => S.cards.push({id: uid(), topicId, q: it.q, a: it.a, created: now + i, stats: {ok: 0, ko: 0}}));
+          save(); closeModal(); go('/t/' + topicId); render(); toast(`${plural(items.length, 'fiche importée', 'fiches importées')}`);
+          return;
+        }
+        const tid = $('#f-top', d)?.value || topicId, h = have(); let n = 0;
+        for (const it of parseBulk(ta.value, true)) {
+          const k = normTxt(it.q); if (h.has(k)) continue; h.add(k);
+          const c = {id: uid(), topicId: tid, kind: 'def', term: it.q, def: it.a, created: now + n, stats: {ok: 0, ko: 0}}; setMemoQA(c); S.cards.push(c); n++;
+        }
+        FRISE = {sid: s.id, topic: '', tab: 'def', q: ''};
+        save(); closeModal(); go('/d/' + s.id); render(); toast(`📖 ${plural(n, 'mot ajouté', 'mots ajoutés')} au lexique`);
+      };
+      ta.focus();
+    });
+  };
+  draw();
 }
 
 /* ---------- Sélecteur de sujets (révision mixte et impression) ---------- */
@@ -1239,7 +1267,7 @@ function viewFrise(sid) {
     ${allK.length ? `<div class="cchips"><button class="chip-btn" data-act="friseStudy" data-id="${sid}">${I.play}Réviser</button>${kind === 'date'
       ? `<button class="chip-btn" data-act="orderGame" data-id="${sid}" ${memoList(sid).length < 3 ? 'disabled' : ''}>${I.sort}Remettre dans l’ordre</button>`
       : `<button class="chip-btn" data-act="matchGame" data-id="${sid}" ${memoList(sid).length < 3 ? 'disabled' : ''}>🔗 Relie</button>`}</div>` : ''}
-    <div class="cchips">${AI.on ? `<button class="chip-btn" data-act="findDates" data-id="${sid}">✨ Remplir le mémo</button>` : ''}<button class="chip-btn" data-act="newMemo" data-id="${sid}">${I.plus}Ajouter</button></div>
+    <div class="cchips">${AI.on ? `<button class="chip-btn" data-act="findDates" data-id="${sid}">✨ Remplir le mémo</button>` : ''}<button class="chip-btn" data-act="newMemo" data-id="${sid}">${I.plus}Ajouter</button>${!kind || kind === 'def' ? `<button class="chip-btn" data-act="lexImport" data-id="${sid}">${I.upload}Importer une liste</button>` : ''}</div>
     ${!kind ? `<div class="empty"><div class="art"><i></i><i></i><i>📝</i></div><h2>Mémo vide pour l’instant</h2>
         <p>${AI.on ? 'Claude peut retrouver les dates, définitions, formules et théorèmes dans tes cours transcrits et tes fiches.' : 'Ajoute les dates, définitions, formules et théorèmes importants de la matière.'}</p></div>`
       : !list.length ? `<p class="hint" style="text-align:center;padding:20px">${q ? 'Aucun résultat' : 'Rien dans ce chapitre'}</p>`
@@ -1247,6 +1275,7 @@ function viewFrise(sid) {
   </div>`;
   const qi = $('#m-q'); if (qi) qi.oninput = () => { FRISE.q = qi.value; const pos = qi.selectionStart; viewFrise(sid); const n = $('#m-q'); n.focus(); n.setSelectionRange(pos, pos); };
 }
+ACT.lexImport = ({id}) => { const tops = topicsOf(id); if (!tops.length) return toast('Crée d’abord un sujet (chapitre ou période) dans cette matière'); bulkForm(FRISE.sid === id && FRISE.topic || tops[tops.length - 1].id, 'def'); };
 ACT.memoTab = ({k}) => { FRISE.tab = k; FRISE.topic = ''; FRISE.q = ''; render(); };
 ACT.friseF = ({t}) => { FRISE.topic = t; render(); };
 ACT.friseStudy = ({id}) => { const list = memoList(id); const s = byId(S.subjects, id); startStudy([...new Set(list.map(c => c.topicId))], {cardIds: list.map(c => c.id), shuffle: true, mixed: true, title: MEMO[FRISE.tab].tab + ' · ' + s.name}); };
