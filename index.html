@@ -1588,6 +1588,7 @@ ACT.findDates = async ({id}) => {
   const pages = tops.flatMap(t => (t.photos || []).filter(p => p.tx).map(p => ({t, p})));
   const cards = tops.flatMap(t => cardsOf(t.id)).filter(c => !isMemo(c)), have = MEMO_KINDS.flatMap(k => memoOf(id, k));
   if (!pages.length && !cards.length) return toast('Ajoute d’abord des fiches ou des pages de cours transcrites');
+  if (!await costOk('Remplir le mémo ?', `Parcourir ${plural(pages.length, 'page de cours', 'pages de cours')} et ${plural(cards.length, 'fiche', 'fiches')}`, 1 + 0.3 * pages.length + 0.02 * cards.length)) return;
   openModal(`<h2>✨ Remplir le mémo</h2><div id="fd-body" class="empty" style="padding:18px 0"><div class="art"><i></i><i></i><i>📝</i></div>
     <p>${AI.name} parcourt ${plural(pages.length, 'page de cours', 'pages de cours')} et ${plural(cards.length, 'fiche', 'fiches')}… (30 s à 1 min)</p></div><button class="btn ghost" data-close>Annuler</button>`);
   const cancelled = () => !$('#fd-body');
@@ -2096,7 +2097,11 @@ async function loadThumbs(t) {
   refreshTxBadges();
 }
 ACT.readCourse = ({id}) => { const t = byId(S.topics, id); VWMODE = t.photos.some(p => p.tx) ? 'text' : 'photo'; openViewer(id, 0); };
-ACT.txAll = ({id}) => { const t = byId(S.topics, id); queueTx(id, t.photos.filter(p => !p.tx).map(p => p.id)); toast('✨ Transcription en cours…'); };
+ACT.txAll = async ({id}) => {
+  const t = byId(S.topics, id), ids = t.photos.filter(p => !p.tx && !AI.busy.has(p.id)).map(p => p.id); if (!ids.length) return;
+  if (!await costOk('Transcrire le cours ?', `Transcrire ${plural(ids.length, 'page', 'pages')}`, 2.5 * ids.length)) return;
+  queueTx(id, ids); toast('✨ Transcription en cours…');
+};
 ACT.phCam = () => $('#ph-cam')?.click();
 ACT.phGal = () => $('#ph-gal')?.click();
 async function addPhotos(topicId, files) {
@@ -2110,8 +2115,10 @@ async function addPhotos(topicId, files) {
   }
   save(); askPersist();
   if (location.hash === '#/t/' + topicId) render();
-  toast(n ? plural(n, 'page ajoutée', 'pages ajoutées') + ' au cours' + (AI.on && AI.c.auto !== false ? ' · ✨ transcription…' : '') : 'Impossible de lire cette image');
-  if (n && AI.on && AI.c.auto !== false) queueTx(topicId, t.photos.slice(-n).map(p => p.id));
+  if (!n) return toast('Impossible de lire cette image');
+  const auto = AI.on && AI.c.auto !== false;
+  toast(plural(n, 'page ajoutée', 'pages ajoutées') + ' au cours');
+  if (auto && await costOk('Transcrire maintenant ?', `Transcrire ${n > 1 ? `les ${n} pages ajoutées` : 'la page ajoutée'}`, 2.5 * n)) { toast('✨ Transcription en cours…'); queueTx(topicId, t.photos.slice(-n).map(p => p.id)); }
 }
 
 /* Visionneuse plein écran : pincer ou double-toucher pour zoomer, glisser pour changer de page */
@@ -2224,7 +2231,7 @@ async function viewerAct(a) {
     VWEDIT = false; save(); toast('Texte enregistré'); return drawViewer();
   }
   if (a === 'mphoto' || a === 'mtext') { VWMODE = a === 'mtext' ? 'text' : 'photo'; return drawViewer(); }
-  if (a === 'tx') { VWMODE = 'text'; queueTx(VW.topicId, [p.id]); return drawViewer(); }
+  if (a === 'tx') { const keep = VW; if (!await costOk('Transcrire cette page ?', 'Transcrire une page', 2.5)) return; VWMODE = 'text'; queueTx(keep.topicId, [p.id]); return drawViewer(); }
   if (VWEDIT && (a === 'prev' || a === 'next' || a === 'mphoto' || a === 'more')) return toast('Enregistre ou annule d’abord tes modifications');
   if (a === 'prev' && VW.i > 0) { VW.i--; return drawViewer(); }
   if (a === 'next' && VW.i < ph.length - 1) { VW.i++; return drawViewer(); }
@@ -2243,8 +2250,8 @@ async function viewerAct(a) {
     menu('Page ' + (VW.i + 1), [
       ...(VW.i > 0 ? [{label: 'Déplacer avant', icon: I.back, run: () => moveTo(keep.i - 1)}] : []),
       ...(VW.i < ph.length - 1 ? [{label: 'Déplacer après', icon: I.next, run: () => moveTo(keep.i + 1)}] : []),
-      ...(AI.on && p.tx && !AI.busy.has(p.id) ? [{label: '✨ Retranscrire cette page', icon: I.rotate, run: () => { VWMODE = 'text'; queueTx(keep.topicId, [p.id]); drawViewer(); }}] : []),
-      ...(AI.on && !AI.busy.has(p.id) && !AI.gemini && AI.model.id !== 'claude-opus-5-5' ? [{label: '✨ Retranscrire avec Opus 5.5 (plus précis)', icon: I.rotate, run: () => { VWMODE = 'text'; queueTx(keep.topicId, [p.id], 'claude-opus-5-5'); drawViewer(); }}] : []),
+      ...(AI.on && p.tx && !AI.busy.has(p.id) ? [{label: '✨ Retranscrire cette page', icon: I.rotate, run: async () => { if (!await costOk('Retranscrire cette page ?', 'Retranscrire une page', 2.5)) return; VWMODE = 'text'; queueTx(keep.topicId, [p.id]); drawViewer(); }}] : []),
+      ...(AI.on && !AI.busy.has(p.id) && !AI.gemini && AI.model.id !== 'claude-opus-5-5' ? [{label: '✨ Retranscrire avec Opus 5.5 (plus précis)', icon: I.rotate, run: async () => { if (!await costOk('Retranscrire avec Opus ?', 'Retranscrire une page', 2.5, 'claude-opus-5-5')) return; VWMODE = 'text'; queueTx(keep.topicId, [p.id], 'claude-opus-5-5'); drawViewer(); }}] : []),
       {label: 'Supprimer cette page', icon: I.trash, danger: true, run: async () => {
         if (!await confirmBox('Supprimer cette page ?', 'La photo sera effacée du cours.')) return;
         ph.splice(keep.i, 1); Photos.forget(p.id); try { await DB.del('img:' + p.id); await DB.del('thm:' + p.id); } catch (e) {}
@@ -2327,6 +2334,14 @@ function trackUsage(r, isPage) {
   if (lim && sp.usd >= lim && !sp.warned) { sp.warned = true; AI.keep(); setTimeout(() => toast(`⚠️ Dépense Claude ce mois-ci : ~${fmtUsd(sp.usd)} (seuil ${fmtUsd(lim)})`), 2500); }
 }
 const fmtUsd = v => (v < 10 ? v.toFixed(2) : v.toFixed(0)).replace('.', ',') + ' $';
+// Avant chaque action payante : confirmation avec le coût estimé (pas avec Gemini, gratuit ; désactivable dans Paramètres › Claude).
+// cents = coût approximatif avec Sonnet 5.5, ajusté selon le prix du modèle utilisé.
+const fmtCents = c => c < 1 ? 'moins d’un centime' : `environ ${c < 10 ? Math.round(c * 2) / 2 : Math.round(c)} centime${c >= 1.5 ? 's' : ''}`.replace('.', ',');
+async function costOk(title, what, cents, modelId) {
+  if (!AI.on || AI.gemini || AI.c.ask === false) return true;
+  const m = AI_MODELS.find(x => x.id === modelId) || AI.model, pr = AI_PRICE[m.id] || [4, 20];
+  return confirmBox(title, `${what} avec ${AI.name} ${m.name} : ${fmtCents(cents * pr[1] / 10)}, payé sur ta clé API. Une fois lancé, annuler n’arrête pas la dépense.`, 'Lancer', false);
+}
 // Appel unique à Claude : modèle de secours si besoin + compteur de dépense
 async function aiCall(params, isPage) {
   if (AI.gemini) return geminiCall(params, isPage);
@@ -2598,7 +2613,7 @@ ACT.gapFix = async ({n}) => {
   });
 };
 ACT.aiSetup = () => {
-  const c0 = AI.c, st = {sync: Drive.on ? c0.sync !== false : false, provider: c0.provider || 'claude', key: c0.key || '', model: AI_MODELS.some(m => m.id === c0.model) ? c0.model : AI_MODELS[0].id, gkey: c0.gkey || '', gmodel: c0.gmodel || '', gname: c0.gname || '', gmodels: null, auto: c0.auto !== false, alert: c0.alert ?? 3};
+  const c0 = AI.c, st = {sync: Drive.on ? c0.sync !== false : false, provider: c0.provider || 'claude', key: c0.key || '', model: AI_MODELS.some(m => m.id === c0.model) ? c0.model : AI_MODELS[0].id, gkey: c0.gkey || '', gmodel: c0.gmodel || '', gname: c0.gname || '', gmodels: null, auto: c0.auto !== false, ask: c0.ask !== false, alert: c0.alert ?? 3};
   const FEAT = `<ul class="aifeat"><li>📷 Transcription des photos de cours</li><li>📌 L’essentiel du chapitre</li><li>✨ Fiches créées depuis le cours</li><li>📖 Mémo rempli automatiquement</li><li>📝 Contrôle blanc et sa correction</li></ul>`;
   const draw = () => {
     const g = st.provider === 'gemini';
@@ -2614,13 +2629,14 @@ ACT.aiSetup = () => {
         <div class="field">Modèle<div class="ai-models">${AI_MODELS.map(m => `<label><input type="radio" name="ai-m" value="${m.id}" ${m.id === st.model ? 'checked' : ''}><span>${m.name}<small>${m.note}</small></span></label>`).join('')}</div></div>`}
       <p class="hint">La clé reste sur cet appareil${Drive.on ? ', sauf si tu choisis de l’utiliser sur tous tes appareils' : ''}.</p>
       <label class="toggle"><input type="checkbox" id="ai-auto" ${st.auto ? 'checked' : ''}>Transcrire automatiquement les nouvelles photos de cours</label>
+      ${g ? '' : `<label class="toggle"><input type="checkbox" id="ai-ask" ${st.ask ? 'checked' : ''}>Demander confirmation avant chaque action payante</label>`}
       ${Drive.on ? `<label class="toggle"><input type="checkbox" id="ai-sync" ${st.sync ? 'checked' : ''}>🔄 Utiliser cette clé sur tous mes appareils</label>
         <p class="hint" style="margin-top:-6px">La clé est alors enregistrée dans ton Google Drive (fichier « Mes Fiches - réglages IA.json »), visible seulement avec ton compte. Elle n’est jamais envoyée aux copains.</p>` : ''}
       ${g ? '' : `<div class="field">Me prévenir quand la dépense du mois dépasse<div class="seg" id="ai-al">${[1, 3, 5, 10, 0].map(v => `<button type="button" data-v="${v}" aria-pressed="${st.alert === v}">${v ? v + ' $' : 'Jamais'}</button>`).join('')}</div></div>`}
       <div class="row"><button class="btn" data-close>Annuler</button><button class="btn primary" id="ai-ok">${g && !st.gmodels ? 'Vérifier' : 'Enregistrer'}</button></div>
       ${c0.key || c0.gkey ? `<button class="btn ghost" id="ai-del">${c0.sync && Drive.on ? 'Retirer les clés de tous mes appareils' : 'Retirer les clés de cet appareil'}</button>` : ''}`, d => {
       const grab = () => {
-        st.auto = $('#ai-auto', d).checked; if ($('#ai-sync', d)) st.sync = $('#ai-sync', d).checked;
+        st.auto = $('#ai-auto', d).checked; if ($('#ai-ask', d)) st.ask = $('#ai-ask', d).checked; if ($('#ai-sync', d)) st.sync = $('#ai-sync', d).checked;
         if ($('#ai-key', d)) { st.key = $('#ai-key', d).value.trim(); st.model = $('input[name="ai-m"]:checked', d)?.value || st.model; }
         if ($('#ai-gkey', d)) { const k = $('#ai-gkey', d).value.trim(); if (k !== st.gkey) { st.gkey = k; st.gmodels = null; } const r = $('input[name="ai-gm"]:checked', d); if (r) { st.gmodel = r.value; st.gname = r.dataset.n; } }
       };
@@ -2641,7 +2657,7 @@ ACT.aiSetup = () => {
             AI.c = {...c0, provider: 'gemini', gkey: st.gkey, gmodel: st.gmodel, gname: st.gname, auto: st.auto, sync: st.sync, updated: Date.now()};
           } else {
             if (!/^sk-ant-/.test(st.key)) throw Object.assign(new Error('clé'), {msg: 'La clé doit commencer par sk-ant-'});
-            AI.c = {...c0, provider: 'claude', key: st.key, model: st.model, auto: st.auto, alert: st.alert, sync: st.sync, updated: Date.now()};
+            AI.c = {...c0, provider: 'claude', key: st.key, model: st.model, auto: st.auto, ask: st.ask, alert: st.alert, sync: st.sync, updated: Date.now()};
             const cl = await AI.client(); await cl.models.retrieve(st.model);
           }
           AI.keep(); closeModal(); render(); toast(`✨ ${AI.name} activé${st.sync ? ' · clé partagée avec tes appareils' : ''}`);
@@ -2693,6 +2709,7 @@ function txToText(p) {
 ACT.genCards = async ({id}) => {
   const t = byId(S.topics, id), {s} = ctx(id), pages = (t.photos || []).filter(p => p.tx);
   if (!pages.length) return toast('Transcris d’abord une page du cours');
+  if (!await costOk('Créer des fiches ?', `Préparer des fiches à partir de ${plural(pages.length, 'page transcrite', 'pages transcrites')}`, 0.5 + 0.3 * pages.length)) return;
   const missing = t.photos.length - pages.length;
   openModal(`<h2>✨ Fiches depuis le cours</h2><div id="gc-body" class="empty" style="padding:18px 0"><div class="art"><i></i><i></i><i>✨</i></div>
     <p>${AI.name} lit ${plural(pages.length, 'page transcrite', 'pages transcrites')} et prépare des fiches… (environ 30 s)${missing ? `<br><small>${plural(missing, 'page n’est', 'pages ne sont')} pas encore transcrite${missing > 1 ? 's' : ''} : elle${missing > 1 ? 's' : ''} ne ser${missing > 1 ? 'ont' : 'a'} pas utilisée${missing > 1 ? 's' : ''}.</small>` : ''}</p></div>
@@ -2791,7 +2808,7 @@ ACT.examSetup = ({id, t}) => {
     $$('.exch input', d).forEach(i => i.onchange = () => i.checked ? sel.add(i.value) : sel.delete(i.value));
     $$('.expast button', d).forEach(b => b.onclick = () => { closeModal(); EXAM = byId(S.exams, b.dataset.id); go('/exam'); });
     const r = $('#ex-resume', d); if (r) r.onclick = () => { closeModal(); EXAM = draft; go('/exam'); };
-    $('#ex-go', d).onclick = () => { if (!sel.size) return toast('Choisis au moins un chapitre'); makeExam(id, [...sel], len); };
+    $('#ex-go', d).onclick = async () => { if (!sel.size) return toast('Choisis au moins un chapitre'); const tp = [...sel]; closeModal(); if (await costOk('Préparer le contrôle ?', 'Préparer un sujet sur 20 (la correction sera demandée à part)', 1 + 0.3 * tp.reduce((n, i) => n + (byId(S.topics, i)?.photos || []).filter(p => p.tx).length, 0))) makeExam(id, tp, len); };
   });
 };
 async function makeExam(sid, topicIds, len) {
@@ -2859,6 +2876,8 @@ ACT.examAgain = () => { const e = EXAM; EXAM = null; go('/s/' + e.subjectId); se
 ACT.examSubmit = async () => {
   const e = EXAM, miss = e.questions.filter((q, i) => !ansOk(e.answers[i])).length;
   if (miss && !await confirmBox('Rendre ta copie ?', `${plural(miss, 'question est', 'questions sont')} sans réponse.`, 'Rendre quand même', false)) return;
+  const nOpen = e.questions.filter(q => q.type === 'court' || q.type === 'redaction').length;
+  if (nOpen && !await costOk('Faire corriger ta copie ?', `Corriger ${plural(nOpen, 'question rédigée', 'questions rédigées')} (les QCM sont corrigés gratuitement)`, 1)) return;
   e.grades = {};
   e.questions.forEach((q, i) => { if (q.type === 'qcm' || q.type === 'vf') { const ok = ansOk(e.answers[i]) && +e.answers[i] === q.answer; e.grades[i] = {points: ok ? q.points : 0, comment: ''}; } });
   const open = e.questions.map((q, i) => ({q, i})).filter(({q}) => q.type === 'court' || q.type === 'redaction');
@@ -2908,6 +2927,7 @@ ACT.essentiel = ({id}) => { const t = byId(S.topics, id); if (t.essentiel) go('/
 async function makeEssentiel(id) {
   const t = byId(S.topics, id), {s, y} = ctx(id);
   if (!essOk(t)) return toast('Ajoute d’abord des fiches ou des pages de cours transcrites');
+  if (!await costOk(t.essentiel ? 'Réécrire l’essentiel ?' : 'Écrire l’essentiel ?', (t.essentiel ? 'Remplacer cette page en relisant' : 'Relire') + ' ton cours et tes fiches', 1 + 0.3 * (t.photos || []).filter(p => p.tx).length)) return;
   openModal(`<h2>📌 L’essentiel du chapitre</h2><div id="es-body" class="empty" style="padding:18px 0"><div class="art"><i></i><i></i><i>📌</i></div>
     <p>${AI.name} lit ton cours et tes fiches et prépare la page à retenir… (30 s à 1 min)</p></div><button class="btn ghost" data-close>Annuler</button>`);
   const cancelled = () => !$('#es-body');
@@ -2944,7 +2964,7 @@ function viewEssentiel(id) {
     ${AI.on ? `<button class="btn ghost block" data-act="essRedo" data-id="${id}">✨ Réécrire cette page</button>` : ''}
   </div>`;
 }
-ACT.essRedo = async ({id}) => { if (await confirmBox('Réécrire l’essentiel ?', AI.name + ' va relire ton cours et remplacer cette page.', 'Réécrire', false)) makeEssentiel(id); };
+ACT.essRedo = async ({id}) => { if (AI.gemini || AI.c.ask === false ? await confirmBox('Réécrire l’essentiel ?', AI.name + ' va relire ton cours et remplacer cette page.', 'Réécrire', false) : true) makeEssentiel(id); };
 ACT.essToCards = ({id}) => {
   const t = byId(S.topics, id), have = new Set(cardsOf(id).map(c => normTxt(c.q))), now = Date.now(); let n = 0;
   for (const c of t.essentiel.check) if (!have.has(normTxt(c.q))) { S.cards.push({id: uid(), topicId: id, q: c.q, a: c.a, created: now + n, stats: {ok: 0, ko: 0}}); n++; }
@@ -3379,7 +3399,7 @@ const Drive = {
   },
   // Clés API partagées entre les appareils (option) : petit fichier séparé, jamais dans les paquets envoyés aux copains
   KNAME: 'Mes Fiches - réglages IA.json',
-  KFIELDS: ['provider', 'key', 'model', 'gkey', 'gmodel', 'gname', 'auto', 'alert'],
+  KFIELDS: ['provider', 'key', 'model', 'gkey', 'gmodel', 'gname', 'auto', 'ask', 'alert'],
   async writeJson(id, name, obj) {
     const body = JSON.stringify(obj);
     if (id) { try { await this.api(`https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media`, {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body}); return id; } catch (e) { if (e.code !== 404) throw e; } }
