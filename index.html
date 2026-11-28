@@ -525,6 +525,14 @@ h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;line-height:1.1
 .smask{position:absolute;background:#d9d6e8;border-radius:4px}
 .smask.on{background:var(--c,#6C4DFF);color:var(--on,#fff);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:clamp(.7rem,3.2vw,1rem);box-shadow:0 0 0 3px #fff;min-width:28px;white-space:nowrap;padding:0 4px;overflow:visible}
 .smask.on.rev{background:#2E7D32;color:#fff}
+.smask.ask{border:0;background:#3949AB;color:#fff;font-weight:900;font-size:clamp(.65rem,3vw,.95rem);display:flex;align-items:center;justify-content:center;white-space:nowrap;padding:0 3px;cursor:pointer;box-shadow:0 0 0 2px #fff;min-width:24px;overflow:visible;font-family:inherit}
+.smask.ask.ok{background:#2E7D32;color:#fff}
+.sarrow.grp line{stroke:#3949AB;stroke-width:2.5}.sarrow.grp line.ok{stroke:#2E7D32}.sarrow.grp line.ko{stroke:#C62828}
+.sdot{position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:#3949AB;border:2px solid #fff;pointer-events:none}.sdot.ok{background:#2E7D32}.sdot.ko{background:#C62828}
+.smask.ask.ko{background:#C62828;color:#fff}
+.smask.shown{background:rgba(255,255,255,.92);color:#555;font-size:clamp(.55rem,2.4vw,.8rem);font-weight:700;display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:visible}
+.schemp{gap:8px}
+.schemp .warn{font-size:.85rem;font-weight:700;background:color-mix(in srgb,var(--warn) 18%,var(--surface));color:#8a3b00;border-radius:12px;padding:8px 10px}
 .sarrow{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .sarrow line{stroke:var(--c,#6C4DFF);stroke-width:3;stroke-linecap:round;filter:drop-shadow(0 0 1.5px #fff)}
 .sarrow.rev line{stroke:#2E7D32}
@@ -1274,7 +1282,7 @@ function viewTopic(id) {
       <div>${mbar(cards, false)}<div class="mlabel"><span>✅ ${cards.filter(G.mastered).length} acquise${cards.filter(G.mastered).length > 1 ? 's' : ''} · 🟡 ${cards.filter(G.learning).length} en cours · 🔁 ${cards.filter(c => c.stats && c.stats.run === 0 && c.stats.ko).length} à revoir</span><span>${Math.round(G.mastery(cards) * 100)} %</span></div></div>
       ${(() => { const d = dueOf(cards).length; return d ? `<button class="btn tinted big block" data-act="studyDue" data-id="${id}">${I.play}Réviser les ${plural(d, 'fiche du jour', 'fiches du jour')}</button><button class="btn block" data-act="studyTopic" data-id="${id}">Tout le sujet (${cards.length})</button>` : `<button class="btn tinted big block" data-act="studyTopic" data-id="${id}">${I.play}Réviser ce sujet</button>`; })()}
       ${(() => { const nx = cards.filter(c => !isNew(c) && !isDue(c)).map(c => c.stats.due).sort()[0]; return !dueOf(cards).length && nx ? `<p class="hint" style="text-align:center">📅 Prochaines fiches à revoir ${whenLabel(daysUntil(nx))}</p>` : ''; })()}
-      ${(() => { const n = cards.filter(c => c.fig).length; return n ? `<button class="btn block" data-act="studySchemas" data-id="${id}">🖼️ Réviser les schémas (${plural(n, 'légende', 'légendes')})</button>` : ''; })()}
+      ${(() => { const l = cards.filter(c => c.fig), n = new Set(l.map(c => c.fig.ph + '|' + c.fig.n)).size; return l.length ? `<button class="btn block" data-act="studySchemas" data-id="${id}">🖼️ Réviser les schémas (${plural(n, 'schéma', 'schémas')} · ${plural(l.length, 'légende', 'légendes')})</button>` : ''; })()}
       <label class="toggle"><input type="checkbox" id="opt-shuffle" ${S.prefs.shuffle ? 'checked' : ''}>Mélanger l’ordre des fiches</label>
       <div class="row"><button class="btn" data-act="printTopic" data-id="${id}">${I.print}Imprimer</button><button class="btn" data-act="bulk" data-id="${id}">${I.upload}Importer</button></div>
       <button class="btn block" data-act="shareTopic" data-id="${id}">🤝 Envoyer ce chapitre à un copain</button>
@@ -1887,18 +1895,28 @@ function richTxt(c, txt) {
 let SES = null;
 function startStudy(topicIds, {shuffle: sh = false, max = 0, mixed = false, cardIds = null, title = ''} = {}) {
   let cards = cardIds ? cardIds.map(id => byId(S.cards, id)).filter(Boolean) : topicIds.flatMap(cardsOf);
-  if (sh) shuffle(cards);
-  if (max) cards = cards.slice(0, max);
-  if (!cards.length) return toast('Aucune fiche à réviser');
-  SES = {topicIds, title, combo: 0, maxCombo: 0, xp: 0, lvl0: G.level().lvl, goal0: G.todayN() >= S.game.goal, streak0: G.streak(), mixed: mixed || topicIds.length > 1, opts: {shuffle: sh, max, mixed, cardIds, title}, queue: cards.map(c => ({id: c.id, attempt: 1})), total: cards.length,
+  // Les fiches de légendes d'un même schéma sont révisées ensemble, sur une seule carte
+  const items = [], grp = new Map();
+  for (const c of cards) {
+    if (!c.fig) { items.push({id: c.id, attempt: 1}); continue; }
+    const k = c.topicId + '|' + c.fig.ph + '|' + c.fig.n;
+    if (!grp.has(k)) { const it = {id: c.id, g: [], attempt: 1}; grp.set(k, it); items.push(it); }
+    grp.get(k).g.push(c.id);
+  }
+  if (sh) shuffle(items);
+  let queue = max ? items.slice(0, max) : items;
+  if (!queue.length) return toast('Aucune fiche à réviser');
+  SES = {topicIds, title, combo: 0, maxCombo: 0, xp: 0, lvl0: G.level().lvl, goal0: G.todayN() >= S.game.goal, streak0: G.streak(), mixed: mixed || topicIds.length > 1, opts: {shuffle: sh, max, mixed, cardIds, title}, queue, total: queue.length,
     done: 0, firstOk: 0, wrong: new Set(), firstRes: {}, flipped: false, heard: null, verdict: null, start: Date.now(), from: location.hash.slice(1) || '/', finished: false};
   go('/study');
 }
 function viewStudy() {
   if (!SES) return go('/');
   if (SES.finished) return viewResult();
-  const it = SES.queue[0], c0 = byId(S.cards, it.id);
-  if (!c0) { SES.queue.shift(); return SES.queue.length ? viewStudy() : finishStudy(); }
+  const it = SES.queue[0];
+  if (it.g) { it.g = it.g.filter(id => byId(S.cards, id)?.fig); if (it.g.length) { it.id = it.g[0]; return viewSchemaItem(it); } }
+  const c0 = byId(S.cards, it.id);
+  if (!c0 || it.g) { SES.queue.shift(); return SES.queue.length ? viewStudy() : finishStudy(); }
   const c = showQA(c0, it), {t, s} = ctx(c0.topicId), on = onColor(s.color), lang = subjLang(s), SL = lang ? sideLangs(c0, c) : null;
   const spk = side => lang ? `<span class="spkw"><button class="spk flag" data-act="flipLang" data-side="${side}" aria-label="Changer la langue">${LANG_FLAG[SL[side].slice(0, 2)] || ''}</button><button class="spk" data-act="speakSide" data-side="${side}" aria-label="Écouter">🔊</button></span>` : '';
   const fs = txt => { const n = txt.length; return n <= 40 ? 'fs1' : n <= 110 ? 'fs2' : n <= 240 ? 'fs3' : 'fs4'; };
@@ -1920,6 +1938,62 @@ function viewStudy() {
   SES.flipped = false; SES.heard = null; SES.verdict = null;
   drawControls(); fillSchem();
 }
+/* Un schéma entier : chaque légende demandée est une case numérotée. L'élève dit le mot, touche la case
+   pour voir la réponse (verte), et la touche encore s'il ne savait pas (rouge). Chaque légende garde sa
+   propre répétition espacée ; les légendes rouges reviennent à la fin de la séance. */
+function viewSchemaItem(it) {
+  const cs = it.g.map(id => byId(S.cards, id)), c0 = cs[0], {t, s} = ctx(c0.topicId), on = onColor(s.color), f = c0.fig, p = photoOf(c0.topicId, f.ph);
+  if (!p) { SES.queue.shift(); return SES.queue.length ? viewStudy() : finishStudy(); }
+  const others = cardsOf(c0.topicId).filter(c => c.fig && c.fig.ph === f.ph && c.fig.n === f.n);
+  it.st = it.st || {};
+  const [bx, by, bw, bh] = f.box, ar = (bw * (p.w || 1200)) / (bh * (p.h || 1600)), pad = .002, pct = v => (v * 100).toFixed(3) + '%';
+  let num = 0;
+  const masks = f.lab.map(([x, y, w, h], i) => {
+    const pos = `left:${pct((x - pad - bx) / bw)};top:${pct((y - pad - by) / bh)};width:${pct((w + 2 * pad) / bw)};height:${pct((h + 2 * pad) / bh)}`;
+    const ask = cs.find(c => c.fig.i === i), known = others.find(c => c.fig.i === i);
+    if (ask) { const st = it.st[ask.id] || ''; num++; return `<button class="smask ask ${st}" data-act="schemTap" data-id="${ask.id}" style="${pos}">${st ? esc(ask.a) : num}</button>`; }
+    return known ? `<span class="smask shown" style="${pos}">${esc(known.a)}</span>` : `<span class="smask" style="${pos}"></span>`;
+  }).join('');
+  const n = cs.length, seen = cs.filter(c => it.st[c.id]).length, bad = cs.filter(c => it.st[c.id] === 'ko').length, pct2 = SES.done / SES.total * 100;
+  const warns = cs.filter(c => c.warn && it.st[c.id]);
+  // traits vers ce que désigne chaque case (utile quand le trait du cahier est pâle ou gommé)
+  const X = v => ((v - bx) / bw * 100).toFixed(2), Y = v => ((v - by) / bh * 100).toFixed(2);
+  const lines = cs.filter(c => c.fig.tip).map(c => {
+    const [x, y, w, h] = f.lab[c.fig.i], [tx, ty] = c.fig.tip, sx = tx < x ? x : tx > x + w ? x + w : x + w / 2, sy = ty < y ? y + h / 2 : ty > y + h ? y + h : y + h / 2, st = it.st[c.id] || '';
+    return `<line class="${st}" x1="${X(sx)}" y1="${Y(sy)}" x2="${X(tx)}" y2="${Y(ty)}" vector-effect="non-scaling-stroke"/>`;
+  }).join('');
+  const dots = cs.filter(c => c.fig.tip).map(c => `<span class="sdot ${it.st[c.id] || ''}" style="left:${X(c.fig.tip[0])}%;top:${Y(c.fig.tip[1])}%"></span>`).join('');
+  app.innerHTML = `<div class="study" style="--c:${s.color};--on:${on}">
+    ${bar(SES.title || (SES.mixed ? 'Révision mixte' : t.name), null, {sub: s.emoji + ' ' + s.name, actions: `<button class="icon-btn" data-act="quitStudy" aria-label="Arrêter">${I.x}</button>`})}
+    <div class="wrap">
+      <div class="prog" aria-label="Progression"><i style="width:${pct2}%"></i></div>
+      <div class="counters"><span>${SES.done} / ${SES.total} réussies</span><span style="color:var(--good)">✓ ${SES.firstOk}</span><span style="color:var(--bad)">✗ ${SES.wrong.size}</span><span class="muted">${plural(SES.queue.length, 'restante', 'restantes')}</span></div>
+      <div class="panel schemp"><b>🖼️ ${esc(c0.q.replace(/ : quel est le nom de la légende indiquée \?$/, ''))}</b>
+        <p class="hint">${it.attempt > 1 ? 'Les légendes à revoir. ' : ''}Dis le nom de chaque case numérotée, puis touche-la pour vérifier. Si tu ne savais pas, touche-la encore : elle devient rouge.</p>
+        <div class="schem big" data-ph="${esc(p.id)}" style="aspect-ratio:${ar.toFixed(4)};max-width:calc(62vh * ${ar.toFixed(4)})"><img alt="" style="left:${pct(-bx / bw)};top:${pct(-by / bh)};width:${pct(1 / bw)};height:${pct(1 / bh)}">${lines ? `<svg class="sarrow grp" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>${dots}` : ''}${masks}</div>
+        ${warns.map(c => `<div class="warn">⚠️ ${esc(c.a)} : ${esc(c.warn)}</div>`).join('')}
+      </div>
+      <div class="controls">${seen < n ? `<button class="btn tinted big wide" data-act="schemAll">${I.eye}Tout montrer (${n - seen})</button>`
+        : `<button class="btn ${bad ? 'bad' : 'good'} big wide" data-act="schemDone">${bad ? `${I.x}Suivant · ${plural(bad, 'légende', 'légendes')} à revoir` : `${I.check}Je les savais toutes`}</button>`}</div>
+    </div></div>`;
+  fillSchem();
+}
+ACT.schemTap = ({id}) => { const it = SES?.queue[0]; if (!it?.g) return; it.st[id] = it.st[id] === 'ok' ? 'ko' : it.st[id] === 'ko' ? 'ok' : 'ok'; viewSchemaItem(it); };
+ACT.schemAll = () => { const it = SES?.queue[0]; if (!it?.g) return; for (const id of it.g) it.st[id] ||= 'ok'; viewSchemaItem(it); };
+ACT.schemDone = () => {
+  const it = SES.queue.shift(), wrong = it.g.filter(id => it.st[id] === 'ko'), ok = !wrong.length;
+  for (const id of it.g) {
+    const c = byId(S.cards, id); if (!c) continue; const k = it.st[id] !== 'ko';
+    c.stats = c.stats || {ok: 0, ko: 0}; c.stats[k ? 'ok' : 'ko']++; c.stats.last = Date.now(); c.stats.run = k ? (c.stats.run || 0) + 1 : 0;
+    if (it.attempt === 1) { SES.firstRes[id] = k; srReview(c, k); }
+  }
+  SES.combo = ok ? SES.combo + 1 : 0; SES.maxCombo = Math.max(SES.maxCombo, SES.combo);
+  const gain = G.record(ok, SES.combo); SES.xp += gain;
+  if (ok) { xpFly(`+${gain} XP`); SES.done++; if (it.attempt === 1) SES.firstOk++; }
+  else { wrong.forEach(id => SES.wrong.add(id)); SES.queue.push({id: wrong[0], g: wrong, attempt: it.attempt + 1}); }
+  save();
+  if (!SES.queue.length) finishStudy(); else viewStudy();
+};
 function drawControls(listening = false) {
   const box = $('#controls'); if (!box) return;
   const hb = $('#heard');
