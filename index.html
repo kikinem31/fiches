@@ -364,6 +364,14 @@ h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;line-height:1.1
 
 .aifeat{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px;font-weight:700;font-size:.92rem}
 
+.price summary{cursor:pointer;font-weight:800;color:var(--accent)}
+.price[open]{display:flex;flex-direction:column;gap:8px}
+.price table{width:100%;border-collapse:collapse;font-weight:700;font-size:.9rem}
+.price td{padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+.price td:last-child{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.price small{color:var(--muted);font-weight:600}
+.price .tot td{border:0;font-family:var(--f-display);font-size:1.05rem;color:var(--accent);padding-top:8px}
+
 /* Tuiles matières */
 .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .tile{position:relative;border-radius:22px;padding:16px 14px 14px;min-height:132px;background:var(--c);color:var(--on);display:flex;flex-direction:column;justify-content:space-between;box-shadow:var(--shadow);overflow:hidden}
@@ -2601,6 +2609,18 @@ function viewBackup() {
       <p class="hint" style="font-size:1rem">${AI.on ? `Activé avec Claude ${AI.model.name}${AI.c.auto !== false ? ' · photos transcrites automatiquement' : ''}.` : 'Avec une clé API Anthropic, Claude t’aide à réviser :'}</p>
       ${AI.on ? '' : `<ul class="aifeat"><li>📷 Transcription des photos de cours</li><li>📌 L’essentiel du chapitre</li><li>✨ Fiches créées depuis le cours</li><li>📖 Mémo rempli automatiquement</li><li>📝 Contrôle blanc et sa correction</li></ul>`}
       <p class="hint">Tout le reste de l’appli (révisions, jeux, Mémo, sauvegarde) fonctionne sans clé et sans frais.</p>
+      <details class="price"><summary>💶 Combien ça coûte ? Exemple d’un mois de lycéen</summary>
+        <p class="hint">Un mois où l’on utilise tout, avec Claude Sonnet 5.5 (le modèle conseillé) :</p>
+        <table>
+          <tr><td>📷 60 pages de cours transcrites <small>(~15 par semaine)</small></td><td>1,50 $</td></tr>
+          <tr><td>📌 15 « essentiels » de chapitre</td><td>0,25 $</td></tr>
+          <tr><td>✨ 15 lots de fiches créées depuis le cours</td><td>0,10 $</td></tr>
+          <tr><td>📖 Mémo rempli 2 fois dans 8 matières</td><td>0,30 $</td></tr>
+          <tr><td>📝 8 contrôles blancs corrigés</td><td>0,25 $</td></tr>
+          <tr class="tot"><td>Total du mois</td><td>≈ 2,40 $</td></tr>
+        </table>
+        <p class="hint">Avec Opus 5.5 (plus précis) : environ le double, ~5 $. Avec Haiku 5.5 : quelques centimes, mais moins fiable sur l’écriture à la main. Ce sont des estimations : le coût réel dépend de la longueur des cours. Les révisions, les jeux et le reste de l’appli ne coûtent rien.</p>
+      </details>
       <button class="btn block ${AI.on ? '' : 'primary'}" data-act="aiSetup">${AI.on ? 'Réglages' : 'Activer'}</button></div>
     <div class="panel"><h2>Tout effacer</h2><p class="hint">Supprime toutes les années, matières et fiches de ce téléphone.</p>
       <button class="btn bad" data-act="wipe">${I.trash}Tout effacer</button></div>
