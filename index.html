@@ -478,12 +478,6 @@ h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;line-height:1.1
 .menu button{display:flex;align-items:center;gap:12px;border:0;background:transparent;padding:14px 10px;border-radius:12px;font-weight:800;text-align:left;cursor:pointer}
 .menu button:active{background:var(--surface2)}
 .menu button.danger{color:var(--bad)}
-.txc button{background:var(--surface2);padding:14px}
-.txc button span,.txwait span{display:flex;flex-direction:column;gap:2px}
-.txc small,.txwait small{font-weight:600;color:var(--muted);font-size:.82rem}
-.txwait{display:flex;align-items:center;gap:10px;background:var(--bg);border-radius:14px;padding:12px 14px}
-.txwait span{flex:1}
-.seg.seg3{flex-direction:column}
 .menu svg{width:22px;height:22px}
 #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 90px);transform:translateX(-50%) translateY(20px);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-weight:800;opacity:0;pointer-events:none;transition:.25s;z-index:200;max-width:90vw;text-align:center}
 #toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
@@ -869,7 +863,7 @@ async function persist() {
   if (!ok) toast('Attention : impossible d’enregistrer sur ce téléphone');
 }
 function askPersist() { if (askPersist.done) return; askPersist.done = true; try { navigator.storage?.persist?.(); } catch (e) {} }
-document.addEventListener('visibilitychange', () => { if (document.hidden) { persist(); Drive.flush(); } else { if (typeof Drive !== 'undefined' && Drive.on) Drive.sync(); if (typeof TXB !== 'undefined' && TXB.list.length) checkTxBatches(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { persist(); Drive.flush(); } else if (typeof Drive !== 'undefined' && Drive.on) Drive.sync(); });
 
 /* ---------- Accès aux données ---------- */
 const byId = (arr, id) => arr.find(x => x.id === id);
@@ -2077,7 +2071,7 @@ function essBtn(t) {
   return `<button class="essbtn" data-act="essentiel" data-id="${t.id}"><span>📌</span><span><b>L’essentiel du chapitre</b><small>${t.essentiel ? (essStale(t) ? 'Ton cours a changé : à mettre à jour' : 'La page à relire avant le contrôle') : '✨ ' + AI.name + ' résume ton cours en une page'}</small></span>${I.next}</button>`;
 }
 function courseHTML(t) {
-  const ph = t.photos || [], ntx = ph.filter(p => p.tx).length, nw = ph.filter(p => !p.tx && txWaiting(p.id)).length, rest = ph.length - ntx - nw;
+  const ph = t.photos || [], ntx = ph.filter(p => p.tx).length, rest = ph.length - ntx;
   if (!ph.length) return `<div class="panel course">
     <div class="course-h"><h2>${I.book}Cours</h2></div>
     <p class="hint">Prends en photo les pages de ton cahier ou de ton manuel pour avoir le cours complet sous la main.</p>
@@ -2091,7 +2085,7 @@ function courseHTML(t) {
       <button class="chip-btn" data-act="phGal">${I.image}Galerie</button>
       ${AI.on && ntx ? `<button class="chip-btn" data-act="genCards" data-id="${t.id}">✨ Fiches</button>` : ''}
     </div>
-    <details class="cpages" data-id="${t.id}" ${COURSE_OPEN.has(t.id) ? 'open' : ''}><summary>${I.next}Pages${rest && AI.on ? ` · ${plural(rest, 'à transcrire', 'à transcrire')}` : ''}${nw ? ` · ⏳ ${nw} en différé` : ''}</summary>
+    <details class="cpages" data-id="${t.id}" ${COURSE_OPEN.has(t.id) ? 'open' : ''}><summary>${I.next}Pages${rest && AI.on ? ` · ${plural(rest, 'à transcrire', 'à transcrire')}` : ''}</summary>
       <div class="strip">${ph.map((p, i) => `<button class="thumb" data-act="viewPhoto" data-id="${t.id}" data-i="${i}" data-ph="${p.id}" aria-label="Page ${i + 1}">${I.image}<span class="pg">${i + 1}</span></button>`).join('')}</div>
       ${AI.on && rest ? `<button class="btn ghost block" data-act="txAll" data-id="${t.id}">✨ Transcrire ${rest > 1 ? 'les ' + rest + ' pages restantes' : 'la page restante'}</button>` : ''}
     </details>
@@ -2106,13 +2100,10 @@ async function loadThumbs(t) {
 }
 ACT.readCourse = ({id}) => { const t = byId(S.topics, id); VWMODE = t.photos.some(p => p.tx) ? 'text' : 'photo'; openViewer(id, 0); };
 ACT.txAll = async ({id}) => {
-  const items = txLeft(byId(S.topics, id)); if (!items.length) return;
-  if (AI.gemini) { queueTx(id, items.map(x => x.id)); return toast('✨ Transcription en cours…'); }
-  startTx(items, await txChoice(items.length));
+  const t = byId(S.topics, id), ids = t.photos.filter(p => !p.tx && !AI.busy.has(p.id)).map(p => p.id); if (!ids.length) return;
+  if (!await costOk('Transcrire le cours ?', `Transcrire ${plural(ids.length, 'page', 'pages')}`, 3.5 * ids.length)) return;
+  queueTx(id, ids); toast('✨ Transcription en cours…');
 };
-// Paramètres : toutes les pages pas encore transcrites, toutes matières confondues (rattrapage)
-ACT.txEverything = async () => { const items = txLeft(); if (items.length) startTx(items, await txChoice(items.length)); };
-ACT.txCheck = () => checkTxBatches(true);
 ACT.phCam = () => $('#ph-cam')?.click();
 ACT.phGal = () => $('#ph-gal')?.click();
 async function addPhotos(topicId, files) {
@@ -2129,9 +2120,7 @@ async function addPhotos(topicId, files) {
   if (!n) return toast('Impossible de lire cette image');
   const auto = AI.on && AI.c.auto !== false;
   toast(plural(n, 'page ajoutée', 'pages ajoutées') + ' au cours');
-  const added = t.photos.slice(-n).map(p => ({topicId, id: p.id}));
-  if (auto && AI.c.later && !AI.gemini) deferTx(added);
-  else if (auto && await costOk('Transcrire maintenant ?', `Transcrire ${n > 1 ? `les ${n} pages ajoutées` : 'la page ajoutée'}`, 3.5 * n)) { toast('✨ Transcription en cours…'); queueTx(topicId, added.map(x => x.id)); }
+  if (auto && await costOk('Transcrire maintenant ?', `Transcrire ${n > 1 ? `les ${n} pages ajoutées` : 'la page ajoutée'}`, 3.5 * n)) { toast('✨ Transcription en cours…'); queueTx(topicId, t.photos.slice(-n).map(p => p.id)); }
 }
 
 /* Visionneuse plein écran : pincer ou double-toucher pour zoomer, glisser pour changer de page */
@@ -2162,7 +2151,7 @@ async function drawViewer() {
     ${VW.i < ph.length - 1 && !(p.tx && VWMODE === 'text') ? `<button class="vnav r" data-v="next" aria-label="Page suivante">${I.next}</button>` : ''}
     ${VWEDIT ? `<div class="vfoot vedit"><button class="btn" data-v="fmtB"><b>G</b></button><button class="btn" data-v="fmtU"><u>S</u></button><button class="btn" data-v="fmtH">🖍</button><button class="btn" data-v="editCancel">Annuler</button><button class="btn primary" data-v="editSave">${I.check}Enregistrer</button></div>`
       : p.tx || AI.on || AI.busy.has(p.id) ? `<div class="vfoot">${p.tx && VWMODE === 'text' && VW.i > 0 ? `<button class="vnav2" data-v="prev" aria-label="Page précédente">${I.next}</button>` : ''}${p.tx ? `<div class="seg"><button data-v="mphoto" aria-pressed="${VWMODE !== 'text'}">Photo</button><button data-v="mtext" aria-pressed="${VWMODE === 'text'}">Texte</button></div>`
-      : AI.busy.has(p.id) ? '<button class="btn" disabled>✨ Transcription en cours…</button>' : txWaiting(p.id) ? '<button class="btn" disabled>⏳ Transcription différée en attente</button>' : `<button class="btn primary" data-v="tx">✨ Transcrire cette page</button>`}${p.tx && VWMODE === 'text' && VW.i < ph.length - 1 ? `<button class="vnav2 r" data-v="next" aria-label="Page suivante">${I.next}</button>` : ''}</div>`
+      : AI.busy.has(p.id) ? '<button class="btn" disabled>✨ Transcription en cours…</button>' : `<button class="btn primary" data-v="tx">✨ Transcrire cette page</button>`}${p.tx && VWMODE === 'text' && VW.i < ph.length - 1 ? `<button class="vnav2 r" data-v="next" aria-label="Page suivante">${I.next}</button>` : ''}</div>`
       : `<div class="vfoot"><button class="btn" data-v="write">${I.edit}Écrire le texte de cette page</button></div>`}`;
   el.querySelectorAll('[data-v]').forEach(b => { b.onmousedown = e => { if (b.dataset.v.startsWith('fmt')) e.preventDefault(); }; b.onclick = () => viewerAct(b.dataset.v); });
   const box = el.querySelector('.vbox');
@@ -2336,11 +2325,11 @@ function aiSpend() {
   const sp = AI.c.spend;
   return sp && sp.m === monthKey() ? sp : {m: monthKey(), usd: 0, pages: 0, calls: 0, warned: false};
 }
-function trackUsage(r, isPage, factor = 1) {
+function trackUsage(r, isPage) {
   const u = r?.usage || {}, pr = AI_PRICE[r?.model] || AI_PRICE[AI.model.id] || [4, 20];
   const inTok = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) * 1.25 + (u.cache_read_input_tokens || 0) * 0.1;
   const sp = aiSpend();
-  if (!/^gemini/.test(r?.model || '')) sp.usd += factor * (inTok * pr[0] + (u.output_tokens || 0) * pr[1]) / 1e6;
+  if (!/^gemini/.test(r?.model || '')) sp.usd += (inTok * pr[0] + (u.output_tokens || 0) * pr[1]) / 1e6;
   sp.calls++; if (isPage) sp.pages++;
   AI.c.spend = sp; AI.keep();
   const lim = AI.c.alert ?? 3;
@@ -2438,9 +2427,10 @@ function txContext(p) {
   const {s, y} = ctx(t.id);
   return `Matière : ${s?.name || '?'} · Chapitre : ${t.name}${y?.label ? ' · Niveau : ' + y.label : ''}\n`;
 }
-async function txParams(p, m) {
+async function transcribe(p, modelId) {
   const blob = await Photos.get(p.id, 'img'); if (!blob) throw new Error('photo absente');
-  return {
+  const m = (!AI.gemini && AI_MODELS.find(x => x.id === modelId)) || AI.model;
+  const params = {
     model: m.id, max_tokens: 16000,
     output_config: {effort: 'medium', format: {type: 'json_schema', schema: TX_SCHEMA}},
     system: TX_SYSTEM,
@@ -2449,13 +2439,8 @@ async function txParams(p, m) {
       {type: 'text', text: txContext(p) + 'Transcris cette page de cours.'}
     ]}]
   };
-}
-async function transcribe(p, modelId) {
-  const m = (!AI.gemini && AI_MODELS.find(x => x.id === modelId)) || AI.model;
   // Si le modèle décline la demande, l'API la relance sur un modèle de secours (voir aiCall)
-  applyTx(p, m, await aiCall(await txParams(p, m), true));
-}
-function applyTx(p, m, r) {
+  const r = await aiCall(params, true);
   if (r.stop_reason === 'refusal') throw Object.assign(new Error('refus'), {msg: AI.name + ' n’a pas pu transcrire cette page'});
   if (r.stop_reason === 'max_tokens') throw Object.assign(new Error('trop long'), {msg: 'Page trop longue à transcrire'});
   const txt = r.content.filter(b => b.type === 'text').map(b => b.text).join('');
@@ -2486,102 +2471,13 @@ async function runTx() {
   toast(fail ? fail : `✨ ${plural(done, 'page transcrite', 'pages transcrites')}`);
   if (/^#\/t\//.test(location.hash) && !VW) render();
 }
-// Transcription différée (Message Batches d'Anthropic) : moitié prix, résultat en général en moins d'une heure (24 h au plus).
-// Les envois en attente sont gardés sur cet appareil, qui va chercher les résultats à l'ouverture de l'appli puis toutes les 3 min.
-const TXB = {
-  KEY: 'mes-fiches-txb',
-  list: (() => { try { return JSON.parse(localStorage.getItem('mes-fiches-txb')) || []; } catch (e) { return []; } })(),
-  checking: false, timer: null,
-  keep() { try { localStorage.setItem(this.KEY, JSON.stringify(this.list)); } catch (e) {} },
-  get ids() { return new Set(this.list.flatMap(b => b.items.map(x => x.id))); },
-  get count() { return this.list.reduce((n, b) => n + b.items.length, 0); },
-  watch() { clearInterval(this.timer); this.timer = this.list.length ? setInterval(() => checkTxBatches(), 180000) : null; }
-};
-const txWaiting = id => TXB.list.some(b => b.items.some(x => x.id === id));
-// Pages pas encore transcrites, ni en cours, ni en attente (dans un chapitre, ou dans toutes les matières)
-function txLeft(t) {
-  const w = TXB.ids;
-  return (t ? [t] : S.topics).flatMap(x => (x.photos || []).filter(p => !p.tx && !AI.busy.has(p.id) && !w.has(p.id)).map(p => ({topicId: x.id, id: p.id})));
-}
-// Choix « tout de suite » ou « en différé » (Claude seulement), avec le prix estimé de chaque option
-function txChoice(n) {
-  if (!AI.on || AI.gemini) return Promise.resolve(AI.on ? 'now' : null);
-  const pr = AI_PRICE[AI.model.id] || [4, 20], c = 3.5 * n * pr[1] / 10;
-  const price = v => v < 100 ? fmtCents(v).replace('environ ', '~') : '~' + fmtUsd(v / 100);
-  return new Promise(res => {
-    openModal(`<h2>Transcrire ${plural(n, 'page', 'pages')} ?</h2>
-      <p class="hint" style="font-size:1rem">Avec Claude ${esc(AI.model.name)}, payé sur ta clé API.</p>
-      <div class="menu txc">
-        <button id="tc-now"><span><b>⚡ Tout de suite</b><small>Prêt en 30 s à 1 min par page · ${price(c)}</small></span></button>
-        <button id="tc-later"><span><b>⏳ En différé · moitié prix</b><small>Prêt en général en moins d’une heure (24 h au plus) · ${price(c / 2)}</small></span></button>
-      </div>
-      <button class="btn" id="tc-no">Annuler</button>`, d => {
-      $('#tc-now', d).onclick = () => { closeModal(); res('now'); };
-      $('#tc-later', d).onclick = () => { closeModal(); res('later'); };
-      $('#tc-no', d).onclick = () => { closeModal(); res(null); };
-      d.parentNode.querySelector('.scrim').onclick = () => { closeModal(); res(null); };
-    });
-  });
-}
-async function startTx(items, mode) {
-  if (!items.length || !mode) return;
-  if (mode === 'later') return deferTx(items);
-  for (const tid of new Set(items.map(x => x.topicId))) queueTx(tid, items.filter(x => x.topicId === tid).map(x => x.id));
-  toast('✨ Transcription en cours…');
-}
-async function deferTx(items) {
-  const m = AI.model; let sent = 0, fail = null;
-  toast(`⏳ Envoi de ${plural(items.length, 'page', 'pages')}…`);
-  for (let i = 0; i < items.length; i += 40) { // envois de 40 pages au plus, pour ne pas saturer la mémoire du téléphone
-    const part = items.slice(i, i + 40), requests = [], kept = [];
-    for (const x of part) {
-      const p = byId(S.topics, x.topicId)?.photos?.find(y => y.id === x.id); if (!p) continue;
-      try { requests.push({custom_id: 'p' + kept.length, params: await txParams(p, m)}); kept.push({...x, model: m.id}); } catch (e) { console.warn(e); }
-    }
-    if (!requests.length) continue;
-    try {
-      const b = await (await AI.client()).messages.batches.create({requests});
-      TXB.list.push({id: b.id, at: Date.now(), items: kept}); TXB.keep(); sent += kept.length;
-    } catch (e) { console.warn(e); fail = AI.errMsg(e); break; }
-  }
-  TXB.watch(); refreshTxBadges(); if (/^#\/(t\/|backup)/.test(location.hash) && !VW) render();
-  toast(sent ? `⏳ ${plural(sent, 'page envoyée', 'pages envoyées')} en différé : les transcriptions arriveront en général en moins d’une heure${fail ? ' (' + fail + ')' : ''}` : fail || 'Rien à envoyer');
-}
-async function checkTxBatches(manual) {
-  if (TXB.checking || !TXB.list.length || !AI.on || AI.gemini || !navigator.onLine) { if (manual && !TXB.list.length) toast('Aucune transcription en attente'); return; }
-  TXB.checking = true; let done = 0, bad = 0, wait = 0;
-  try {
-    const client = await AI.client();
-    for (const b of [...TXB.list]) {
-      let st;
-      try { st = await client.messages.batches.retrieve(b.id); }
-      catch (e) { if (e?.status === 404 || Date.now() - b.at > 30 * 864e5) { TXB.list = TXB.list.filter(x => x !== b); bad += b.items.length; } continue; }
-      if (st.processing_status !== 'ended') { wait += b.items.length; continue; }
-      for await (const res of await client.messages.batches.results(b.id)) {
-        const it = b.items[+String(res.custom_id).slice(1)], t = it && byId(S.topics, it.topicId), p = t?.photos?.find(x => x.id === it.id);
-        if (res.result?.type !== 'succeeded') { bad++; continue; }
-        const msg = res.result.message; trackUsage(msg, true, 0.5);
-        if (!p || (p.tx && p.tx.date > b.at)) continue; // page supprimée, ou retranscrite entre-temps
-        try { applyTx(p, AI_MODELS.find(x => x.id === it.model) || AI.model, msg); done++; } catch (e) { console.warn(e); bad++; }
-      }
-      TXB.list = TXB.list.filter(x => x !== b);
-    }
-  } catch (e) { console.warn(e); if (manual) toast(AI.errMsg(e)); }
-  TXB.keep(); TXB.watch(); TXB.checking = false;
-  if (done) save();
-  if (done || bad) {
-    refreshTxBadges(); if (VW) drawViewer(); else if (/^#\/(t\/|backup)/.test(location.hash)) render();
-    toast(`⏳ Transcription différée : ${plural(done, 'page prête', 'pages prêtes')}${bad ? ` · ${plural(bad, 'page', 'pages')} à relancer` : ''}${wait ? ` · encore ${wait} en attente` : ''}`);
-  } else if (manual) toast(wait ? `⏳ Encore ${plural(wait, 'page', 'pages')} en attente : reviens un peu plus tard` : 'Aucune transcription en attente');
-}
 function refreshTxBadges() {
-  const w = TXB.ids;
   $$('.thumb[data-ph]').forEach(el => {
     const id = el.dataset.ph, t = byId(S.topics, (location.hash.split('/')[2] || '')), p = t?.photos?.find(x => x.id === id);
-    let b = el.querySelector('.ai'); const run = AI.busy.has(id), has = !!p?.tx, later = w.has(id);
-    if (!run && !has && !later) { b?.remove(); return; }
+    let b = el.querySelector('.ai'); const run = AI.busy.has(id), has = !!p?.tx;
+    if (!run && !has) { b?.remove(); return; }
     if (!b) { b = document.createElement('span'); b.className = 'ai'; el.appendChild(b); }
-    b.textContent = run ? '✨…' : later ? '⏳' : '✨'; b.classList.toggle('run', run);
+    b.textContent = run ? '✨…' : '✨'; b.classList.toggle('run', run);
   });
 }
 // Nettoyage de sécurité : seules les balises et styles prévus passent
@@ -2719,7 +2615,7 @@ ACT.gapFix = async ({n}) => {
   });
 };
 ACT.aiSetup = () => {
-  const c0 = AI.c, st = {sync: Drive.on ? c0.sync !== false : false, provider: c0.provider || 'claude', key: c0.key || '', model: AI_MODELS.some(m => m.id === c0.model) ? c0.model : AI_MODELS[0].id, gkey: c0.gkey || '', gmodel: c0.gmodel || '', gname: c0.gname || '', gmodels: null, auto: c0.auto !== false, later: !!c0.later, ask: c0.ask !== false, alert: c0.alert ?? 3};
+  const c0 = AI.c, st = {sync: Drive.on ? c0.sync !== false : false, provider: c0.provider || 'claude', key: c0.key || '', model: AI_MODELS.some(m => m.id === c0.model) ? c0.model : AI_MODELS[0].id, gkey: c0.gkey || '', gmodel: c0.gmodel || '', gname: c0.gname || '', gmodels: null, auto: c0.auto !== false, ask: c0.ask !== false, alert: c0.alert ?? 3};
   const FEAT = `<ul class="aifeat"><li>📷 Transcription des photos de cours</li><li>📌 L’essentiel du chapitre</li><li>✨ Fiches créées depuis le cours</li><li>📖 Mémo rempli automatiquement</li><li>📝 Contrôle blanc et sa correction</li></ul>`;
   const draw = () => {
     const g = st.provider === 'gemini';
@@ -2734,9 +2630,7 @@ ACT.aiSetup = () => {
         <label class="field">Clé API Claude<input id="ai-key" type="password" autocomplete="off" placeholder="sk-ant-…" value="${esc(st.key)}"></label>
         <div class="field">Modèle<div class="ai-models">${AI_MODELS.map(m => `<label><input type="radio" name="ai-m" value="${m.id}" ${m.id === st.model ? 'checked' : ''}><span>${m.name}<small>${m.note}</small></span></label>`).join('')}</div></div>`}
       <p class="hint">La clé reste sur cet appareil${Drive.on ? ', sauf si tu choisis de l’utiliser sur tous tes appareils' : ''}.</p>
-      ${g ? `<label class="toggle"><input type="checkbox" id="ai-auto" ${st.auto ? 'checked' : ''}>Transcrire automatiquement les nouvelles photos de cours</label>`
-        : `<div class="field">Quand j’ajoute des photos de cours<div class="seg seg3" id="ai-tm">${[['now', '⚡ Transcrire tout de suite'], ['later', '⏳ Transcrire en différé (–50 %)'], ['off', 'Ne pas transcrire']].map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${(st.auto ? (st.later ? 'later' : 'now') : 'off') === v}">${l}</button>`).join('')}</div>
-          <small class="hint">En différé : moitié prix, prêt en général en moins d’une heure (24 h au plus). Tu pourras toujours choisir au moment de transcrire un chapitre.</small></div>`}
+      <label class="toggle"><input type="checkbox" id="ai-auto" ${st.auto ? 'checked' : ''}>Transcrire automatiquement les nouvelles photos de cours</label>
       ${g ? '' : `<label class="toggle"><input type="checkbox" id="ai-ask" ${st.ask ? 'checked' : ''}>Demander confirmation avant chaque action payante</label>`}
       ${Drive.on ? `<label class="toggle"><input type="checkbox" id="ai-sync" ${st.sync ? 'checked' : ''}>🔄 Utiliser cette clé sur tous mes appareils</label>
         <p class="hint" style="margin-top:-6px">La clé est alors enregistrée dans ton Google Drive (fichier « Mes Fiches - réglages IA.json »), visible seulement avec ton compte. Elle n’est jamais envoyée aux copains.</p>` : ''}
@@ -2745,7 +2639,7 @@ ACT.aiSetup = () => {
       <div class="row"><button class="btn" data-close>Annuler</button><button class="btn primary" id="ai-ok">${g && !st.gmodels ? 'Vérifier' : 'Enregistrer'}</button></div>
       ${c0.key || c0.gkey ? `<button class="btn ghost" id="ai-del">${c0.sync && Drive.on ? 'Retirer les clés de tous mes appareils' : 'Retirer les clés de cet appareil'}</button>` : ''}`, d => {
       const grab = () => {
-        if ($('#ai-auto', d)) st.auto = $('#ai-auto', d).checked; if ($('#ai-ask', d)) st.ask = $('#ai-ask', d).checked; if ($('#ai-sync', d)) st.sync = $('#ai-sync', d).checked;
+        st.auto = $('#ai-auto', d).checked; if ($('#ai-ask', d)) st.ask = $('#ai-ask', d).checked; if ($('#ai-sync', d)) st.sync = $('#ai-sync', d).checked;
         if ($('#ai-key', d)) { st.key = $('#ai-key', d).value.trim(); st.model = $('input[name="ai-m"]:checked', d)?.value || st.model; }
         if ($('#ai-gkey', d)) { const k = $('#ai-gkey', d).value.trim(); if (k !== st.gkey) { st.gkey = k; st.gmodels = null; } const r = $('input[name="ai-gm"]:checked', d); if (r) { st.gmodel = r.value; st.gname = r.dataset.n; } }
       };
@@ -2753,7 +2647,6 @@ ACT.aiSetup = () => {
       const alPress = () => $$('#ai-al button', d).forEach(x => x.setAttribute('aria-pressed', +x.dataset.v === st.alert));
       $$('#ai-al button', d).forEach(b => b.onclick = () => { st.alert = +b.dataset.v; $('#ai-al-v', d).value = st.alert ? String(st.alert).replace('.', ',') : ''; alPress(); });
       if ($('#ai-al-v', d)) $('#ai-al-v', d).oninput = e => { const v = parseFloat(e.target.value.replace(',', '.')); st.alert = v > 0 ? Math.round(v * 100) / 100 : 0; alPress(); };
-      $$('#ai-tm button', d).forEach(b => b.onclick = () => { st.auto = b.dataset.v !== 'off'; st.later = b.dataset.v === 'later'; $$('#ai-tm button', d).forEach(x => x.setAttribute('aria-pressed', x === b)); });
       $('#ai-ok', d).onclick = async () => {
         grab();
         const btn = $('#ai-ok', d); btn.disabled = true; btn.textContent = 'Vérification…';
@@ -2769,7 +2662,7 @@ ACT.aiSetup = () => {
             AI.c = {...c0, provider: 'gemini', gkey: st.gkey, gmodel: st.gmodel, gname: st.gname, auto: st.auto, sync: st.sync, updated: Date.now()};
           } else {
             if (!/^sk-ant-/.test(st.key)) throw Object.assign(new Error('clé'), {msg: 'La clé doit commencer par sk-ant-'});
-            AI.c = {...c0, provider: 'claude', key: st.key, model: st.model, auto: st.auto, later: st.later, ask: st.ask, alert: st.alert, sync: st.sync, updated: Date.now()};
+            AI.c = {...c0, provider: 'claude', key: st.key, model: st.model, auto: st.auto, ask: st.ask, alert: st.alert, sync: st.sync, updated: Date.now()};
             const cl = await AI.client(); await cl.models.retrieve(st.model);
           }
           AI.keep(); closeModal(); render(); toast(`✨ ${AI.name} activé${st.sync ? ' · clé partagée avec tes appareils' : ''}`);
@@ -3233,9 +3126,7 @@ function viewBackup() {
     <div class="panel"><h2>✨ Intelligence artificielle</h2>
       ${AI.on && AI.gemini ? (() => { const sp = aiSpend(); return `<div class="spend"><b>${plural(sp.pages, 'page transcrite', 'pages transcrites')}</b><span>ce mois-ci avec Gemini${sp.calls - sp.pages > 0 ? ' · ' + plural(sp.calls - sp.pages, 'autre demande', 'autres demandes') : ''}</span><small>Gratuit dans la limite des quotas de l’offre gratuite de Google (ou facturé par Google si tu as activé la facturation).</small></div>`; })() : ''}
       ${AI.on && !AI.gemini ? (() => { const sp = aiSpend(), lim = AI.c.alert ?? 3; return `<div class="spend ${lim && sp.usd >= lim ? 'over' : ''}"><b>~${fmtUsd(sp.usd)}</b><span>dépensés ce mois-ci · ${plural(sp.pages, 'page transcrite', 'pages transcrites')}${sp.calls - sp.pages > 0 ? ' · ' + plural(sp.calls - sp.pages, 'autre demande', 'autres demandes') : ''}</span>${lim ? `<div class="mbar"><i style="width:${Math.min(100, sp.usd / lim * 100)}%"></i></div><small>Alerte à ${fmtUsd(lim)} · estimation faite sur ce téléphone, le montant exact est sur console.anthropic.com</small>` : '<small>Estimation faite sur ce téléphone, le montant exact est sur console.anthropic.com</small>'}</div>`; })() : ''}
-      <p class="hint" style="font-size:1rem">${AI.on ? `Activé avec ${aiLabel(AI.model.name)}${AI.c.auto !== false ? (AI.c.later && !AI.gemini ? ' · photos transcrites en différé (moitié prix)' : ' · photos transcrites automatiquement') : ''}.` : 'Avec une clé API, l’intelligence artificielle t’aide à réviser : Claude (Anthropic, payant à l’usage, quelques euros par mois) ou Gemini (Google, avec une offre gratuite).'}</p>
-      ${AI.on && !AI.gemini ? (() => { const left = txLeft().length, w = TXB.count; return (w ? `<div class="txwait"><span>⏳ <b>${plural(w, 'page', 'pages')} en transcription différée</b><small>Prêtes en général en moins d’une heure, ajoutées toutes seules au cours.</small></span><button class="btn" data-act="txCheck">Vérifier</button></div>` : '')
-        + (left ? `<button class="btn block" data-act="txEverything">✨ Transcrire les ${plural(left, 'page', 'pages')} pas encore transcrite${left > 1 ? 's' : ''} (toutes matières)</button>` : ''); })() : ''}
+      <p class="hint" style="font-size:1rem">${AI.on ? `Activé avec ${aiLabel(AI.model.name)}${AI.c.auto !== false ? ' · photos transcrites automatiquement' : ''}.` : 'Avec une clé API, l’intelligence artificielle t’aide à réviser : Claude (Anthropic, payant à l’usage, quelques euros par mois) ou Gemini (Google, avec une offre gratuite).'}</p>
       ${AI.on ? '' : `<ul class="aifeat"><li>📷 Transcription des photos de cours</li><li>📌 L’essentiel du chapitre</li><li>✨ Fiches créées depuis le cours</li><li>📖 Mémo rempli automatiquement</li><li>📝 Contrôle blanc et sa correction</li></ul>`}
       ${AI.on && AI.c.sync && Drive.on ? '<p class="hint">🔄 Clé partagée avec tous tes appareils connectés à Google Drive.</p>' : ''}
       <p class="hint">Tout le reste de l’appli (révisions, jeux, Mémo, sauvegarde) fonctionne sans clé et sans frais.</p>
@@ -3250,7 +3141,6 @@ function viewBackup() {
           <tr><td>📝 8 contrôles blancs corrigés</td><td>0,25 $</td></tr>
           <tr class="tot"><td>Total du mois</td><td>≈ 3,00 $</td></tr>
         </table>
-        <p class="hint">⏳ En transcrivant en différé (prêt en général en moins d’une heure), les pages coûtent moitié prix : ~1,05 $ au lieu de 2,10 $. Pratique pour rattraper tous les cours d’un coup.</p>
         <p class="hint">Avec Opus 5.5 (plus précis) : environ le double, ~6 $. Avec Haiku 5.5 : quelques centimes, mais moins fiable sur l’écriture à la main. Avec Gemini (offre gratuite de Google) : 0 €, dans la limite d’un nombre de demandes par jour. Ce sont des estimations : le coût réel dépend de la longueur des cours. Les révisions, les jeux et le reste de l’appli ne coûtent rien.</p>
       </details>
       <button class="btn block ${AI.on ? '' : 'primary'}" data-act="aiSetup">${AI.on ? 'Réglages' : 'Activer'}</button></div>
@@ -3514,7 +3404,7 @@ const Drive = {
   },
   // Clés API partagées entre les appareils (option) : petit fichier séparé, jamais dans les paquets envoyés aux copains
   KNAME: 'Mes Fiches - réglages IA.json',
-  KFIELDS: ['provider', 'key', 'model', 'gkey', 'gmodel', 'gname', 'auto', 'later', 'ask', 'alert'],
+  KFIELDS: ['provider', 'key', 'model', 'gkey', 'gmodel', 'gname', 'auto', 'ask', 'alert'],
   async writeJson(id, name, obj) {
     const body = JSON.stringify(obj);
     if (id) { try { await this.api(`https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media`, {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body}); return id; } catch (e) { if (e.code !== 404) throw e; } }
@@ -3756,7 +3646,6 @@ ACT.demo = () => {
   render();
   if (Drive.on) { Drive.loadLib()?.catch(() => {}); Drive.sync(true); }
   setTimeout(cleanPhotos, 3000);
-  if (TXB.list.length) { TXB.watch(); setTimeout(() => checkTxBatches(), 2000); }
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 </script>
