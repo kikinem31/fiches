@@ -423,6 +423,13 @@ h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;line-height:1.1
 .chip.bad{background:color-mix(in srgb,var(--bad) 18%,var(--surface));color:var(--bad)}
 .play{width:46px;height:46px;border-radius:50%;border:0;background:var(--c,var(--accent));color:var(--on,#fff);display:grid;place-items:center;cursor:pointer;flex:none}
 .play svg{width:20px;height:20px}
+/* Chapitres : groupes de leçons dans une matière */
+.chap{display:flex;flex-direction:column;gap:10px;border-left:4px solid var(--c);padding-left:12px}
+.chap>.chead{display:flex;align-items:center;gap:8px}
+.chap>.chead h2{flex:1;min-width:0;font-size:1.2rem;line-height:1.2;word-break:break-word}
+.chap>.chead h2 small{display:block;font-family:var(--f-body,inherit);font-size:.8rem;font-weight:800;color:var(--muted)}
+.chap>.chead .play{width:40px;height:40px}
+.chap .add{padding:10px}
 
 /* Boutons */
 .btn{border:0;border-radius:14px;padding:12px 18px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--surface2);color:var(--ink);min-height:46px}
@@ -552,7 +559,7 @@ h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;line-height:1.1
   .hleft,.hright{display:flex;flex-direction:column;gap:18px;min-width:0}
   .home>.empty{grid-column:1/-1}
   .tiles{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
-  .subjectv>.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px}
+  .subjectv>.list,.subjectv .chap>.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px}
   .topicv{display:grid;grid-template-columns:minmax(340px,420px) minmax(0,1fr);column-gap:28px;align-items:start}
   .topicv>.course{grid-column:1;grid-row:1}
   .topicv>.course+.panel{grid-column:1;grid-row:2}
@@ -869,7 +876,12 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { per
 const byId = (arr, id) => arr.find(x => x.id === id);
 const yearsSorted = () => [...S.years].sort((a, b) => coll.compare(b.name, a.name));
 const subjectsOf = yid => S.subjects.filter(s => s.yearId === yid).sort((a, b) => coll.compare(a.name, b.name));
-const topicsOf = sid => S.topics.filter(t => t.subjectId === sid).sort((a, b) => a.created - b.created);
+// Chapitres d'une matière : s.chapters = [{id, name}] ; un sujet (leçon) peut y être rangé (t.chapterId).
+// Les sujets sans chapitre viennent d'abord, puis ceux de chaque chapitre, dans l'ordre des chapitres.
+const chaptersOf = sid => byId(S.subjects, sid)?.chapters || [];
+const chapIdx = t => { const i = chaptersOf(t.subjectId).findIndex(c => c.id === t.chapterId); return i < 0 ? -1 : i; };
+const topicsOf = sid => S.topics.filter(t => t.subjectId === sid).sort((a, b) => chapIdx(a) - chapIdx(b) || a.created - b.created);
+const topicsOfChapter = (sid, cid) => topicsOf(sid).filter(t => (chapIdx(t) < 0 ? '' : t.chapterId) === cid);
 const cardsOf = tid => S.cards.filter(c => c.topicId === tid).sort((a, b) => a.created - b.created);
 const topicIdsOfSubject = sid => topicsOf(sid).map(t => t.id);
 const topicIdsOfYear = yid => subjectsOf(yid).flatMap(s => topicIdsOfSubject(s.id));
@@ -1120,27 +1132,82 @@ function viewSubject(id) {
     <a class="mixtop frisebtn" href="#/d/${id}">${I.book}<span><b>Mémo</b><small>${esc(memoSummary(id))}</small></span></a>
     ${AI.on && countSubject(id) ? (() => { const ex = examsOf(id), dr = ex.find(e => e.status === 'draft'), last = ex.find(e => e.status === 'done');
       return `<button class="exambtn" data-act="examSetup" data-id="${id}"><span class="ic">📝</span><span><b>Contrôle blanc</b><small>${dr ? 'Un contrôle est en cours : reprends-le' : last ? `Dernier : ${fmtNote(last.note)}/20 le ${fmtDate(last.created)}` : 'Un sujet sur 20 préparé et corrigé par ' + AI.name}</small></span>${I.next}</button>`; })() : ''}
-    <div class="list">${tops.map(t => { const n = countTopic(t.id); return `<div class="topic">
-      <a class="tt" href="#/t/${t.id}"><b>${esc(t.name)}</b><span class="muted">${plural(n, 'fiche', 'fiches')}</span> ${scoreChip(t.last)}${(() => { const d = dueOf(cardsOf(t.id)).length; return d ? ` <span class="chip due">📌 ${d} à revoir</span>` : ''; })()}${n ? mbar(cardsOf(t.id), false) : ''}</a>
-      ${n ? `<button class="play" data-act="studyTopic" data-id="${t.id}" aria-label="Réviser ${esc(t.name)}">${I.play}</button>` : ''}
-      <button class="icon-btn" data-act="topicMenu" data-id="${t.id}" aria-label="Options">${I.more}</button></div>`; }).join('')}</div>
-    ${tops.length ? '' : '<p class="hint" style="font-size:1rem">Crée un sujet pour chaque chapitre ou leçon, par exemple « La Révolution française ».</p>'}
-    <button class="add" data-act="newTopic" data-id="${id}">${I.plus}Nouveau sujet</button>
+    ${(() => { const loose = topicsOfChapter(id, ''); return loose.length ? `<div class="list">${loose.map(topicRow).join('')}</div>` : ''; })()}
+    ${chaptersOf(id).map(c => { const ct = topicsOfChapter(id, c.id), n = ct.reduce((k, t) => k + countTopic(t.id), 0); return `<section class="chap">
+      <div class="chead"><h2>${esc(c.name)}<small>${plural(ct.length, 'leçon', 'leçons')} · ${plural(n, 'fiche', 'fiches')}</small></h2>
+        ${n ? `<button class="play" data-act="mixChapter" data-id="${id}" data-c="${c.id}" aria-label="Réviser tout le chapitre ${esc(c.name)}">${I.mix}</button>` : ''}
+        <button class="icon-btn" data-act="chapterMenu" data-id="${id}" data-c="${c.id}" aria-label="Options du chapitre">${I.more}</button></div>
+      ${ct.length ? `<div class="list">${ct.map(topicRow).join('')}</div>` : ''}
+      <button class="add" data-act="newTopic" data-id="${id}" data-c="${c.id}">${I.plus}Leçon dans ce chapitre</button></section>`; }).join('')}
+    ${tops.length || chaptersOf(id).length ? '' : '<p class="hint" style="font-size:1rem">Crée un sujet pour chaque leçon, par exemple « La Révolution française ». Pour regrouper plusieurs leçons, crée un chapitre, par exemple « La question démographique et le développement ».</p>'}
+    <div class="row"><button class="add" data-act="newTopic" data-id="${id}">${I.plus}Nouveau sujet</button><button class="add" data-act="newChapter" data-id="${id}">${I.plus}Nouveau chapitre</button></div>
     ${countSubject(id) ? `<div class="row"><button class="btn tinted" data-act="mixSubject" data-id="${id}">${I.mix}Réviser toute la matière</button><button class="btn" data-act="printSubject" data-id="${id}">${I.print}Imprimer</button></div>
       <button class="btn block" data-act="shareSubject" data-id="${id}">🤝 Envoyer à un copain</button>` : ''}
   </div>`;
 }
+function topicRow(t) {
+  const n = countTopic(t.id);
+  return `<div class="topic">
+      <a class="tt" href="#/t/${t.id}"><b>${esc(t.name)}</b><span class="muted">${plural(n, 'fiche', 'fiches')}</span> ${scoreChip(t.last)}${(() => { const d = dueOf(cardsOf(t.id)).length; return d ? ` <span class="chip due">📌 ${d} à revoir</span>` : ''; })()}${n ? mbar(cardsOf(t.id), false) : ''}</a>
+      ${n ? `<button class="play" data-act="studyTopic" data-id="${t.id}" aria-label="Réviser ${esc(t.name)}">${I.play}</button>` : ''}
+      <button class="icon-btn" data-act="topicMenu" data-id="${t.id}" aria-label="Options">${I.more}</button></div>`;
+}
 ACT.mixSubject = ({id}) => openMix(topicIdsOfSubject(id));
+ACT.mixChapter = ({id, c}) => openMix(topicsOfChapter(id, c).map(t => t.id));
+ACT.newChapter = ({id}) => chapterForm(id);
+function chapterForm(sid, ch) {
+  const s = byId(S.subjects, sid);
+  openModal(`<h2>${ch ? 'Renommer le chapitre' : 'Nouveau chapitre'}</h2>
+    <p class="hint">Un chapitre regroupe plusieurs leçons (sujets) de la matière.</p>
+    <label class="field">Nom du chapitre<input id="f-name" value="${esc(ch?.name || '')}" placeholder="ex. La question démographique et le développement"></label>
+    <div class="row"><button class="btn" data-close>Annuler</button><button class="btn primary" id="f-ok">${ch ? 'Enregistrer' : 'Créer'}</button></div>`, d => {
+    const ok = () => {
+      const name = $('#f-name', d).value.trim(); if (!name) return toast('Donne un nom au chapitre');
+      s.chapters = (s.chapters || []).map(x => ({...x}));
+      if (ch) s.chapters.find(x => x.id === ch.id).name = name; else s.chapters.push({id: uid(), name, created: Date.now()});
+      s.edited = Date.now(); save(); closeModal(); render();
+    };
+    $('#f-ok', d).onclick = ok; $('#f-name', d).onkeydown = e => { if (e.key === 'Enter') ok(); };
+    $('#f-name', d).focus();
+  });
+}
+ACT.chapterMenu = ({id, c}) => {
+  const s = byId(S.subjects, id), ch = chaptersOf(id).find(x => x.id === c); if (!ch) return;
+  const tops = topicsOfChapter(id, c), tids = tops.map(t => t.id), n = tids.reduce((k, t) => k + countTopic(t), 0), i = chaptersOf(id).indexOf(ch);
+  const setChapters = list => { s.chapters = list; s.edited = Date.now(); save(); render(); };
+  menu(ch.name, [
+    {label: 'Renommer', icon: I.edit, run: () => chapterForm(id, ch)},
+    ...(n ? [{label: 'Réviser tout le chapitre', icon: I.mix, run: () => openMix(tids)}, {label: 'Imprimer le chapitre', icon: I.print, run: () => openPrint(tids)}] : []),
+    ...(i > 0 ? [{label: 'Monter', icon: '⬆️ ', run: () => { const l = [...s.chapters]; [l[i - 1], l[i]] = [l[i], l[i - 1]]; setChapters(l); }}] : []),
+    ...(i < s.chapters.length - 1 ? [{label: 'Descendre', icon: '⬇️ ', run: () => { const l = [...s.chapters]; [l[i + 1], l[i]] = [l[i], l[i + 1]]; setChapters(l); }}] : []),
+    {label: 'Supprimer le chapitre (garder les leçons)', icon: I.trash, run: async () => {
+      if (await confirmBox('Supprimer le chapitre « ' + ch.name + ' » ?', tops.length ? `Ses ${plural(tops.length, 'leçon', 'leçons')} et leurs fiches sont gardées, hors chapitre.` : 'Il ne contient aucune leçon.')) {
+        for (const t of tops) delete t.chapterId;
+        setChapters(s.chapters.filter(x => x.id !== c)); toast('Chapitre supprimé');
+      }
+    }},
+    ...(tops.length ? [{label: 'Supprimer le chapitre et ses leçons', icon: I.trash, danger: true, run: async () => {
+      if (await confirmBox('Supprimer « ' + ch.name + ' » et ses leçons ?', `Ses ${plural(tops.length, 'leçon', 'leçons')} et ${plural(n, 'fiche', 'fiches')} seront effacées (récupérables dans la corbeille).`)) {
+        S.cards = S.cards.filter(x => !tids.includes(x.topicId)); S.topics = S.topics.filter(x => !tids.includes(x.id));
+        setChapters(s.chapters.filter(x => x.id !== c)); toast('Chapitre supprimé');
+      }
+    }}] : [])
+  ]);
+};
 ACT.printSubject = ({id}) => openPrint(topicIdsOfSubject(id));
-ACT.newTopic = ({id}) => topicForm(id);
-function topicForm(subjectId, t) {
-  openModal(`<h2>${t ? 'Renommer le sujet' : 'Nouveau sujet'}</h2>
-    <label class="field">Nom du sujet<input id="f-name" value="${esc(t?.name || '')}" placeholder="ex. La Révolution française"></label>
+ACT.newTopic = ({id, c}) => topicForm(id, null, c);
+function topicForm(subjectId, t, chapterId) {
+  const chs = chaptersOf(subjectId), cur = t ? (chapIdx(t) < 0 ? '' : t.chapterId) : chapterId || '';
+  openModal(`<h2>${t ? (chs.length ? 'Modifier le sujet' : 'Renommer le sujet') : chapterId ? 'Nouvelle leçon' : 'Nouveau sujet'}</h2>
+    <label class="field">Nom ${chapterId ? 'de la leçon' : 'du sujet'}<input id="f-name" value="${esc(t?.name || '')}" placeholder="ex. La Révolution française"></label>
+    ${chs.length ? `<label class="field">Chapitre<select id="f-chap"><option value="">Aucun chapitre</option>${chs.map(c => `<option value="${c.id}" ${c.id === cur ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>` : ''}
     <div class="row"><button class="btn" data-close>Annuler</button><button class="btn primary" id="f-ok">${t ? 'Enregistrer' : 'Créer'}</button></div>`, d => {
     const ok = () => {
       const name = $('#f-name', d).value.trim(); if (!name) return toast('Donne un nom au sujet');
+      const cid = $('#f-chap', d)?.value || '', isNew = !t;
       if (t) t.name = name; else { t = {id: uid(), subjectId, name, created: Date.now()}; S.topics.push(t); }
-      save(); closeModal(); go('/t/' + t.id);
+      if (cid) t.chapterId = cid; else delete t.chapterId;
+      save(); closeModal(); if (isNew) go('/t/' + t.id); else render();
     };
     $('#f-ok', d).onclick = ok; $('#f-name', d).onkeydown = e => { if (e.key === 'Enter') ok(); };
     $('#f-name', d).focus();
@@ -1149,7 +1216,7 @@ function topicForm(subjectId, t) {
 ACT.topicMenu = ({id}) => {
   const t = byId(S.topics, id);
   menu(t.name, [
-    {label: 'Renommer', icon: I.edit, run: () => topicForm(t.subjectId, t)},
+    {label: chaptersOf(t.subjectId).length ? 'Renommer ou changer de chapitre' : 'Renommer', icon: I.edit, run: () => topicForm(t.subjectId, t)},
     {label: 'Imprimer ce sujet', icon: I.print, run: () => openPrint([id])},
     {label: 'Importer plusieurs fiches', icon: I.upload, run: () => bulkForm(id)},
     {label: 'Envoyer à un copain', icon: I.upload, run: () => shareForm(t.subjectId, id)},
@@ -1167,7 +1234,8 @@ ACT.studyDue = ({id}) => { const d = dueOf(cardsOf(id)); startStudy([id], {cardI
 function viewTopic(id) {
   const {t, s} = ctx(id); if (!t) return go('/');
   const cards = cardsOf(id), on = onColor(s.color);
-  app.innerHTML = bar(t.name, '/s/' + s.id, {sub: s.emoji + ' ' + s.name, color: s.color, actions: `<button class="icon-btn" data-act="topicMenu" data-id="${id}" aria-label="Options">${I.more}</button>`}) + `
+  const ch = chaptersOf(s.id).find(c => c.id === t.chapterId);
+  app.innerHTML = bar(t.name, '/s/' + s.id, {sub: s.emoji + ' ' + s.name + (ch ? ' › ' + ch.name : ''), color: s.color, actions: `<button class="icon-btn" data-act="topicMenu" data-id="${id}" aria-label="Options">${I.more}</button>`}) + `
   <div class="wrap topicv" style="--c:${s.color};--on:${on}">
     ${courseHTML(t)}
     ${cards.length ? `<div class="panel">
@@ -3023,7 +3091,7 @@ async function sendPack(s, tops, withPhotos) {
     topics: []};
   let nPh = 0;
   for (const t of tops) {
-    const pt = {name: t.name, essentiel: t.essentiel || null, cards: cardsOf(t.id).map(c => { const o = {src: c.src || c.id}; for (const f of CARD_FIELDS) if (c[f] !== undefined) o[f] = c[f]; return o; }), photos: []};
+    const pt = {name: t.name, chapter: chaptersOf(s.id).find(c => c.id === t.chapterId)?.name || '', essentiel: t.essentiel || null, cards: cardsOf(t.id).map(c => { const o = {src: c.src || c.id}; for (const f of CARD_FIELDS) if (c[f] !== undefined) o[f] = c[f]; return o; }), photos: []};
     for (const p of t.photos || []) {
       const o = {src: p.src || p.id, w: p.w, h: p.h, tx: p.tx || null};
       if (withPhotos) { const b = await Photos.get(p.id, 'img'); if (b) { o.img = await blobToDataUrl(b); nPh++; } }
@@ -3077,7 +3145,15 @@ async function importPack(pack, yearId) {
   let nC = 0, nP = 0; const now = Date.now();
   for (const pt of pack.topics || []) {
     let t = topicsOf(s.id).find(x => normTxt(x.name) === normTxt(pt.name || ''));
-    if (!t) { t = {id: uid(), subjectId: s.id, name: String(pt.name || 'Chapitre').slice(0, 80), created: now + nC}; S.topics.push(t); }
+    if (!t) {
+      t = {id: uid(), subjectId: s.id, name: String(pt.name || 'Chapitre').slice(0, 80), created: now + nC}; S.topics.push(t);
+      if (typeof pt.chapter === 'string' && pt.chapter.trim()) {
+        s.chapters = s.chapters || [];
+        let ch = s.chapters.find(c => normTxt(c.name) === normTxt(pt.chapter));
+        if (!ch) { ch = {id: uid(), name: pt.chapter.trim().slice(0, 120), created: now}; s.chapters.push(ch); s.edited = now; }
+        t.chapterId = ch.id;
+      }
+    }
     const have = cardsOf(t.id), srcs = new Set(have.map(c => c.src || c.id)), keys = new Set(have.map(cardKey));
     for (const pc of pt.cards || []) {
       const c = {id: uid(), topicId: t.id, created: now + nC, stats: {ok: 0, ko: 0}, src: String(pc.src || '')};
