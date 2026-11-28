@@ -3161,19 +3161,22 @@ function shareForm(sid, onlyTopic) {
     const upd = () => { $('#sh-size', d).textContent = size(); $('#sh-go', d).disabled = $('#sh-dl', d).disabled = !sel.size; };
     $('#sh-dl', d).onclick = async () => {
       const b = $('#sh-dl', d); b.disabled = true; b.textContent = 'Préparation…';
-      try { await sendPack(s, tops.filter(t => sel.has(t.id)), photos, true); closeModal(); }
+      try { const f = await buildPack(s, tops.filter(t => sel.has(t.id)), photos); closeModal(); downloadPack(f); }
       catch (e) { console.warn(e); toast('Téléchargement impossible'); b.disabled = false; b.textContent = '📥 Télécharger le fichier'; }
     };
     $$('.exch input', d).forEach(i => i.onchange = () => { i.checked ? sel.add(i.value) : sel.delete(i.value); upd(); });
     $('#sh-ph', d).onchange = e => { photos = e.target.checked; upd(); };
     $('#sh-go', d).onclick = async () => {
       const b = $('#sh-go', d); b.disabled = true; b.textContent = 'Préparation…';
-      try { await sendPack(s, tops.filter(t => sel.has(t.id)), photos); closeModal(); }
+      try {
+        const f = await buildPack(s, tops.filter(t => sel.has(t.id)), photos);
+        if (navigator.canShare && navigator.canShare({files: [f]})) sharePackPanel(s, f); else { closeModal(); downloadPack(f); }
+      }
       catch (e) { console.warn(e); if (e.name !== 'AbortError') toast('Partage impossible'); b.disabled = false; b.innerHTML = I.upload + 'Envoyer'; }
     };
   });
 }
-async function sendPack(s, tops, withPhotos, download) {
+async function buildPack(s, tops, withPhotos) {
   const y = byId(S.years, s.yearId);
   const pack = {app: 'mes-fiches-pack', version: 1, created: new Date().toISOString(), level: y?.label || '',
     subject: {name: s.name, emoji: s.emoji, color: s.color, lang: s.lang},
@@ -3190,22 +3193,31 @@ async function sendPack(s, tops, withPhotos, download) {
   }
   const nCards = pack.topics.reduce((k, t) => k + t.cards.length, 0);
   const name = `Mes Fiches - ${s.name}${tops.length === 1 ? ' - ' + tops[0].name : ''}.json`.replace(/[\\/:*?"<>|]/g, '-');
-  const file = new File([JSON.stringify(pack)], name, {type: 'application/json'});
-  // Le fichier est partagé seul : avec un texte en plus, plusieurs applis (WhatsApp, Messages…) refusent l'envoi
-  if (!download && navigator.canShare && navigator.canShare({files: [file]})) {
-    try { await navigator.share({files: [file], title: 'Mes Fiches · ' + s.name}); toast('📤 Paquet partagé'); }
-    catch (e) {
-      if (e.name === 'AbortError') throw e;
-      // le téléphone refuse ce partage : on retombe sur le téléchargement
-      console.warn(e); return sendPack(s, tops, withPhotos, true);
-    }
-    return;
-  }
-  {
-    const url = URL.createObjectURL(file), a = document.createElement('a');
-    a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
-    toast('📥 Paquet téléchargé : envoie le fichier à ton copain');
-  }
+  return new File([JSON.stringify(pack)], name, {type: 'application/json'});
+}
+function downloadPack(file) {
+  const url = URL.createObjectURL(file), a = document.createElement('a');
+  a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+  toast('📥 Paquet téléchargé : envoie le fichier à ton copain');
+}
+// Le téléphone n'ouvre le menu de partage que juste après un appui : si la préparation du fichier a pris
+// du temps (photos), il refuse. On prépare donc d'abord le fichier, puis un second appui l'envoie.
+// Le fichier est partagé seul : avec un texte en plus, plusieurs applis (WhatsApp, Messages…) refusent l'envoi.
+function sharePackPanel(s, file) {
+  const mo = file.size / 1048576, sz = mo < 0.1 ? Math.max(1, Math.round(file.size / 1024)) + ' Ko' : String(Math.round(mo * 10) / 10).replace('.', ',') + ' Mo';
+  openModal(`<h2>✅ Fichier prêt</h2>
+    <p class="hint" style="font-size:1rem">${esc(file.name)} · ${sz}</p>
+    <button class="btn primary big block" id="sp-go">${I.upload}Envoyer maintenant</button>
+    <button class="btn block" id="sp-dl">📥 Télécharger le fichier</button>
+    <p class="hint">Si l’envoi ne marche pas, télécharge le fichier puis joins-le dans WhatsApp (📎 › Document) ou dans un mail. Les SMS ne peuvent pas l’envoyer.</p>
+    <button class="btn ghost" data-close>Fermer</button>`, d => {
+    $('#sp-dl', d).onclick = () => { closeModal(); downloadPack(file); };
+    $('#sp-go', d).onclick = () => {
+      navigator.share({files: [file], title: 'Mes Fiches · ' + s.name})
+        .then(() => { closeModal(); toast('📤 Paquet partagé'); })
+        .catch(e => { if (e.name === 'AbortError') return; console.warn(e); closeModal(); downloadPack(file); });
+    };
+  });
 }
 ACT.shareSubject = ({id}) => shareForm(id);
 const sharable = s => countSubject(s.id) || topicsOf(s.id).some(t => (t.photos || []).length);
