@@ -1083,7 +1083,7 @@ function viewYear(id) {
     <button class="add" data-act="importPackY" data-id="${id}">📥 Importer un paquet reçu d’un copain</button>
   </div>`;
 }
-ACT.importPackY = ({id}) => { const i = Object.assign(document.createElement('input'), {type: 'file', accept: '.json,application/json'}); i.onchange = async () => { const f = i.files[0]; if (!f) return; try { const o = JSON.parse(await f.text()); if (o?.app === 'mes-fiches-pack') return offerPack(o, id); } catch (e) {} toast('Ce fichier n’est pas un paquet Mes Fiches'); }; i.click(); };
+ACT.importPackY = ({id}) => { const i = Object.assign(document.createElement('input'), {type: 'file', accept: '.json,.txt,application/json,text/plain'}); i.onchange = async () => { const f = i.files[0]; if (!f) return; try { const o = JSON.parse(await f.text()); if (o?.app === 'mes-fiches-pack') return offerPack(o, id); } catch (e) {} toast('Ce fichier n’est pas un paquet Mes Fiches'); }; i.click(); };
 ACT.mixYear = ({id}) => openMix(topicIdsOfYear(id).filter(t => countTopic(t)), id);
 ACT.newSubject = ({id}) => subjectForm(id);
 function subjectForm(yearId, s) {
@@ -3170,7 +3170,7 @@ function shareForm(sid, onlyTopic) {
       const b = $('#sh-go', d); b.disabled = true; b.textContent = 'Préparation…';
       try {
         const f = await buildPack(s, tops.filter(t => sel.has(t.id)), photos);
-        if (navigator.canShare && navigator.canShare({files: [f]})) sharePackPanel(s, f); else { closeModal(); downloadPack(f); }
+        if (navigator.canShare && navigator.canShare({files: [shareable(f)]})) sharePackPanel(s, f); else { closeModal(); downloadPack(f); }
       }
       catch (e) { console.warn(e); if (e.name !== 'AbortError') toast('Partage impossible'); b.disabled = false; b.innerHTML = I.upload + 'Envoyer'; }
     };
@@ -3195,6 +3195,9 @@ async function buildPack(s, tops, withPhotos) {
   const name = `Mes Fiches - ${s.name}${tops.length === 1 ? ' - ' + tops[0].name : ''}.json`.replace(/[\\/:*?"<>|]/g, '-');
   return new File([JSON.stringify(pack)], name, {type: 'application/json'});
 }
+// Chrome sur Android refuse de partager les fichiers .json (le menu d'envoi ne s'ouvre pas) :
+// on partage donc le même contenu dans un fichier .txt, que l'appli sait aussi importer.
+const shareable = f => new File([f], f.name.replace(/\.json$/i, '.txt'), {type: 'text/plain'});
 function downloadPack(file) {
   const url = URL.createObjectURL(file), a = document.createElement('a');
   a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
@@ -3204,16 +3207,17 @@ function downloadPack(file) {
 // du temps (photos), il refuse. On prépare donc d'abord le fichier, puis un second appui l'envoie.
 // Le fichier est partagé seul : avec un texte en plus, plusieurs applis (WhatsApp, Messages…) refusent l'envoi.
 function sharePackPanel(s, file) {
+  const sf = shareable(file);
   const mo = file.size / 1048576, sz = mo < 0.1 ? Math.max(1, Math.round(file.size / 1024)) + ' Ko' : String(Math.round(mo * 10) / 10).replace('.', ',') + ' Mo';
   openModal(`<h2>✅ Fichier prêt</h2>
-    <p class="hint" style="font-size:1rem">${esc(file.name)} · ${sz}</p>
+    <p class="hint" style="font-size:1rem">${esc(sf.name)} · ${sz}</p>
     <button class="btn primary big block" id="sp-go">${I.upload}Envoyer maintenant</button>
     <button class="btn block" id="sp-dl">📥 Télécharger le fichier</button>
-    <p class="hint">Si l’envoi ne marche pas, télécharge le fichier puis joins-le dans WhatsApp (📎 › Document) ou dans un mail. Les SMS ne peuvent pas l’envoyer.</p>
+    <p class="hint">Ton copain enregistre le fichier reçu, puis l’ouvre dans Mes Fiches avec « Importer un paquet ». Si l’envoi ne marche pas, télécharge le fichier puis joins-le dans WhatsApp (📎 › Document) ou dans un mail.</p>
     <button class="btn ghost" data-close>Fermer</button>`, d => {
     $('#sp-dl', d).onclick = () => { closeModal(); downloadPack(file); };
     $('#sp-go', d).onclick = () => {
-      navigator.share({files: [file], title: 'Mes Fiches · ' + s.name})
+      navigator.share({files: [sf], title: 'Mes Fiches · ' + s.name})
         .then(() => { closeModal(); toast('📤 Paquet partagé'); })
         .catch(e => { if (e.name === 'AbortError') return; console.warn(e); closeModal(); downloadPack(file); });
     };
@@ -3229,7 +3233,7 @@ ACT.sendPick = () => {
     <button class="btn" data-close>Fermer</button>`, d => $$('[data-s]', d).forEach(b => b.onclick = () => { closeModal(); shareForm(b.dataset.s); }));
 };
 ACT.shareTopic = ({id}) => shareForm(byId(S.topics, id).subjectId, id);
-ACT.importPack = () => { const i = Object.assign(document.createElement('input'), {type: 'file', accept: '.json,application/json'}); i.onchange = () => { const f = i.files[0]; if (f) importFile(f); }; i.click(); };
+ACT.importPack = () => { const i = Object.assign(document.createElement('input'), {type: 'file', accept: '.json,.txt,application/json,text/plain'}); i.onchange = () => { const f = i.files[0]; if (f) importFile(f); }; i.click(); };
 function offerPack(pack, yearId) {
   const ps = pack.subject || {}, tps = pack.topics || [];
   const nC = tps.reduce((k, t) => k + (t.cards || []).length, 0), nP = tps.reduce((k, t) => k + (t.photos || []).length, 0), nI = tps.reduce((k, t) => k + (t.photos || []).filter(p => p.img).length, 0);
@@ -3288,7 +3292,7 @@ async function importPack(pack, yearId) {
 
 /* ---------- Sauvegarde ---------- */
 function viewBackup() {
-  const canShare = !!(navigator.canShare && window.File && navigator.canShare({files: [new File(['x'], 'x.json', {type: 'application/json'})]}));
+  const canShare = !!(navigator.canShare && window.File && navigator.canShare({files: [new File(['x'], 'x.txt', {type: 'text/plain'})]}));
   app.innerHTML = bar('Paramètres', '/') + `
   <div class="wrap settings">
     <div class="panel savep"><h2>💾 Sauvegarde</h2>
@@ -3300,7 +3304,7 @@ function viewBackup() {
         <p class="hint">Un fichier .json avec toutes tes fiches, à garder sur un ordinateur ou à envoyer.${S.topics.some(t => t.photos?.length) ? ' Il ne contient pas les photos de cours (elles sont sauvegardées avec Google Drive).' : ''}</p>
         <div class="row"><button class="btn" data-act="exportFile">${I.save}Télécharger</button>${canShare ? `<button class="btn" data-act="shareFile">${I.upload}Envoyer…</button>` : ''}</div>
         <label class="btn block" for="imp-file">${I.upload}Restaurer depuis un fichier</label>
-        <input type="file" id="imp-file" accept=".json,application/json" hidden>
+        <input type="file" id="imp-file" accept=".json,.txt,application/json,text/plain" hidden>
       </div>
     </div>
     <div class="panel"><h2>🤝 Partage entre élèves</h2>
@@ -3346,7 +3350,7 @@ ACT.exportFile = () => {
   S.lastBackup = Date.now(); save(); toast('Sauvegarde téléchargée'); setTimeout(render, 300);
 };
 ACT.shareFile = async () => {
-  try { await navigator.share({files: [backupFile()], title: 'Sauvegarde Mes Fiches'}); S.lastBackup = Date.now(); save(); render(); }
+  try { await navigator.share({files: [shareable(backupFile())], title: 'Sauvegarde Mes Fiches'}); S.lastBackup = Date.now(); save(); render(); }
   catch (e) { if (e.name !== 'AbortError') toast('Partage impossible, utilise le téléchargement'); }
 };
 async function importFile(f) {
