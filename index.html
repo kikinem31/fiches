@@ -739,7 +739,7 @@ async function persist() {
   if (!ok) toast('Attention : impossible d’enregistrer sur ce téléphone');
 }
 function askPersist() { if (askPersist.done) return; askPersist.done = true; try { navigator.storage?.persist?.(); } catch (e) {} }
-document.addEventListener('visibilitychange', () => { if (document.hidden) { persist(); Drive.flush(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { persist(); Drive.flush(); } else if (typeof Drive !== 'undefined' && Drive.on) Drive.sync(); });
 
 /* ---------- Accès aux données ---------- */
 const byId = (arr, id) => arr.find(x => x.id === id);
@@ -2939,7 +2939,7 @@ function viewBackup() {
   app.innerHTML = bar('Paramètres', '/') + `
   <div class="wrap">
     <div class="panel savep"><h2>💾 Sauvegarde</h2>
-      <p class="hint">Tes fiches sont enregistrées dans ce téléphone. Sauvegarde-les pour ne rien perdre si l’appli est désinstallée ou si tu changes de téléphone.</p>
+      <p class="hint">Tes fiches sont enregistrées dans cet appareil. Sauvegarde-les pour ne rien perdre si l’appli est désinstallée ou si tu changes d’appareil.</p>
       <p class="savestat"><b>${plural(S.years.length, 'année', 'années')} · ${plural(S.subjects.length, 'matière', 'matières')} · ${plural(S.topics.length, 'sujet', 'sujets')} · ${plural(S.cards.length, 'fiche', 'fiches')}</b>
         <span class="muted">${S.lastBackup ? 'Dernière sauvegarde : ' + fmtDate(S.lastBackup) : 'Aucune sauvegarde pour l’instant'}</span></p>
       ${Drive.panel()}
@@ -2951,7 +2951,7 @@ function viewBackup() {
       </div>
     </div>
     <div class="panel"><h2>🤝 Partage entre élèves</h2>
-      <p class="hint">Envoie une matière ou un chapitre à un copain (fiches, Mémo, cours transcrits, photos) avec « Partager » dans la matière. Pour recevoir, importe le fichier reçu ici. Chacun garde sa propre progression, et la clé API n’est jamais partagée : un seul élève transcrit, les autres en profitent sans frais.</p>
+      <p class="hint">Envoie une matière ou un chapitre à un copain (fiches, Mémo, cours transcrits, photos) avec « Envoyer à un copain ». Pour recevoir, importe le fichier reçu ici. Chacun garde sa propre progression, et la clé API n’est jamais partagée : un seul élève transcrit, les autres en profitent sans frais.</p>
       <button class="btn block" data-act="importPack">📥 Importer un paquet reçu</button></div>
     <div class="panel"><h2>✨ Intelligence artificielle</h2>
       ${AI.on && AI.gemini ? (() => { const sp = aiSpend(); return `<div class="spend"><b>${plural(sp.pages, 'page transcrite', 'pages transcrites')}</b><span>ce mois-ci avec Gemini${sp.calls - sp.pages > 0 ? ' · ' + plural(sp.calls - sp.pages, 'autre demande', 'autres demandes') : ''}</span><small>Gratuit dans la limite des quotas de l’offre gratuite de Google (ou facturé par Google si tu as activé la facturation).</small></div>`; })() : ''}
@@ -3019,7 +3019,7 @@ function offerRestore(obj) {
   });
 }
 ACT.wipe = async () => {
-  if (await confirmBox('Tout effacer ?', `${plural(S.cards.length, 'fiche', 'fiches')} seront supprimées de ce téléphone. Cette action est définitive.`, 'Tout effacer')) { S = blank(); await persist(); go('/'); toast('Tout a été effacé'); }
+  if (await confirmBox('Tout effacer ?', `${plural(S.cards.length, 'fiche', 'fiches')} seront supprimées de ce téléphone${Drive.on ? ', et aussi de tes autres appareils synchronisés avec Google Drive' : ''}. Cette action est définitive.`, 'Tout effacer')) { S = blank(); await persist(); go('/'); toast('Tout a été effacé'); }
 };
 
 /* ---------- Sauvegarde automatique Google Drive ----------
@@ -3027,6 +3027,77 @@ ACT.wipe = async () => {
    Après chaque modification, le fichier « Mes Fiches - sauvegarde.json » est réécrit (Drive garde l'historique des versions).
    Le jeton dure 1 h ; ensuite il est redemandé au prochain appui à l'écran (une fenêtre Google s'ouvre et se ferme seule). */
 const GOOGLE_CLIENT_ID = '32987098748-67bu90tvjq3q7rc2v8ritkki5toejjv0.apps.googleusercontent.com';
+/* ---------- Synchronisation entre appareils (fusion à trois) ----------
+   Chaque appareil garde « la base » : l'état du fichier Drive lors de sa dernière synchronisation.
+   En comparant ses données (L), la base (B) et le fichier Drive actuel (R), on sait qui a changé quoi :
+   un élément modifié d'un seul côté prend la version modifiée ; supprimé d'un côté et inchangé de l'autre, il est supprimé ;
+   modifié des deux côtés, on garde la version la plus récente. Sans base (premier appareil connecté), on fait l'union. */
+const SYNC = {
+  async getBase() { try { return DB.db ? await DB.get('syncBase') : null; } catch (e) { return null; } },
+  async setBase(v) { try { if (DB.db) await DB.put('syncBase', v); } catch (e) {} }
+};
+const jsk = x => x === undefined || x === null ? undefined : JSON.stringify(x);
+function merge3(L, B, R, pick) {
+  const mp = a => new Map((a || []).filter(x => x && x.id != null).map(x => [x.id, x]));
+  const l = mp(L), r = mp(R), b = B ? mp(B) : null, out = [], seen = new Set();
+  for (const id of [...l.keys(), ...r.keys()]) {
+    if (seen.has(id)) continue; seen.add(id);
+    const lv = l.get(id), rv = r.get(id), bv = b?.get(id), Lj = jsk(lv), Rj = jsk(rv), Bj = jsk(bv);
+    let v;
+    if (Lj === Rj) v = lv;
+    else if (!b) v = lv && rv ? pick(lv, rv) : lv || rv;
+    else if (Lj === Bj) v = rv;                 // changé (ou supprimé) seulement sur l'autre appareil
+    else if (Rj === Bj) v = lv;                 // changé (ou supprimé) seulement ici
+    else if (!lv || !rv) v = lv || rv;          // supprimé d'un côté, modifié de l'autre : on garde
+    else v = pick(lv, rv, bv);
+    if (v) out.push(v);
+  }
+  return out;
+}
+const touchTime = c => Math.max(c?.stats?.last || 0, c?.edited || 0, c?.created || 0);
+const pickCard = (a, b) => touchTime(b) > touchTime(a) ? b : a;
+const pickPhoto = (a, b) => { const ta = a.tx ? a.tx.edited || a.tx.date || 0 : 0, tb = b.tx ? b.tx.edited || b.tx.date || 0 : 0; const w = tb > ta ? b : a, o = w === a ? b : a; return {...w, driveId: w.driveId || o.driveId}; };
+const pickNewer = (a, b) => (b.done || b.created || 0) > (a.done || a.created || 0) ? b : a;
+function mergeTopics(L, B, R) {
+  const strip = a => (a || []).map(t => { const {photos, ...x} = t; return x; });
+  const byId = a => new Map((a || []).map(t => [t.id, t]));
+  const lm = byId(L), bm = B ? byId(B) : null, rm = byId(R);
+  return merge3(strip(L), B ? strip(B) : null, strip(R), (a, b) => (b.essentiel?.date || 0) > (a.essentiel?.date || 0) ? b : a).map(t => {
+    const ph = merge3(lm.get(t.id)?.photos, bm ? bm.get(t.id)?.photos || [] : null, rm.get(t.id)?.photos, pickPhoto);
+    return ph.length ? {...t, photos: ph} : t;
+  });
+}
+function mergeState(L, B, R) {
+  const out = {...L};
+  for (const k of ['years', 'subjects', 'cards', 'exams']) out[k] = merge3(L[k], B ? B[k] || [] : null, R[k], k === 'cards' ? pickCard : pickNewer);
+  out.topics = mergeTopics(L.topics, B ? B.topics || [] : null, R.topics);
+  // historique des révisions : union
+  const hk = h => h.date + '|' + h.total + '|' + h.firstOk;
+  const hm = new Map([...(R.history || []), ...(L.history || [])].map(h => [hk(h), h]));
+  out.history = [...hm.values()].sort((a, b) => a.date - b.date).slice(-500);
+  // jeu : on additionne l'XP gagnée de chaque côté depuis la dernière synchronisation
+  const gl = L.game || {}, gr = R.game || {}, gb = B?.game;
+  out.game = {...gl,
+    xp: gb ? Math.max(0, (gl.xp || 0) + (gr.xp || 0) - (gb.xp || 0)) : Math.max(gl.xp || 0, gr.xp || 0),
+    days: [...new Set([...(gl.days || []), ...(gr.days || [])])].sort().slice(-400),
+    best: Math.max(gl.best || 0, gr.best || 0),
+    goal: gb && gl.goal === gb.goal ? gr.goal ?? gl.goal : gl.goal ?? gr.goal,
+    today: (() => { const a = gl.today || {}, c = gr.today || {}, o = gb?.today || {}; if (a.d !== c.d) return (a.d || '') > (c.d || '') ? a : c; return {d: a.d, n: (a.n || 0) + (c.n || 0) - (o.d === a.d ? o.n || 0 : 0)}; })()};
+  out.prefs = B && jsk(L.prefs) === jsk(B.prefs) ? R.prefs || L.prefs : L.prefs;
+  out.lastBackup = Math.max(L.lastBackup || 0, R.lastBackup || 0) || null;
+  return out;
+}
+// Photos arrivées d'un autre appareil : on télécharge leur image en arrière-plan
+async function fetchMissingPhotos() {
+  let n = 0;
+  for (const t of S.topics) for (const p of t.photos || []) {
+    if (!p.driveId || n >= 40) continue;
+    if (await Photos.get(p.id, 'img')) continue;
+    try { if (await Photos.fetchFromDrive(p)) n++; } catch (e) { return; }
+  }
+  if (n && /^#\/t\//.test(location.hash) && mroot.hidden && !VW) render();
+}
+
 const Drive = {
   NAME: 'Mes Fiches - sauvegarde.json',
   KEY: 'mes-fiches-drive',
@@ -3080,14 +3151,15 @@ const Drive = {
     const body = JSON.stringify({app: 'mes-fiches', version: 1, exported: new Date().toISOString(), data: S});
     if (this.m.fileId) {
       try {
-        await this.api(`https://www.googleapis.com/upload/drive/v3/files/${this.m.fileId}?uploadType=media`, {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body});
+        const r = await this.api(`https://www.googleapis.com/upload/drive/v3/files/${this.m.fileId}?uploadType=media&fields=id,modifiedTime`, {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body});
+        this.m.remoteMod = (await r.json()).modifiedTime || null;
         return;
       } catch (e) { if (e.code !== 404) throw e; this.m.fileId = null; }
     }
     const b = 'fiches' + Math.random().toString(36).slice(2);
     const multi = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({name: this.NAME, mimeType: 'application/json'})}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${body}\r\n--${b}--`;
-    const r = await this.api('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {method: 'POST', headers: {'Content-Type': 'multipart/related; boundary=' + b}, body: multi});
-    this.m.fileId = (await r.json()).id;
+    const r = await this.api('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,modifiedTime', {method: 'POST', headers: {'Content-Type': 'multipart/related; boundary=' + b}, body: multi});
+    const j = await r.json(); this.m.fileId = j.id; this.m.remoteMod = j.modifiedTime || null;
   },
   trashLater(id) { if (!this.on) return; (this.m.trash ||= []).push(id); this.keep(); },
   async folder() {
@@ -3116,16 +3188,47 @@ const Drive = {
   },
   touch() { if (!this.on) return; this.m.dirty = true; this.keep(); clearTimeout(this.timer); this.timer = setTimeout(() => this.sync(), 15e3); },
   flush() { if (this.on && this.m.dirty) { clearTimeout(this.timer); this.sync(); } },
-  async sync() {
-    if (!this.on || !this.m.dirty || this.busy) return;
-    if (!this.validTok()) { this.m.needAuth = true; this.keep(); return; }
-    this.busy = true;
+  // Pas de fusion pendant une révision, un contrôle ou une transcription : on attend la fin
+  get quiet() { return /^#\/(study|exam|order|match)/.test(location.hash || '') || AI.running || !!VWEDIT; },
+  async sync(force) {
+    if (!this.on || this.busy) return;
+    if (!this.m.dirty && !force && Date.now() - (this.lastPull || 0) < 60e3) return;
+    if (!this.validTok()) { this.pullDue = true; if (this.m.dirty) this.m.needAuth = true; this.keep(); return; }
+    this.busy = true; this.pullDue = false;
     try {
+      const wasDirty = this.m.dirty;
       this.m.dirty = false;
       await this.syncPhotos();
-      await this.upload();
-      this.m.last = Date.now(); this.m.err = null; this.m.needAuth = false;
-      S.lastBackup = this.m.last; persist();
+      // 1. le fichier Drive a-t-il été modifié par un autre appareil ?
+      if (!this.m.fileId) { const f = await this.findRemote(); this.m.fileId = f?.id || null; }
+      let pulled = false, same = false;
+      if (this.m.fileId && !this.quiet) {
+        let meta = null;
+        try { meta = await (await this.api(`https://www.googleapis.com/drive/v3/files/${this.m.fileId}?fields=modifiedTime,trashed`)).json(); }
+        catch (e) { if (e.code === 404) this.m.fileId = null; else throw e; }
+        this.lastPull = Date.now();
+        if (meta && !meta.trashed && meta.modifiedTime !== this.m.remoteMod) {
+          const obj = await this.download(this.m.fileId), R = obj?.data || obj;
+          if (R && Array.isArray(R.cards) && Array.isArray(R.years)) {
+            const before = jsk(S), merged = normalize(mergeState(S, await SYNC.getBase(), JSON.parse(JSON.stringify(R))));
+            same = jsk(merged) === jsk(R);
+            if (jsk(merged) !== before) { S = merged; pulled = true; }
+            this.m.remoteMod = meta.modifiedTime;
+          }
+        } else if (meta && meta.modifiedTime === this.m.remoteMod && !wasDirty) same = true;
+      } else if (this.m.fileId && this.quiet) {
+        // jamais d'envoi sans avoir d'abord récupéré les changements des autres appareils : on réessaie plus tard
+        this.m.dirty = wasDirty; clearTimeout(this.timer); this.timer = setTimeout(() => this.sync(), 60e3); return;
+      }
+      // 2. envoyer la version fusionnée si elle diffère du fichier Drive
+      if (!same || !this.m.fileId || wasDirty) {
+        this.m.last = Date.now(); S.lastBackup = this.m.last;
+        await this.upload();
+      }
+      await SYNC.setBase(JSON.parse(JSON.stringify(S)));
+      this.m.err = null; this.m.needAuth = false; this.m.synced = Date.now();
+      await persist();
+      if (pulled) { if (mroot.hidden && !VW) render(); toast('🔄 Fiches synchronisées avec tes autres appareils'); fetchMissingPhotos(); }
     } catch (e) {
       this.m.dirty = true;
       if (e.code === 401) this.m.needAuth = true; else { this.m.err = Date.now(); clearTimeout(this.timer); this.timer = setTimeout(() => this.sync(), 120e3); }
@@ -3133,24 +3236,24 @@ const Drive = {
   },
   // Jeton expiré et modifications en attente : on profite du prochain appui (hors révision) pour le renouveler.
   async onTap() {
-    if (!this.on || !this.m.dirty || this.validTok() || this.busy) return;
+    if (!this.on || !(this.m.dirty || this.pullDue) || this.validTok() || this.busy) return;
     if ((location.hash || '').startsWith('#/study') || Date.now() - this.lastAsk < 5 * 60e3 || !window.google?.accounts?.oauth2) return;
     this.lastAsk = Date.now();
-    try { await this.auth(false); this.sync(); } catch (e) {}
+    try { await this.auth(false); this.sync(true); } catch (e) {}
   },
   panel() {
     const h = '<h3>☁️ Google Drive · automatique</h3>';
     if (!this.ready) return `<div class="sub">${h}<p class="hint">Pas encore configurée (identifiant Google à renseigner dans l’appli).</p></div>`;
     const m = this.m;
     if (!m.on) return `<div class="sub">${h}
-      <p class="hint">Connecte ton compte Google : tes fiches et tes photos de cours seront enregistrées toutes seules sur ton Drive à chaque modification.</p>
+      <p class="hint">Connecte ton compte Google : tes fiches et tes photos de cours seront enregistrées toutes seules sur ton Drive à chaque modification, et <b>synchronisées entre ton téléphone et ton ordinateur</b> si tu connectes le même compte sur les deux.</p>
       <button class="btn primary block" data-act="driveOn">${I.upload}Connecter Google Drive</button>
       <a class="hint" href="confidentialite.html">Règles de confidentialité</a></div>`;
     const state = m.needAuth && m.dirty ? '⚠️ Connexion à renouveler' : m.err && m.dirty ? '⚠️ Échec, nouvel essai bientôt' : m.dirty ? '⏳ Modifications en attente' : '✅ À jour';
     return `<div class="sub">${h}
       <p><b>${state}</b><br><span class="muted">${m.email ? esc(m.email) + ' · ' : ''}${m.last ? 'dernier envoi le ' + fmtDate(m.last) + ' à ' + new Date(m.last).toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'}) : 'aucun envoi pour l’instant'}</span></p>
-      <p class="hint">Fichier « ${esc(this.NAME)} » et dossier « Mes Fiches - photos » sur ton Drive. Drive garde aussi les anciennes versions. <a href="confidentialite.html">Confidentialité</a></p>
-      <div class="row"><button class="btn primary" data-act="driveNow">${I.upload}Sauvegarder</button><button class="btn" data-act="driveRestore">${I.save}Restaurer</button></div>
+      <p class="hint">🔄 Synchronisé entre tous tes appareils connectés à ce compte Google (téléphone, ordinateur…)${m.synced ? ' · dernière vérification à ' + new Date(m.synced).toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'}) : ''}. Fichier « ${esc(this.NAME)} » et dossier « Mes Fiches - photos » sur ton Drive. <a href="confidentialite.html">Confidentialité</a></p>
+      <div class="row"><button class="btn primary" data-act="driveNow">🔄 Synchroniser</button><button class="btn" data-act="driveRestore">${I.save}Restaurer</button></div>
       <button class="btn ghost block" data-act="driveOff">Déconnecter Google Drive</button></div>`;
   }
 };
@@ -3169,11 +3272,14 @@ ACT.driveOn = async () => {
     Drive.m.on = true; Drive.m.fileId = f?.id || null; Drive.keep();
     if (f) {
       const obj = await Drive.download(f.id), n = (obj?.data || obj)?.cards?.length || 0;
-      openModal(`<h2>Sauvegarde trouvée sur Drive</h2><p class="hint" style="font-size:1rem">Elle date du ${fmtDate(f.modifiedTime)} et contient ${plural(n, 'fiche', 'fiches')}. Ce téléphone en a ${S.cards.length}.</p>
-        <button class="btn primary block" id="d-get">Récupérer les fiches de Drive</button>
-        <button class="btn block" id="d-put">Garder celles du téléphone (remplace Drive)</button>`, d => {
-        $('#d-get', d).onclick = () => { closeModal(); offerRestore(obj); };
-        $('#d-put', d).onclick = () => { closeModal(); Drive.m.dirty = true; Drive.sync(); toast('Envoi vers Drive…'); };
+      openModal(`<h2>Fiches trouvées sur Drive</h2><p class="hint" style="font-size:1rem">Ton Drive contient ${plural(n, 'fiche', 'fiches')} (mises à jour le ${fmtDate(f.modifiedTime)}). Cet appareil en a ${S.cards.length}.</p>
+        <button class="btn primary block" id="d-mix">🔄 Réunir les deux (conseillé)</button>
+        <p class="hint">Les fiches des deux côtés sont gardées, sans doublons, puis synchronisées automatiquement.</p>
+        <button class="btn block" id="d-get">Prendre seulement celles du Drive</button>
+        <button class="btn ghost block" id="d-put">Garder seulement celles de cet appareil (remplace Drive)</button>`, d => {
+        $('#d-mix', d).onclick = async () => { closeModal(); await SYNC.setBase(null); Drive.m.remoteMod = null; Drive.m.dirty = true; await Drive.sync(true); render(); };
+        $('#d-get', d).onclick = async () => { closeModal(); S = normalize(JSON.parse(JSON.stringify(obj?.data || obj))); await persist(); await SYNC.setBase(JSON.parse(JSON.stringify(S))); Drive.m.remoteMod = f.modifiedTime; Drive.keep(); go('/'); render(); toast('Fiches du Drive récupérées'); fetchMissingPhotos(); };
+        $('#d-put', d).onclick = async () => { closeModal(); await SYNC.setBase(null); Drive.m.remoteMod = 'local'; Drive.m.dirty = true; Drive.lastPull = Date.now(); await Drive.upload(); await SYNC.setBase(JSON.parse(JSON.stringify(S))); Drive.m.dirty = false; Drive.keep(); toast('Drive remplacé par cet appareil'); render(); };
       });
     } else { Drive.m.dirty = true; await Drive.sync(); toast('Google Drive connecté'); }
     render();
@@ -3181,8 +3287,8 @@ ACT.driveOn = async () => {
 };
 ACT.driveNow = async () => {
   if (!await driveToken()) return;
-  Drive.m.dirty = true; await Drive.sync();
-  toast(Drive.m.dirty ? 'Échec de l’envoi vers Drive' : 'Sauvegardé sur Drive');
+  Drive.m.dirty = true; await Drive.sync(true);
+  toast(Drive.m.dirty ? 'Échec de la synchronisation' : '✅ Synchronisé avec Drive');
 };
 ACT.driveRestore = async () => {
   if (!await driveToken()) return;
@@ -3224,7 +3330,7 @@ ACT.demo = () => {
   await loadState();
   if ((location.hash || '').startsWith('#/study')) location.hash = '/';
   render();
-  if (Drive.on) { Drive.loadLib()?.catch(() => {}); if (Drive.m.dirty) Drive.sync(); }
+  if (Drive.on) { Drive.loadLib()?.catch(() => {}); Drive.sync(true); }
   setTimeout(cleanPhotos, 3000);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
