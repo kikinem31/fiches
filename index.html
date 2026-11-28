@@ -1271,7 +1271,9 @@ function viewTopic(id) {
   <input type="file" id="ph-cam" accept="image/*" capture="environment" hidden><input type="file" id="ph-gal" accept="image/*" multiple hidden>
   ${cards.length ? `<button class="fab" data-act="newCard" data-id="${id}">${I.plus}Fiche</button>` : ''}`;
   const sh = $('#opt-shuffle'); if (sh) sh.onchange = () => { S.prefs.shuffle = sh.checked; save(); };
-  for (const sel of ['#ph-cam', '#ph-gal']) $(sel).onchange = e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) addPhotos(id, fs); };
+  for (const sel of ['#ph-cam', '#ph-gal']) $(sel).onchange = e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) addPhotos(id, fs, sel === '#ph-cam'); };
+  // Appareil photo fermé sans prendre de photo pendant une série : la série est terminée
+  $('#ph-cam').addEventListener('cancel', () => { if (SHOOT?.topicId === id) shootEnd(id); });
   const cp = $('.cpages'); if (cp) cp.ontoggle = () => { if (cp.open) { COURSE_OPEN.add(id); loadThumbs(t); } else COURSE_OPEN.delete(id); };
   if (cp?.open) loadThumbs(t);
 }
@@ -2187,7 +2189,30 @@ ACT.txAll = async ({id}) => {
 };
 ACT.phCam = () => $('#ph-cam')?.click();
 ACT.phGal = () => $('#ph-gal')?.click();
-async function addPhotos(topicId, files) {
+/* Photos à la suite : après chaque photo prise avec l'appareil, on propose « Photo suivante » ;
+   la transcription n'est proposée qu'une fois, pour toutes les pages, quand l'élève a terminé. */
+let SHOOT = null;
+function shootPanel(topicId) {
+  const n = SHOOT.ids.length;
+  openModal(`<h2>📷 ${plural(n, 'page prise', 'pages prises')}</h2>
+    <p class="hint" style="font-size:1rem">Prends la page suivante, ou termine quand tu as tout photographié.</p>
+    <button class="btn primary big block" id="sh-next">${I.camera}Photo suivante</button>
+    <button class="btn block" id="sh-end">${I.check}Terminer</button>`, d => {
+    $('#sh-next', d).onclick = () => { closeModal(); $('#ph-cam')?.click(); };
+    $('#sh-end', d).onclick = () => shootEnd(topicId);
+    mroot.querySelector('.scrim').onclick = () => shootEnd(topicId);
+  });
+}
+async function shootEnd(topicId) {
+  closeModal();
+  const t = byId(S.topics, topicId), ids = (SHOOT?.ids || []).filter(i => t?.photos?.some(p => p.id === i && !p.tx)); SHOOT = null;
+  if (ids.length) askTx(topicId, ids);
+}
+async function askTx(topicId, ids) {
+  const n = ids.length;
+  if (AI.on && AI.c.auto !== false && await costOk('Transcrire maintenant ?', `Transcrire ${n > 1 ? `les ${n} pages ajoutées` : 'la page ajoutée'}`, 3.5 * n)) { toast('✨ Transcription en cours…'); queueTx(topicId, ids); }
+}
+async function addPhotos(topicId, files, cam) {
   const t = byId(S.topics, topicId); if (!t) return;
   if (!DB.db) return toast('Stockage des photos indisponible sur ce téléphone');
   toast(files.length > 1 ? `Ajout de ${files.length} photos…` : 'Ajout de la photo…');
@@ -2199,9 +2224,15 @@ async function addPhotos(topicId, files) {
   save(); askPersist();
   if (location.hash === '#/t/' + topicId) render();
   if (!n) return toast('Impossible de lire cette image');
-  const auto = AI.on && AI.c.auto !== false;
+  const added = t.photos.slice(-n).map(p => p.id);
+  if (cam) {
+    if (!SHOOT || SHOOT.topicId !== topicId) SHOOT = {topicId, ids: []};
+    SHOOT.ids.push(...added);
+    if (location.hash === '#/t/' + topicId) return shootPanel(topicId);
+    return shootEnd(topicId);
+  }
   toast(plural(n, 'page ajoutée', 'pages ajoutées') + ' au cours');
-  if (auto && await costOk('Transcrire maintenant ?', `Transcrire ${n > 1 ? `les ${n} pages ajoutées` : 'la page ajoutée'}`, 3.5 * n)) { toast('✨ Transcription en cours…'); queueTx(topicId, t.photos.slice(-n).map(p => p.id)); }
+  askTx(topicId, added);
 }
 
 /* Visionneuse plein écran : pincer ou double-toucher pour zoomer, glisser pour changer de page */
