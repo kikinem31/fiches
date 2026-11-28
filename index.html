@@ -3155,8 +3155,15 @@ function shareForm(sid, onlyTopic) {
     <label class="toggle"><input type="checkbox" id="sh-ph" checked>Inclure les photos du cours</label>
     <p class="hint" id="sh-size">${size()}</p>
     <button class="btn primary big block" id="sh-go">${I.upload}Envoyer</button>
+    <button class="btn block" id="sh-dl">📥 Télécharger le fichier</button>
+    <p class="hint">Si l’envoi ne marche pas, télécharge le fichier puis joins-le dans WhatsApp (📎 › Document) ou dans un mail. Les SMS ne peuvent pas l’envoyer.</p>
     <button class="btn ghost" data-close>Annuler</button>`, d => {
-    const upd = () => { $('#sh-size', d).textContent = size(); $('#sh-go', d).disabled = !sel.size; };
+    const upd = () => { $('#sh-size', d).textContent = size(); $('#sh-go', d).disabled = $('#sh-dl', d).disabled = !sel.size; };
+    $('#sh-dl', d).onclick = async () => {
+      const b = $('#sh-dl', d); b.disabled = true; b.textContent = 'Préparation…';
+      try { await sendPack(s, tops.filter(t => sel.has(t.id)), photos, true); closeModal(); }
+      catch (e) { console.warn(e); toast('Téléchargement impossible'); b.disabled = false; b.textContent = '📥 Télécharger le fichier'; }
+    };
     $$('.exch input', d).forEach(i => i.onchange = () => { i.checked ? sel.add(i.value) : sel.delete(i.value); upd(); });
     $('#sh-ph', d).onchange = e => { photos = e.target.checked; upd(); };
     $('#sh-go', d).onclick = async () => {
@@ -3166,7 +3173,7 @@ function shareForm(sid, onlyTopic) {
     };
   });
 }
-async function sendPack(s, tops, withPhotos) {
+async function sendPack(s, tops, withPhotos, download) {
   const y = byId(S.years, s.yearId);
   const pack = {app: 'mes-fiches-pack', version: 1, created: new Date().toISOString(), level: y?.label || '',
     subject: {name: s.name, emoji: s.emoji, color: s.color, lang: s.lang},
@@ -3184,11 +3191,17 @@ async function sendPack(s, tops, withPhotos) {
   const nCards = pack.topics.reduce((k, t) => k + t.cards.length, 0);
   const name = `Mes Fiches - ${s.name}${tops.length === 1 ? ' - ' + tops[0].name : ''}.json`.replace(/[\\/:*?"<>|]/g, '-');
   const file = new File([JSON.stringify(pack)], name, {type: 'application/json'});
-  const msg = `${s.emoji} ${s.name} : ${plural(nCards, 'fiche', 'fiches')}${nPh ? ', ' + plural(nPh, 'page de cours', 'pages de cours') : ''}. À ouvrir dans Mes Fiches › Importer un paquet. https://kikinem31.github.io/fiches/`;
-  if (navigator.canShare && navigator.canShare({files: [file]})) {
-    await navigator.share({files: [file], title: 'Mes Fiches · ' + s.name, text: msg});
-    toast('📤 Paquet partagé');
-  } else {
+  // Le fichier est partagé seul : avec un texte en plus, plusieurs applis (WhatsApp, Messages…) refusent l'envoi
+  if (!download && navigator.canShare && navigator.canShare({files: [file]})) {
+    try { await navigator.share({files: [file], title: 'Mes Fiches · ' + s.name}); toast('📤 Paquet partagé'); }
+    catch (e) {
+      if (e.name === 'AbortError') throw e;
+      // le téléphone refuse ce partage : on retombe sur le téléchargement
+      console.warn(e); return sendPack(s, tops, withPhotos, true);
+    }
+    return;
+  }
+  {
     const url = URL.createObjectURL(file), a = document.createElement('a');
     a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
     toast('📥 Paquet téléchargé : envoie le fichier à ton copain');
