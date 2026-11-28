@@ -1673,8 +1673,10 @@ function sysFor(text, label) {
 const CHECK_RULES = `
 
 Vérification des réponses de l'élève — exception à la règle de périmètre :
-- Le cours contient souvent des exercices et des TP remplis à la main par l'élève. Ses réponses peuvent être fausses, incomplètes ou mal formulées. Ne les recopie pas telles quelles : vérifie-les avec les documents et le texte imprimé de la page (tableau bilan, consignes, légendes données) et avec tes connaissances du niveau.
-- Si une réponse de l'élève est fausse ou approximative, donne la réponse juste, au niveau du cours, sans ajouter de notion nouvelle, et signale-le (champ warn quand il existe) par une phrase courte qui commence par « Dans ton cahier : ».
+- Le cours contient parfois des exercices, des TP ou des fiches d'activité remplis à la main par l'élève. Ses réponses à ces questions peuvent être fausses, incomplètes ou mal formulées : vérifie-les avec les documents et le texte imprimé de la page (tableau bilan, consignes, légendes données) et avec tes connaissances du niveau.
+- La leçon elle-même (trace écrite, cours dicté ou copié, définitions et règles données par le professeur) fait foi : ne la corrige pas, même si tu l'aurais formulée autrement.
+- Corrige seulement une erreur certaine sur un fait (mauvais mot, mauvais organe, mauvaise date, mauvais calcul, contresens) ou une réponse trop vague pour être apprise. Une formulation maladroite mais juste se reformule simplement, sans avertissement. Une rédaction, une opinion, une interprétation ou un texte d'invention ne se corrige pas.
+- Quand tu corriges, donne la réponse juste, au niveau du cours, sans ajouter de notion nouvelle, et signale-le (champ warn quand il existe) par une phrase courte qui commence par « Dans ton cahier : ». En cas de doute, garde ce qui est écrit et laisse warn vide.
 - Une correction du professeur (souvent en rouge ou en vert) l'emporte sur la réponse de l'élève.`;
 const SCOPE_RULES = `
 
@@ -2569,7 +2571,7 @@ async function geminiModels(key) {
    (cadre du mot) et vérifiée : text = ce qui est écrit, answer = la légende juste, note = l'erreur éventuelle. */
 const LABELS_SCHEMA = {type: 'array', items: {type: 'object', additionalProperties: false, required: ['text', 'answer', 'note', 'x', 'y', 'w', 'h'],
   properties: {text: {type: 'string'}, answer: {type: 'string'}, note: {type: 'string'}, x: {type: 'number'}, y: {type: 'number'}, w: {type: 'number'}, h: {type: 'number'}}}};
-const LABEL_RULES = `- labels : chaque légende du schéma, c'est-à-dire chaque mot ou groupe de mots relié par un trait ou une flèche à une partie du dessin (organe, partie d'un appareil, élément d'un montage…), qu'il soit imprimé ou écrit à la main. Pas le titre, pas les consignes, pas les grossissements (x400).
+const LABEL_RULES = `- labels : chaque légende du schéma, c'est-à-dire chaque mot ou groupe de mots relié par un trait ou une flèche à une partie du dessin (organe, partie d'un appareil, élément d'un montage…), qu'il soit imprimé ou écrit à la main. Seulement les légendes qui nomment quelque chose à apprendre (un organe, une partie, un lieu, un élément, un phénomène). Pas le titre, pas les consignes, pas les grossissements (x400), pas les lettres ou noms de points (A, B, O), pas les nombres, valeurs, unités, graduations ni noms d'axes, pas les phrases d'explication. Un graphique, une figure de géométrie ou un tableau n'a donc en général pas de labels.
   · text : la légende telle qu'elle est écrite (si elle est raturée puis réécrite, la version finale) ; chaîne vide si le trait n'a pas de légende.
   · x, y, w, h : cadre serré autour de ce texte sur la photo entière, en fractions de la largeur et de la hauteur, avec une petite marge. Pour un trait sans légende, le cadre de l'emplacement vide au bout du trait.
   · answer : la légende juste pour ce trait, d'après le dessin, le titre du schéma, le texte imprimé de la page et tes connaissances du niveau, avec une orthographe correcte. C'est la même que text quand text est juste. Si tu n'es pas sûr de ce que montre le trait, reprends text.
