@@ -520,6 +520,43 @@ h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;line-height:1.1
 .confetti{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:50}
 .confetti i{position:absolute;top:-20px;width:10px;height:16px;border-radius:3px;animation:fall linear forwards}
 @keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
+/* Grand écran (ordinateur, tablette en paysage) : on quitte la colonne unique */
+.kbd{display:none}
+@media (min-width:900px){
+  .wrap,.bar-in,.dock-in{max-width:1180px}
+  .kbd{display:inline}
+  .home{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:28px;align-items:start}
+  .home>.top{grid-column:1/-1}
+  .hleft,.hright{display:flex;flex-direction:column;gap:18px;min-width:0}
+  .home>.empty{grid-column:1/-1}
+  .tiles{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+  .subjectv>.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px}
+  .topicv{display:grid;grid-template-columns:minmax(340px,420px) minmax(0,1fr);column-gap:28px;align-items:start}
+  .topicv>.course{grid-column:1;grid-row:1}
+  .topicv>.course+.panel{grid-column:1;grid-row:2}
+  .topicv>.sec-title{display:none}
+  .topicv>.list{grid-column:2;grid-row:1/span 30}
+  .topicv>.empty{grid-column:2;grid-row:1/span 3}
+  .settings{display:block;columns:2;column-gap:24px}
+  .settings>.panel{break-inside:avoid;margin-bottom:24px;display:flex}
+  .memov .mlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px}
+  .memov .frise{max-width:760px}
+  .study .wrap{max-width:900px}
+  .card3d{min-height:min(60vh,560px)}
+  .fs1{font-size:2.6rem}.fs2{font-size:2rem}.fs3{font-size:1.5rem}.fs4{font-size:1.2rem}
+  .controls{grid-template-columns:repeat(2,minmax(0,1fr));max-width:900px}
+  .result,.ess{max-width:900px;margin-left:auto;margin-right:auto}
+  .exq{max-width:900px;width:100%;margin:0 auto}
+  .txview{max-width:860px;font-size:1.1rem}
+  #viewer .vbox.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0;align-items:start}
+  #viewer .vbox.split .txside{position:sticky;top:0;height:100vh;overflow:auto;background:#111;padding:calc(env(safe-area-inset-top,0px) + 64px) 12px 110px}
+  #viewer .vbox.split .txside img{width:100%;height:auto;display:block;border-radius:8px}
+  #viewer .vbox.split .txview{max-width:none;margin:0}
+  .dlg{max-width:640px}
+}
+@media (min-width:1300px){
+  .topicv>.list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-content:start}
+}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.confetti{display:none}}
 
 /* Sélecteur de sujets */
@@ -806,6 +843,12 @@ function openModal(html, mount) {
 }
 function closeModal() { mroot.hidden = true; mroot.innerHTML = ''; document.body.classList.remove('noscroll'); }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !mroot.hidden) closeModal(); });
+// Révision au clavier (ordinateur) : Espace ou Entrée = retourner, ← = À revoir, → = Je savais
+document.addEventListener('keydown', e => {
+  if (!SES || SES.finished || !mroot.hidden || VW || e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '') || !$('#card')) return;
+  if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); ACT.flip(); }
+  else if (SES.flipped && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); ACT.answer({ok: e.key === 'ArrowRight' ? '1' : '0'}); }
+});
 function confirmBox(title, text, okLabel = 'Supprimer', danger = true) {
   return new Promise(res => {
     openModal(`<h2>${esc(title)}</h2><p class="hint" style="font-size:1rem">${esc(text)}</p>
@@ -836,9 +879,10 @@ function viewHome() {
   const wk = Array.from({length: 7}, (_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); return {k: dayKey(d), l: 'DLMMJVS'[d.getDay()], t: i === 6}; });
   const ch = G.challenge(), cy = curYear(), chDue = ch.filter(c => isDue(c)).length, chNew = ch.filter(isNew).length, chLater = ch.length - chDue - chNew;
   const chSub = [chDue && `📌 ${chDue} à revoir aujourd’hui`, chNew && plural(chNew, 'nouvelle', 'nouvelles'), chLater && plural(chLater, 'en avance', 'en avance')].filter(Boolean).join(' · ') || 'Entretiens ta mémoire';
-  app.innerHTML = `<div class="wrap" style="padding-top:calc(env(safe-area-inset-top,0px) + 12px)">
+  app.innerHTML = `<div class="wrap home" style="padding-top:calc(env(safe-area-inset-top,0px) + 12px)">
     <div class="top">${LOGO}<h1>${total ? hello + ' 👋' : 'Mes Fiches'}<small>${total ? `${plural(total, 'fiche', 'fiches')} · ${plural(S.subjects.length, 'matière', 'matières')}` : 'Tes fiches de révision, rangées par année'}</small></h1>
       ${total ? `<button class="pill ${st ? (doneToday ? 'hot' : '') : 'cold'}" data-act="streakInfo" aria-label="Série de ${st} jours">🔥 ${st}</button>` : ''}</div>
+    <div class="hleft">
     ${total ? `<div class="hcard">
       <div class="lvl"><div class="badge"><div style="text-align:center"><small>Niv.</small>${L.lvl}</div></div>
         <div class="info"><b>${L.title}</b><div class="xpbar"><i style="width:${L.cur / L.need * 100}%"></i></div><div class="xp">${L.cur} / ${L.need} XP · ${S.game.xp} XP au total</div></div></div>
@@ -852,6 +896,7 @@ function viewHome() {
     ${Drive.on && Drive.m.needAuth && Drive.m.dirty ? `<div class="banner"><span style="flex:1">La sauvegarde Google Drive attend une reconnexion.</span><button class="btn" data-act="driveNow">Reconnecter</button></div>` : ''}
     ${total ? `<div class="chips"><button data-act="mix">${I.mix}Révision mixte</button><a href="#/print">${I.print}Imprimer</a><a href="#/backup">${I.gear}Paramètres</a></div>` : ''}
     <div class="swap"><button data-act="sendPick" ${total ? '' : 'disabled'}><span>📤</span><b>Envoyer à un copain</b></button><button data-act="importPack"><span>📥</span><b>Recevoir d’un copain</b></button></div>
+    </div><div class="hright">
     <div class="sec-title"><h2>Mes années</h2></div>
     ${ys.length ? `<div class="list">${ys.map(y => {
       const subs = subjectsOf(y.id);
@@ -868,7 +913,7 @@ function viewHome() {
       <h2>Bienvenue !</h2><p>Commence par créer ton année scolaire, puis tes matières et tes sujets. Ensuite, ajoute tes fiches question / réponse.</p>
       <button class="btn primary big" data-act="newYear">${I.plus}Créer mon année ${schoolYear()}</button>
       <button class="btn ghost" data-act="demo">Essayer avec un exemple</button></div>`}
-  </div>`;
+  </div></div>`;
 }
 ACT.challenge = () => { const ch = G.challenge(); if (!ch.length) return toast('Ajoute des fiches dans ton année en cours pour commencer'); startStudy([...new Set(ch.map(c => c.topicId))], {cardIds: ch.map(c => c.id), mixed: true, title: 'Défi du jour'}); };
 ACT.goalSet = () => {
@@ -981,7 +1026,7 @@ function viewSubject(id) {
   const s = byId(S.subjects, id); if (!s) return go('/');
   const y = byId(S.years, s.yearId), tops = topicsOf(id), on = onColor(s.color);
   app.innerHTML = bar(s.emoji + ' ' + s.name, '/y/' + s.yearId, {sub: y.name + (y.label ? ' · ' + y.label : ''), color: s.color, actions: `<button class="icon-btn" data-act="subjectMenu" data-id="${id}" aria-label="Options">${I.more}</button>`}) + `
-  <div class="wrap" style="--c:${s.color};--on:${on}">
+  <div class="wrap subjectv" style="--c:${s.color};--on:${on}">
     <a class="mixtop frisebtn" href="#/d/${id}">${I.book}<span><b>Mémo</b><small>${esc(memoSummary(id))}</small></span></a>
     ${AI.on && countSubject(id) ? (() => { const ex = examsOf(id), dr = ex.find(e => e.status === 'draft'), last = ex.find(e => e.status === 'done');
       return `<button class="exambtn" data-act="examSetup" data-id="${id}"><span class="ic">📝</span><span><b>Contrôle blanc</b><small>${dr ? 'Un contrôle est en cours : reprends-le' : last ? `Dernier : ${fmtNote(last.note)}/20 le ${fmtDate(last.created)}` : 'Un sujet sur 20 préparé et corrigé par ' + AI.name}</small></span>${I.next}</button>`; })() : ''}
@@ -1033,7 +1078,7 @@ function viewTopic(id) {
   const {t, s} = ctx(id); if (!t) return go('/');
   const cards = cardsOf(id), on = onColor(s.color);
   app.innerHTML = bar(t.name, '/s/' + s.id, {sub: s.emoji + ' ' + s.name, color: s.color, actions: `<button class="icon-btn" data-act="topicMenu" data-id="${id}" aria-label="Options">${I.more}</button>`}) + `
-  <div class="wrap" style="--c:${s.color};--on:${on}">
+  <div class="wrap topicv" style="--c:${s.color};--on:${on}">
     ${courseHTML(t)}
     ${cards.length ? `<div class="panel">
       <div class="row" style="align-items:center;justify-content:space-between"><b>${plural(cards.length, 'fiche', 'fiches')}</b>${scoreChip(t.last)}</div>
@@ -1277,7 +1322,7 @@ function viewFrise(sid) {
     if (kind === 'formula') return `<div class="mitem"><button data-act="editCard" data-id="${c.id}"><span class="mname">${esc(c.name)}</span><span class="mformula">${fmtFormula(c.formula)}</span>${c.vars ? `<span class="mvars">${esc(c.vars)}</span>` : ''}${ch}</button>${ok}</div>`;
     return `<div class="mitem"><button data-act="editCard" data-id="${c.id}"><span class="mname">${esc(memoTitle(c))}</span><span>${esc(memoBody(c))}</span>${ch}</button>${ok}</div>`; };
   app.innerHTML = bar('Mémo', '/s/' + sid, {sub: s.emoji + ' ' + s.name, color: s.color, actions: list.length ? `<button class="icon-btn" data-act="printFrise" data-id="${sid}" aria-label="Imprimer">${I.print}</button>` : ''}) + `
-  <div class="wrap" style="--c:${s.color};--on:${on}">
+  <div class="wrap memov" style="--c:${s.color};--on:${on}">
     ${tabs.length ? `<div class="mtabs">${tabs.map(k => `<button data-act="memoTab" data-k="${k}" aria-pressed="${k === kind}">${MEMO[k].icon} ${MEMO[k].tab}${counts[k] ? ` · ${counts[k]}` : ''}</button>`).join('')}</div>` : ''}
     ${tops.length > 1 ? `<div class="ffilter"><button data-act="friseF" data-t="" aria-pressed="${!FRISE.topic}">Tous les chapitres</button>${tops.map(t => `<button data-act="friseF" data-t="${t.id}" aria-pressed="${FRISE.topic === t.id}">${esc(t.name)} · ${allK.filter(c => c.topicId === t.id).length}</button>`).join('')}</div>` : ''}
     ${kind === 'def' && allK.length > 6 ? `<input class="msearch" id="m-q" type="search" placeholder="Chercher un mot…" value="${esc(FRISE.q)}">` : ''}
@@ -1655,7 +1700,7 @@ function viewStudy() {
       <div class="counters"><span>${SES.done} / ${SES.total} réussies</span><span style="color:var(--good)">✓ ${SES.firstOk}</span><span style="color:var(--bad)">✗ ${SES.wrong.size}</span>${SES.combo >= 2 ? `<span class="combo">🔥 x${SES.combo}</span>` : ''}<span class="muted">${plural(SES.queue.length, 'restante', 'restantes')}</span></div>
       <div class="scene enter"><div class="card3d" id="card" data-act="flip">
         <div class="face front"><div class="meta"><span>${SES.mixed ? s.emoji + ' ' + esc(t.name) : 'Question'}</span>${it.attempt > 1 ? `<span class="again">À revoir · ${it.attempt}e essai</span>` : ''}${spk('q')}</div>
-          <div class="txt ${fs(c.q)}">${richTxt(c0, c.q)}</div><div class="tap">Touche la carte pour la retourner</div></div>
+          <div class="txt ${fs(c.q)}">${richTxt(c0, c.q)}</div><div class="tap">Touche la carte pour la retourner<span class="kbd"> · ou appuie sur Espace</span></div></div>
         <div class="face back"><div class="meta"><span class="lbl">Réponse</span>${SES.mixed ? `<span>${esc(s.name)}</span>` : ''}${spk('a')}</div>
           <div class="txt ${fs(c.a)}">${richTxt(c0, c.a)}</div></div>
       </div></div>
@@ -2419,7 +2464,12 @@ async function drawTxView(box, p, edit) {
   const nGap = art.querySelectorAll('.gap').length;
   if (nGap && !edit) art.prepend(Object.assign(document.createElement('div'), {className: 'gapinfo', textContent: `✏️ ${plural(nGap, 'mot n’a pas pu être lu', 'mots n’ont pas pu être lus')} : touche les cases avec un « ? » pour les compléter.`}));
   if (!edit) art.appendChild(Object.assign(document.createElement('div'), {className: 'src', textContent: p.tx.model === 'toi' ? `Écrit à la main le ${fmtDate(p.tx.date)}` : `Transcrit par ${aiLabel(p.tx.model)} le ${fmtDate(p.tx.date)}${p.tx.edited ? ' · corrigé le ' + fmtDate(p.tx.edited) : ''} · vérifie avec la photo en cas de doute`}));
-  box.innerHTML = ''; box.style.background = '#fff'; box.appendChild(art);
+  box.innerHTML = ''; box.style.background = '#fff';
+  if (window.innerWidth >= 1100) {
+    const u = await Photos.url(p.id, 'img');
+    if (u) { const side = document.createElement('div'); side.className = 'txside'; side.appendChild(Object.assign(new Image(), {src: u, alt: 'Photo de la page'})); box.classList.add('split'); box.appendChild(side); }
+  } else box.classList.remove('split');
+  box.appendChild(art);
   if (edit) {
     art.contentEditable = 'true'; art.classList.add('editing'); art.spellcheck = true;
     art.querySelectorAll('figure').forEach(f => f.contentEditable = 'false');
@@ -2937,7 +2987,7 @@ async function importPack(pack, yearId) {
 function viewBackup() {
   const canShare = !!(navigator.canShare && window.File && navigator.canShare({files: [new File(['x'], 'x.json', {type: 'application/json'})]}));
   app.innerHTML = bar('Paramètres', '/') + `
-  <div class="wrap">
+  <div class="wrap settings">
     <div class="panel savep"><h2>💾 Sauvegarde</h2>
       <p class="hint">Tes fiches sont enregistrées dans cet appareil. Sauvegarde-les pour ne rien perdre si l’appli est désinstallée ou si tu changes d’appareil.</p>
       <p class="savestat"><b>${plural(S.years.length, 'année', 'années')} · ${plural(S.subjects.length, 'matière', 'matières')} · ${plural(S.topics.length, 'sujet', 'sujets')} · ${plural(S.cards.length, 'fiche', 'fiches')}</b>
@@ -2973,7 +3023,7 @@ function viewBackup() {
         <p class="hint">Avec Opus 5.5 (plus précis) : environ le double, ~5 $. Avec Haiku 5.5 : quelques centimes, mais moins fiable sur l’écriture à la main. Avec Gemini (offre gratuite de Google) : 0 €, dans la limite d’un nombre de demandes par jour. Ce sont des estimations : le coût réel dépend de la longueur des cours. Les révisions, les jeux et le reste de l’appli ne coûtent rien.</p>
       </details>
       <button class="btn block ${AI.on ? '' : 'primary'}" data-act="aiSetup">${AI.on ? 'Réglages' : 'Activer'}</button></div>
-    <div class="panel"><h2>Tout effacer</h2><p class="hint">Supprime toutes les années, matières et fiches de ce téléphone.</p>
+    <div class="panel"><h2>Tout effacer</h2><p class="hint">Supprime toutes les années, matières et fiches de cet appareil.</p>
       <button class="btn bad" data-act="wipe">${I.trash}Tout effacer</button></div>
   </div>`;
   $('#imp-file').onchange = async e => { const f = e.target.files[0]; if (f) importFile(f); e.target.value = ''; };
