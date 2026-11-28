@@ -526,6 +526,16 @@ h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;line-height:1.1
 /* Grand écran (ordinateur, tablette en paysage) : on quitte la colonne unique */
 .kbd{display:none}
 @media (min-width:900px){
+  body{font-size:17px}
+  .btn{min-height:52px;font-size:1.02rem;padding:13px 20px}
+  .chip-btn{padding:14px 12px;font-size:1rem;border-radius:14px;gap:8px}
+  .chip-btn svg{width:22px;height:22px}
+  .mtabs button{padding:13px 16px;font-size:1rem}
+  .ffilter button{padding:10px 16px;font-size:.95rem}
+  .msearch{padding:14px 16px;font-size:1.05rem}
+  .icon-btn{width:48px;height:48px}
+  .mitem .mname{font-size:1.12rem}
+  .mitem span{font-size:1rem}
   .wrap,.bar-in,.dock-in{max-width:1180px}
   .kbd{display:inline}
   .home{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:28px;align-items:start}
@@ -896,7 +906,7 @@ function viewHome() {
     </div>` : ''}
     ${installEvt ? `<button class="banner" data-act="install" style="border:0;text-align:left;cursor:pointer;--warn:#6C4DFF">${I.install.replace('<svg', '<svg width="26" height="26"')}<span style="flex:1">Installer l’appli sur l’écran d’accueil</span></button>` : ''}
     ${needBackup ? `<div class="banner"><span style="flex:1">${S.lastBackup ? 'Ta dernière sauvegarde date du ' + fmtDate(S.lastBackup) + '.' : 'Tu n’as encore jamais sauvegardé tes fiches.'} Pense à en faire une.</span><a class="btn" href="#/backup">Sauvegarder</a></div>` : ''}
-    ${Drive.on && Drive.m.needAuth && Drive.m.dirty ? `<div class="banner"><span style="flex:1">La sauvegarde Google Drive attend une reconnexion.</span><button class="btn" data-act="driveNow">Reconnecter</button></div>` : ''}
+    ${Drive.on && !Drive.validTok() && (Drive.m.needAuth || Drive.pullDue) ? `<div class="banner"><span style="flex:1">🔄 Synchronisation en attente : reconnecte-toi à Google pour récupérer les fiches de tes autres appareils.</span><button class="btn" data-act="driveNow">Reconnecter</button></div>` : ''}
     ${total ? `<div class="chips"><button data-act="mix">${I.mix}Révision mixte</button><a href="#/print">${I.print}Imprimer</a><a href="#/backup">${I.gear}Paramètres</a></div>` : `<div class="chips one"><a href="#/backup">${I.gear}Paramètres</a></div>`}
     <div class="swap"><button data-act="sendPick" ${total ? '' : 'disabled'}><span>📤</span><b>Envoyer à un copain</b></button><button data-act="importPack"><span>📥</span><b>Recevoir d’un copain</b></button></div>
     </div><div class="hright">
@@ -1553,7 +1563,7 @@ function showMemoProposals(sid, list) {
           : x.kind === 'def' ? {term: title, def: body} : x.kind === 'formula' ? {name: title, formula: body, vars: extra} : {name: title, statement: body};
         const src = x.from && byId(S.cards, x.from);
         let c;
-        if (src && !isMemo(src)) c = Object.assign(src, {kind: x.kind}, f);
+        if (src && !isMemo(src)) c = Object.assign(src, {kind: x.kind, edited: Date.now()}, f);
         else { c = {id: uid(), topicId: x.topicId, kind: x.kind, ...f, created: now + n, stats: {ok: 0, ko: 0}}; S.cards.push(c); }
         setMemoQA(c); kinds.add(x.kind); n++;
       });
@@ -3117,7 +3127,18 @@ function merge3(L, B, R, pick) {
   return out;
 }
 const touchTime = c => Math.max(c?.stats?.last || 0, c?.edited || 0, c?.created || 0);
-const pickCard = (a, b) => touchTime(b) > touchTime(a) ? b : a;
+const pickCard = (a, b, base) => {
+  if (!base) return touchTime(b) > touchTime(a) ? b : a;
+  const out = {}, keys = new Set([...Object.keys(a), ...Object.keys(b), ...Object.keys(base)]);
+  for (const k of keys) {
+    const A = jsk(a[k]), B = jsk(b[k]), O = jsk(base[k]);
+    if (A === B || B === O) { if (a[k] !== undefined) out[k] = a[k]; }
+    else if (A === O) { if (b[k] !== undefined) out[k] = b[k]; }
+    else if (k === 'stats') out[k] = (b.stats?.last || 0) > (a.stats?.last || 0) ? b.stats : a.stats;
+    else { const w = (b.edited || 0) > (a.edited || 0) ? b : a; if (w[k] !== undefined) out[k] = w[k]; }
+  }
+  return out;
+};
 const pickPhoto = (a, b) => { const ta = a.tx ? a.tx.edited || a.tx.date || 0 : 0, tb = b.tx ? b.tx.edited || b.tx.date || 0 : 0; const w = tb > ta ? b : a, o = w === a ? b : a; return {...w, driveId: w.driveId || o.driveId}; };
 const pickNewer = (a, b) => (b.done || b.created || 0) > (a.done || a.created || 0) ? b : a;
 function mergeTopics(L, B, R) {
@@ -3296,7 +3317,7 @@ const Drive = {
   async sync(force) {
     if (!this.on || this.busy) return;
     if (!this.m.dirty && !force && Date.now() - (this.lastPull || 0) < 60e3) return;
-    if (!this.validTok()) { this.pullDue = true; if (this.m.dirty) this.m.needAuth = true; this.keep(); return; }
+    if (!this.validTok()) { const was = this.pullDue; this.pullDue = true; if (this.m.dirty) this.m.needAuth = true; this.keep(); if (!was && (location.hash || '#/').match(/^#?\/?$/) && mroot.hidden) render(); return; }
     this.busy = true; this.pullDue = false;
     try {
       const wasDirty = this.m.dirty;
@@ -3353,7 +3374,7 @@ const Drive = {
       <p class="hint">Connecte ton compte Google : tes fiches et tes photos de cours seront enregistrées toutes seules sur ton Drive à chaque modification, et <b>synchronisées entre ton téléphone et ton ordinateur</b> si tu connectes le même compte sur les deux.</p>
       <button class="btn primary block" data-act="driveOn">${I.upload}Connecter Google Drive</button>
       <a class="hint" href="confidentialite.html">Règles de confidentialité</a></div>`;
-    const state = m.needAuth && m.dirty ? '⚠️ Connexion à renouveler' : m.err && m.dirty ? '⚠️ Échec, nouvel essai bientôt' : m.dirty ? '⏳ Modifications en attente' : '✅ À jour';
+    const state = !this.validTok() && (m.needAuth || this.pullDue) ? '⚠️ Connexion à renouveler pour synchroniser' : m.err && m.dirty ? '⚠️ Échec, nouvel essai bientôt' : m.dirty ? '⏳ Modifications en attente' : '✅ À jour';
     return `<div class="sub">${h}
       <p><b>${state}</b><br><span class="muted">${m.email ? esc(m.email) + ' · ' : ''}${m.last ? 'dernier envoi le ' + fmtDate(m.last) + ' à ' + new Date(m.last).toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'}) : 'aucun envoi pour l’instant'}</span></p>
       <p class="hint">🔄 Synchronisé entre tous tes appareils connectés à ce compte Google (téléphone, ordinateur…)${m.synced ? ' · dernière vérification à ' + new Date(m.synced).toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'}) : ''}. Fichier « ${esc(this.NAME)} » et dossier « Mes Fiches - photos » sur ton Drive. <a href="confidentialite.html">Confidentialité</a></p>
