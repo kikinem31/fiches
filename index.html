@@ -357,6 +357,11 @@ h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;line-height:1.1
 .spk{border:0;background:rgba(127,127,127,.16);color:inherit;border-radius:999px;padding:4px 10px;font-weight:800;font-size:.85rem;cursor:pointer;opacity:1}
 .spkw{margin-left:auto;display:inline-flex;gap:4px}
 
+.savep .sub{border-top:1px solid var(--line);padding-top:12px;display:flex;flex-direction:column;gap:10px}
+.savep h3{font-size:1rem}
+.savep .sub p{margin:0}
+.savestat{margin:0;display:flex;flex-direction:column;gap:2px;background:var(--bg);border-radius:12px;padding:10px 12px}
+
 /* Tuiles matières */
 .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .tile{position:relative;border-radius:22px;padding:16px 14px 14px;min-height:132px;background:var(--c);color:var(--on);display:flex;flex-direction:column;justify-content:space-between;box-shadow:var(--shadow);overflow:hidden}
@@ -2576,24 +2581,22 @@ function viewBackup() {
   const canShare = !!(navigator.canShare && window.File && navigator.canShare({files: [new File(['x'], 'x.json', {type: 'application/json'})]}));
   app.innerHTML = bar('Paramètres', '/') + `
   <div class="wrap">
-    <div class="panel"><h2>Garder tes archives à l’abri</h2>
-      <p class="hint" style="font-size:1rem">Tes fiches sont enregistrées dans ce téléphone. Si l’appli est désinstallée ou le téléphone changé, elles seraient perdues : télécharge une sauvegarde de temps en temps et garde-la sur Google Drive ou un ordinateur.</p>
-      <p><b>${plural(S.years.length, 'année', 'années')} · ${plural(S.subjects.length, 'matière', 'matières')} · ${plural(S.topics.length, 'sujet', 'sujets')} · ${plural(S.cards.length, 'fiche', 'fiches')}</b><br>
-      <span class="muted">${S.lastBackup ? 'Dernière sauvegarde : ' + fmtDate(S.lastBackup) : 'Aucune sauvegarde pour l’instant'}</span></p>
-      <button class="btn primary big block" data-act="exportFile">${I.save}Télécharger une sauvegarde</button>
-      ${S.topics.some(t => t.photos?.length) ? '<p class="hint">Le fichier téléchargé contient les fiches, pas les photos de cours. Les photos sont sauvegardées avec Google Drive.</p>' : ''}
-      ${canShare ? `<button class="btn block" data-act="shareFile">${I.upload}Envoyer vers Drive, mail…</button>` : ''}
+    <div class="panel savep"><h2>💾 Sauvegarde</h2>
+      <p class="hint">Tes fiches sont enregistrées dans ce téléphone. Sauvegarde-les pour ne rien perdre si l’appli est désinstallée ou si tu changes de téléphone.</p>
+      <p class="savestat"><b>${plural(S.years.length, 'année', 'années')} · ${plural(S.subjects.length, 'matière', 'matières')} · ${plural(S.topics.length, 'sujet', 'sujets')} · ${plural(S.cards.length, 'fiche', 'fiches')}</b>
+        <span class="muted">${S.lastBackup ? 'Dernière sauvegarde : ' + fmtDate(S.lastBackup) : 'Aucune sauvegarde pour l’instant'}</span></p>
+      ${Drive.panel()}
+      <div class="sub"><h3>📄 Fichier de sauvegarde · manuel</h3>
+        <p class="hint">Un fichier .json avec toutes tes fiches, à garder sur un ordinateur ou à envoyer.${S.topics.some(t => t.photos?.length) ? ' Il ne contient pas les photos de cours (elles sont sauvegardées avec Google Drive).' : ''}</p>
+        <div class="row"><button class="btn" data-act="exportFile">${I.save}Télécharger</button>${canShare ? `<button class="btn" data-act="shareFile">${I.upload}Envoyer…</button>` : ''}</div>
+        <label class="btn block" for="imp-file">${I.upload}Restaurer depuis un fichier</label>
+        <input type="file" id="imp-file" accept=".json,application/json" hidden>
+      </div>
     </div>
-    ${Drive.panel()}
     <div class="panel"><h2>✨ Transcription des cours</h2>
       ${AI.on ? (() => { const sp = aiSpend(), lim = AI.c.alert ?? 3; return `<div class="spend ${lim && sp.usd >= lim ? 'over' : ''}"><b>~${fmtUsd(sp.usd)}</b><span>dépensés ce mois-ci · ${plural(sp.pages, 'page transcrite', 'pages transcrites')}${sp.calls - sp.pages > 0 ? ' · ' + plural(sp.calls - sp.pages, 'autre demande', 'autres demandes') : ''}</span>${lim ? `<div class="mbar"><i style="width:${Math.min(100, sp.usd / lim * 100)}%"></i></div><small>Alerte à ${fmtUsd(lim)} · estimation faite sur ce téléphone, le montant exact est sur console.anthropic.com</small>` : '<small>Estimation faite sur ce téléphone, le montant exact est sur console.anthropic.com</small>'}</div>`; })() : ''}
       <p class="hint" style="font-size:1rem">${AI.on ? `Activée avec Claude ${AI.model.name}${AI.c.auto !== false ? ', automatiquement à chaque photo' : ''}.` : 'Avec une clé API Anthropic, Claude recopie les photos de cours en texte propre, avec les couleurs et les schémas.'}</p>
       <button class="btn block ${AI.on ? '' : 'primary'}" data-act="aiSetup">${AI.on ? 'Réglages' : 'Activer'}</button></div>
-    <div class="panel"><h2>Restaurer</h2>
-      <p class="hint" style="font-size:1rem">Choisis un fichier de sauvegarde (.json) pour retrouver tes fiches, par exemple sur un nouveau téléphone.</p>
-      <label class="btn block" for="imp-file">${I.upload}Choisir un fichier de sauvegarde</label>
-      <input type="file" id="imp-file" accept=".json,application/json" hidden>
-    </div>
     <div class="panel"><h2>Tout effacer</h2><p class="hint">Supprime toutes les années, matières et fiches de ce téléphone.</p>
       <button class="btn bad" data-act="wipe">${I.trash}Tout effacer</button></div>
   </div>`;
@@ -2759,19 +2762,19 @@ const Drive = {
     try { await this.auth(false); this.sync(); } catch (e) {}
   },
   panel() {
-    if (!this.ready) return `<div class="panel"><h2>Sauvegarde automatique Google Drive</h2><p class="hint">Pas encore configurée (identifiant Google à renseigner dans l’appli).</p></div>`;
+    const h = '<h3>☁️ Google Drive · automatique</h3>';
+    if (!this.ready) return `<div class="sub">${h}<p class="hint">Pas encore configurée (identifiant Google à renseigner dans l’appli).</p></div>`;
     const m = this.m;
-    if (!m.on) return `<div class="panel"><h2>Sauvegarde automatique Google Drive</h2>
-      <p class="hint" style="font-size:1rem">Connecte ton compte Google : tes fiches seront enregistrées toutes seules sur ton Drive à chaque modification.</p>
+    if (!m.on) return `<div class="sub">${h}
+      <p class="hint">Connecte ton compte Google : tes fiches et tes photos de cours seront enregistrées toutes seules sur ton Drive à chaque modification.</p>
       <button class="btn primary block" data-act="driveOn">${I.upload}Connecter Google Drive</button>
       <a class="hint" href="confidentialite.html">Règles de confidentialité</a></div>`;
     const state = m.needAuth && m.dirty ? '⚠️ Connexion à renouveler' : m.err && m.dirty ? '⚠️ Échec, nouvel essai bientôt' : m.dirty ? '⏳ Modifications en attente' : '✅ À jour';
-    return `<div class="panel"><h2>Sauvegarde automatique Google Drive</h2>
+    return `<div class="sub">${h}
       <p><b>${state}</b><br><span class="muted">${m.email ? esc(m.email) + ' · ' : ''}${m.last ? 'dernier envoi le ' + fmtDate(m.last) + ' à ' + new Date(m.last).toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'}) : 'aucun envoi pour l’instant'}</span></p>
-      <p class="hint">Fichier « ${esc(this.NAME)} » sur ton Drive. Drive garde aussi les anciennes versions. <a href="confidentialite.html">Confidentialité</a></p>
-      <button class="btn primary block" data-act="driveNow">${I.upload}Sauvegarder maintenant</button>
-      <button class="btn block" data-act="driveRestore">${I.save}Restaurer depuis Drive</button>
-      <button class="btn ghost block" data-act="driveOff">Déconnecter</button></div>`;
+      <p class="hint">Fichier « ${esc(this.NAME)} » et dossier « Mes Fiches - photos » sur ton Drive. Drive garde aussi les anciennes versions. <a href="confidentialite.html">Confidentialité</a></p>
+      <div class="row"><button class="btn primary" data-act="driveNow">${I.upload}Sauvegarder</button><button class="btn" data-act="driveRestore">${I.save}Restaurer</button></div>
+      <button class="btn ghost block" data-act="driveOff">Déconnecter Google Drive</button></div>`;
   }
 };
 document.addEventListener('click', () => Drive.onTap(), true);
