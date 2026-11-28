@@ -519,6 +519,7 @@ h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;line-height:1.1
 .btn.good.suggest{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--good)}
 .btn.bad.suggest{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--bad)}
 .mic-on{animation:pulse 1.2s infinite}
+[data-mic],.mic-on{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
 @keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--bad) 60%,transparent)}100%{box-shadow:0 0 0 18px transparent}}
 .leave{animation:leave .3s forwards}
 @keyframes leave{to{transform:translateX(-40px) rotate(-3deg);opacity:0}}
@@ -1888,7 +1889,7 @@ function drawControls(listening = false) {
   const box = $('#controls'); if (!box) return;
   const hb = $('#heard');
   if (listening) {
-    hb.innerHTML = `<div class="heard"><span class="muted">Je t’écoute… dis ta réponse</span><q id="interim"></q></div>`;
+    hb.innerHTML = `<div class="heard"><span class="muted">Je t’écoute… prends ton temps. ${MIC.hold ? 'Relâche le bouton' : 'Appuie sur le bouton'} quand tu as fini.</span><q id="interim"></q></div>`;
     box.innerHTML = `<button class="btn bad big wide mic-on" data-act="stopMic">${I.mic}J’ai fini de parler</button>`;
     return;
   }
@@ -1897,7 +1898,7 @@ function drawControls(listening = false) {
     <span class="hint">Tu peux corriger avec les boutons si je me suis trompé.</span></div>` : '';
   if (!SES.flipped) {
     const c0m = byId(S.cards, SES.queue[0].id), la = sideLangs(c0m, showQA(c0m, SES.queue[0])).a;
-    box.innerHTML = `${SR ? `<button class="btn big" data-act="mic">${I.mic}Dire ma réponse${la !== 'fr-FR' ? ' ' + (LANG_FLAG[la.slice(0, 2)] || '') : ''}</button>` : ''}
+    box.innerHTML = `${SR ? `<button class="btn big" data-mic title="Appuie, ou garde le doigt appuyé pendant que tu parles">${I.mic}Dire ma réponse${la !== 'fr-FR' ? ' ' + (LANG_FLAG[la.slice(0, 2)] || '') : ''}</button>` : ''}
       <button class="btn tinted big ${SR ? '' : 'wide'}" data-act="flip">${I.eye}Voir la réponse</button>
       <button class="btn ghost wide" data-act="speak">${I.speaker}Écouter la question</button>`;
   } else {
@@ -2004,40 +2005,77 @@ function checkAnswer(spoken, answer) {
   const need = A.length <= 3 ? 1 : A.length <= 6 ? 0.75 : 0.6;
   return hit / A.length >= need;
 }
+/* Micro : l'écoute continue même si l'élève hésite. Elle s'arrête seulement quand il appuie sur « J'ai fini »,
+   ou quand il relâche le bouton s'il l'a gardé appuyé pendant qu'il parlait (ou au bout de 2 minutes).
+   Si le navigateur coupe tout seul après un silence, on relance l'écoute en gardant ce qui a déjà été dit. */
+const MIC = {hold: false, down: 0, done: false, t0: 0, prev: [], alts: [], timer: 0};
+const MIC_HOLD_MS = 500, MIC_MAX_MS = 120000;
 ACT.mic = () => {
   if (!SR) return toast('La reconnaissance vocale n’est pas disponible sur ce navigateur');
   stopListening();
-  const c = byId(S.cards, SES.queue[0].id);
-  let finals = [], alts = [], gotAny = false;
-  rec = new SR(); rec.lang = sideLangs(c, showQA(c, SES.queue[0])).a; rec.interimResults = true; rec.maxAlternatives = 4; rec.continuous = false;
-  rec.onresult = e => {
-    gotAny = true; let interim = ''; finals = []; alts = [];
-    for (let i = 0; i < e.results.length; i++) {
-      const r = e.results[i];
-      if (r.isFinal) { finals.push(r[0].transcript); for (let k = 0; k < r.length; k++) alts.push(r[k].transcript); } else interim += r[0].transcript;
-    }
-    const el = $('#interim'); if (el) el.textContent = (finals.join(' ') + ' ' + interim).trim();
-  };
-  rec.onerror = e => {
-    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') toast('Autorise le micro pour cette appli dans les réglages');
-    else if (e.error === 'no-speech') toast('Je n’ai rien entendu, réessaie');
-    else if (e.error === 'network') toast('La reconnaissance vocale a besoin d’Internet');
-  };
-  rec.onend = () => {
-    rec = null;
-    const said = finals.join(' ').trim() || ($('#interim')?.textContent || '').trim();
-    if (!SES || SES.finished) return;
+  const c = byId(S.cards, SES.queue[0].id), card = SES.queue[0];
+  Object.assign(MIC, {done: false, t0: Date.now(), prev: [], alts: [], quick: 0});
+  clearTimeout(MIC.timer); MIC.timer = setTimeout(() => ACT.stopMic(), MIC_MAX_MS);
+  const finish = () => {
+    clearTimeout(MIC.timer); rec = null;
+    const said = (MIC.prev.join(' ').trim() || ($('#interim')?.textContent || '')).trim();
+    if (!SES || SES.finished || SES.queue[0] !== card) return;
     if (!said) { drawControls(); return; }
-    const cands = [said, ...alts];
-    const qa = showQA(c, SES.queue[0]);
-    SES.heard = said; SES.verdict = cands.some(x => checkAnswer(x, qa.a));
+    const qa = showQA(c, card);
+    SES.heard = said; SES.verdict = [said, ...MIC.alts].some(x => checkAnswer(x, qa.a));
     SES.flipped = true; $('#card')?.classList.add('flipped');
     drawControls();
   };
-  try { rec.start(); drawControls(true); } catch (e) { toast('Impossible de démarrer le micro'); rec = null; }
+  const startOne = () => {
+    const r = new SR(); rec = r;
+    r.lang = sideLangs(c, showQA(c, card)).a; r.interimResults = true; r.maxAlternatives = 4; r.continuous = true;
+    let finals = [], alts = [], fatal = false;
+    const base = MIC.prev.slice();
+    r.onresult = e => {
+      let interim = ''; finals = []; alts = [];
+      for (let i = 0; i < e.results.length; i++) {
+        const x = e.results[i];
+        if (x.isFinal) { finals.push(x[0].transcript); for (let k = 0; k < x.length; k++) alts.push(x[k].transcript); } else interim += x[0].transcript;
+      }
+      MIC.prev = [...base, ...finals];
+      const el = $('#interim'); if (el) el.textContent = (MIC.prev.join(' ') + ' ' + interim).trim();
+    };
+    r.onerror = e => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { fatal = true; toast('Autorise le micro pour cette appli dans les réglages'); }
+      else if (e.error === 'network') { fatal = true; toast('La reconnaissance vocale a besoin d’Internet'); }
+      else if (e.error === 'audio-capture') { fatal = true; toast('Micro introuvable'); }
+    };
+    r.onend = () => {
+      if (rec !== r) return;
+      // ce qui était encore « en cours » au moment de la coupure est gardé
+      const shown = ($('#interim')?.textContent || '').trim();
+      if (shown && shown.length > MIC.prev.join(' ').trim().length) MIC.prev = [shown];
+      MIC.alts.push(...alts.filter(a => a));
+      MIC.quick = Date.now() - r.started < 1000 ? (MIC.quick || 0) + 1 : 0; // le micro refuse de tenir : on arrête
+      if (!MIC.done && !fatal && MIC.quick < 4 && Date.now() - MIC.t0 < MIC_MAX_MS) { try { startOne(); return; } catch (e) {} }
+      finish();
+    };
+    r.started = Date.now(); r.start();
+  };
+  try { startOne(); drawControls(true); } catch (e) { toast('Impossible de démarrer le micro'); rec = null; }
 };
-ACT.stopMic = () => { try { rec && rec.stop(); } catch (e) {} };
-function stopListening() { if (rec) { try { rec.onend = null; rec.abort(); } catch (e) {} rec = null; } }
+ACT.stopMic = () => {
+  if (Date.now() - MIC.t0 < 400) return; // évite qu'un double appui arrête tout de suite
+  MIC.done = true; MIC.hold = false;
+  try { rec ? rec.stop() : null; } catch (e) {}
+};
+// Appuyer = commencer à écouter ; garder appuyé puis relâcher = s'arrêter au relâchement
+document.addEventListener('pointerdown', e => {
+  const b = e.target.closest('[data-mic]'); if (!b || e.button > 0) return;
+  e.preventDefault(); MIC.down = Date.now(); MIC.hold = false; ACT.mic();
+  setTimeout(() => { if (MIC.down && rec) { MIC.hold = true; const m = $('.heard .muted'); if (m) m.textContent = 'Je t’écoute… prends ton temps. Relâche le bouton quand tu as fini.'; } }, MIC_HOLD_MS);
+});
+const micUp = () => { const d = MIC.down; MIC.down = 0; if (d && rec && Date.now() - d >= MIC_HOLD_MS) { MIC.t0 = 0; ACT.stopMic(); } };
+document.addEventListener('pointerup', micUp); document.addEventListener('pointercancel', micUp);
+document.addEventListener('contextmenu', e => { if (e.target.closest('[data-mic],.mic-on')) e.preventDefault(); });
+// clavier (Entrée ou Espace sur le bouton) : pas de pointerdown
+document.addEventListener('click', e => { if (e.detail === 0 && e.target.closest('[data-mic]')) ACT.mic(); });
+function stopListening() { clearTimeout(MIC.timer); MIC.done = true; if (rec) { const r = rec; rec = null; try { r.onend = null; r.abort(); } catch (e) {} } }
 
 /* ---------- Impression recto verso ---------- */
 let PRINT = {per: 8, flip: 'long', color: true};
