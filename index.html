@@ -3521,13 +3521,19 @@ async function importPack(pack, yearId) {
       if (!c.q || !c.a || (c.src && srcs.has(c.src)) || keys.has(cardKey(c))) continue;
       if (c.kind && !MEMO[c.kind]) delete c.kind;
       const fg = pc.fig, nums = a => Array.isArray(a) && a.length === 4 && a.every(v => typeof v === 'number');
-      if (fg && typeof fg.ph === 'string' && nums(fg.box) && Array.isArray(fg.lab) && fg.lab.every(nums) && Number.isInteger(fg.i) && fg.lab[fg.i]) c.fig = {ph: fg.ph.slice(0, 40), n: +fg.n || 0, box: fg.box, lab: fg.lab.slice(0, 40), i: fg.i};
+      if (fg && typeof fg.ph === 'string' && nums(fg.box) && Array.isArray(fg.lab) && fg.lab.every(nums) && Number.isInteger(fg.i) && fg.lab[fg.i]) { c.fig = {ph: fg.ph.slice(0, 40), n: +fg.n || 0, box: fg.box, lab: fg.lab.slice(0, 40), i: fg.i}; if (Array.isArray(fg.tip) && fg.tip.length === 2 && fg.tip.every(v => typeof v === 'number')) c.fig.tip = fg.tip; }
       srcs.add(c.src); keys.add(cardKey(c)); S.cards.push(c); nC++;
     }
     t.photos = t.photos || [];
     const psrc = new Set(t.photos.map(p => p.src || p.id));
     for (const pp of pt.photos || []) {
-      if (!pp.src || psrc.has(pp.src)) continue;
+      if (!pp.src) continue;
+      if (psrc.has(pp.src)) {
+        // page déjà reçue : on prend les légendes de schémas si le paquet en a une lecture plus récente
+        const lp = t.photos.find(x => (x.src || x.id) === pp.src);
+        if (lp && pp.tx && typeof pp.tx.html === 'string' && (pp.tx.labelsV || 0) > (lp.tx?.labelsV || 0)) { lp.tx = pp.tx; nP++; }
+        continue;
+      }
       const p = {id: uid(), src: pp.src, w: +pp.w || 1200, h: +pp.h || 1600, created: now + nP};
       if (pp.tx && typeof pp.tx.html === 'string') p.tx = pp.tx;
       if (typeof pp.img === 'string' && pp.img.startsWith('data:image/') && DB.db) {
