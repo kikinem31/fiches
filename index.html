@@ -3174,6 +3174,9 @@ ACT.wipe = async () => {
    Après chaque modification, le fichier « Mes Fiches - sauvegarde.json » est réécrit (Drive garde l'historique des versions).
    Le jeton dure 1 h ; ensuite il est redemandé au prochain appui à l'écran (une fenêtre Google s'ouvre et se ferme seule). */
 const GOOGLE_CLIENT_ID = '32987098748-67bu90tvjq3q7rc2v8ritkki5toejjv0.apps.googleusercontent.com';
+// Petit serveur (maison) qui détient le code secret Google : il permet une connexion permanente (plus de reconnexion
+// toutes les heures). Il ne stocke rien ; s'il ne répond pas, l'appli revient à la connexion classique d'une heure.
+const AUTH_SERVER = 'https://fiches-auth.zulfurion.fr';
 /* ---------- Synchronisation entre appareils (fusion à trois) ----------
    Chaque appareil garde « la base » : l'état du fichier Drive lors de sa dernière synchronisation.
    En comparant ses données (L), la base (B) et le fichier Drive actuel (R), on sait qui a changé quoi :
@@ -3269,6 +3272,7 @@ const Drive = {
     return this.tok && this.tok.exp > Date.now() + 60e3 ? this.tok.v : null;
   },
   loadLib() {
+    if (this.srv === undefined) this.checkSrv();
     if (!this.ready || this.lib) return this.lib;
     return this.lib = new Promise((res, rej) => {
       const sc = document.createElement('script'); sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true;
@@ -3291,11 +3295,65 @@ const Drive = {
       this.client.requestAccessToken(interactive ? {prompt: this.m.email ? '' : 'select_account', login_hint: this.m.email || undefined} : {prompt: '', login_hint: this.m.email || undefined});
     });
   },
+  // ----- Connexion permanente (via le serveur d'authentification)
+  get rt() { try { return localStorage.getItem(this.KEY + '-rt') || null; } catch (e) { return null; } },
+  setRt(v) { try { v ? localStorage.setItem(this.KEY + '-rt', v) : localStorage.removeItem(this.KEY + '-rt'); } catch (e) {} },
+  setTok(v, sec) { this.tok = {v, exp: Date.now() + (sec || 3600) * 1000}; try { localStorage.setItem(this.KEY + '-tok', JSON.stringify(this.tok)); } catch (e) {} },
+  async srvCall(path, body) {
+    const r = await fetch(AUTH_SERVER + path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body), signal: AbortSignal.timeout(10000)});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(j.error || 'http ' + r.status), {code: r.status, srv: j.error});
+    return j;
+  },
+  // Vérifie (en arrière-plan) que le serveur répond ; le résultat sert au prochain appui sur « Connecter »
+  checkSrv() {
+    if (!AUTH_SERVER || this.srvChecking) return;
+    this.srvChecking = true;
+    fetch(AUTH_SERVER + '/health', {signal: AbortSignal.timeout(5000)}).then(r => r.json()).then(j => { this.srv = !!j.ok; }).catch(() => { this.srv = false; }).finally(() => { this.srvChecking = false; });
+  },
+  // Renouvelle l'accès sans aucune fenêtre, grâce au jeton permanent gardé sur l'appareil
+  async ensureTok() {
+    if (this.validTok() && this.tokLeft() > 5 * 60e3) return true;
+    const rt = this.rt; if (!rt) return !!this.validTok();
+    if (this.refreshing) return this.refreshing;
+    this.refreshing = (async () => {
+      try { const j = await this.srvCall('/refresh', {refresh_token: rt}); this.setTok(j.access_token, j.expires_in); this.m.needAuth = false; this.pullDue = false; return true; }
+      catch (e) { if (e.code === 401 || e.code === 403) this.setRt(null); return !!this.validTok(); }
+      finally { this.refreshing = null; }
+    })();
+    return this.refreshing;
+  },
+  // Connexion permanente : fenêtre Google (pendant un appui) → code → échange par le serveur
+  codeAuth() {
+    return new Promise((res, rej) => {
+      if (!window.google?.accounts?.oauth2?.initCodeClient) return rej(new Error('lib'));
+      const cc = google.accounts.oauth2.initCodeClient({client_id: GOOGLE_CLIENT_ID, scope: 'https://www.googleapis.com/auth/drive.file', ux_mode: 'popup', login_hint: this.m.email || undefined,
+        callback: async r => {
+          if (r.error || !r.code) return rej(new Error(r.error || 'code'));
+          try {
+            const j = await this.srvCall('/exchange', {code: r.code});
+            this.setTok(j.access_token, j.expires_in);
+            if (j.email) this.m.email = j.email;
+            if (j.refresh_token) { this.setRt(j.refresh_token); this.keep(); return res('permanent'); }
+            // Google n'a pas donné de jeton permanent (autorisation déjà accordée sans lui) : on retire l'ancienne autorisation pour en redemander une
+            this.srvCall('/revoke', {token: j.access_token}).catch(() => {});
+            this.tok = null; try { localStorage.removeItem(this.KEY + '-tok'); } catch (e) {}
+            res('retry');
+          } catch (e) { if (e.srv === 'not_allowed') this.srvDenied = true; else this.srv = false; rej(e); }
+        },
+        error_callback: e => rej(new Error(e?.type || 'popup'))});
+      cc.requestCode();
+    });
+  },
   async api(url, opt = {}) {
-    const t = this.validTok();
+    let t = this.validTok();
+    if (!t && await this.ensureTok()) t = this.validTok();
     if (!t) throw Object.assign(new Error('token'), {code: 401});
-    const r = await fetch(url, {...opt, headers: {...(opt.headers || {}), Authorization: 'Bearer ' + t}});
-    if (r.status === 401) { this.tok = null; try { localStorage.removeItem(this.KEY + '-tok'); } catch (e) {} }
+    let r = await fetch(url, {...opt, headers: {...(opt.headers || {}), Authorization: 'Bearer ' + t}});
+    if (r.status === 401) {
+      this.tok = null; try { localStorage.removeItem(this.KEY + '-tok'); } catch (e) {}
+      if (this.rt && await this.ensureTok()) r = await fetch(url, {...opt, headers: {...(opt.headers || {}), Authorization: 'Bearer ' + this.validTok()}});
+    }
     if (!r.ok) throw Object.assign(new Error('http ' + r.status), {code: r.status});
     return r;
   },
@@ -3392,7 +3450,7 @@ const Drive = {
   async sync(force) {
     if (!this.on || this.busy) return;
     if (!this.m.dirty && !force && Date.now() - (this.lastPull || 0) < 60e3) return;
-    if (!this.validTok()) { const was = this.pullDue; this.pullDue = true; if (this.m.dirty) this.m.needAuth = true; this.keep(); if (!was && (location.hash || '#/').match(/^#?\/?$/) && mroot.hidden) render(); return; }
+    if (!this.validTok() && !(await this.ensureTok())) { const was = this.pullDue; this.pullDue = true; if (this.m.dirty) this.m.needAuth = true; this.keep(); if (!was && (location.hash || '#/').match(/^#?\/?$/) && mroot.hidden) render(); return; }
     this.busy = true; this.pullDue = false;
     try {
       const wasDirty = this.m.dirty;
@@ -3446,6 +3504,7 @@ const Drive = {
   // la fenêtre Google s'ouvre et se ferme seule. Ainsi l'accès ne s'interrompt pas tant qu'on utilise l'appli.
   tokLeft() { this.validTok(); return this.tok ? this.tok.exp - Date.now() : 0; },
   async onTap() {
+    if (this.on && this.rt) { if (this.tokLeft() < 10 * 60e3) this.ensureTok().then(ok => { if (ok && (this.m.dirty || this.pullDue)) this.sync(true); }); return; }
     if (!this.on || this.busy || this.renewing || this.tokLeft() > 15 * 60e3) return;
     if (Date.now() - this.lastAsk < 2 * 60e3 || !window.google?.accounts?.oauth2) return;
     this.lastAsk = Date.now(); this.renewing = true;
@@ -3459,20 +3518,40 @@ const Drive = {
       <p class="hint">Connecte ton compte Google : tes fiches et tes photos de cours seront enregistrées toutes seules sur ton Drive à chaque modification, et <b>synchronisées entre ton téléphone et ton ordinateur</b> si tu connectes le même compte sur les deux.</p>
       <button class="btn primary block" data-act="driveOn">${I.upload}Connecter Google Drive</button>
       <a class="hint" href="confidentialite.html">Règles de confidentialité</a></div>`;
-    const state = !this.validTok() && (m.needAuth || this.pullDue) ? '⚠️ Connexion à renouveler pour synchroniser' : m.err && m.dirty ? '⚠️ Échec, nouvel essai bientôt' : m.dirty ? '⏳ Modifications en attente' : '✅ À jour';
+    const state = !this.validTok() && !this.rt && (m.needAuth || this.pullDue) ? '⚠️ Connexion à renouveler pour synchroniser' : m.err && m.dirty ? '⚠️ Échec, nouvel essai bientôt' : m.dirty ? '⏳ Modifications en attente' : '✅ À jour';
     return `<div class="sub">${h}
       <p><b>${state}</b><br><span class="muted">${m.email ? esc(m.email) + ' · ' : ''}${m.last ? 'dernier envoi le ' + fmtDate(m.last) + ' à ' + new Date(m.last).toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'}) : 'aucun envoi pour l’instant'}</span></p>
       <p class="hint">🔄 Synchronisé entre tous tes appareils connectés à ce compte Google (téléphone, ordinateur…)${m.synced ? ' · dernière vérification à ' + new Date(m.synced).toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'}) : ''}. Fichier « ${esc(this.NAME)} » et dossier « Mes Fiches - photos » sur ton Drive. <a href="confidentialite.html">Confidentialité</a></p>
+      ${this.rt ? '<p class="hint">🔐 Connexion permanente active : plus besoin de te reconnecter.</p>' : this.srv !== false && !this.srvDenied ? `<button class="btn block" data-act="driveKeep">🔐 Rester connecté en permanence</button><p class="hint" style="margin-top:-4px">Évite la reconnexion à Google toutes les heures.</p>` : ''}
       <div class="row"><button class="btn primary" data-act="driveNow">🔄 Synchroniser</button><button class="btn" data-act="driveRestore">${I.save}Restaurer</button></div>
       <button class="btn ghost block" data-act="driveOff">Déconnecter Google Drive</button></div>`;
   }
 };
 document.addEventListener('click', () => Drive.onTap(), true);
-async function driveToken() {
-  if (Drive.validTok()) return true;
+async function driveToken(upgrade) {
+  if (!upgrade && Drive.validTok()) return true;
+  if (!upgrade && Drive.rt && await Drive.ensureTok()) return true;
+  // Attention : pas d'attente réseau avant d'ouvrir la fenêtre Google, sinon le navigateur la bloque
+  if (Drive.srv !== false && !Drive.srvDenied && window.google?.accounts?.oauth2?.initCodeClient) {
+    try {
+      const r = await Drive.codeAuth();
+      if (r === 'permanent') { toast('🔐 Connexion permanente activée'); return true; }
+      return await new Promise(res => openModal(`<h2>🔐 Une dernière étape</h2><p class="hint" style="font-size:1rem">Google doit redemander ton autorisation une fois pour activer la connexion permanente (plus de reconnexion toutes les heures).</p>
+        <button class="btn primary block" id="ca-go">Continuer avec Google</button><button class="btn ghost" data-close>Plus tard</button>`, d => {
+        $('#ca-go', d).onclick = async () => { closeModal(); try { const r2 = await Drive.codeAuth(); if (r2 === 'permanent') { toast('🔐 Connexion permanente activée'); return res(true); } toast('Connexion d’une heure seulement'); res(!!Drive.validTok()); } catch (e) { toast('Connexion Google annulée'); res(false); } };
+        $('[data-close]', d).onclick = () => { closeModal(); res(false); };
+      }));
+    } catch (e) {
+      if (e.srv === 'not_allowed') toast('Connexion permanente non autorisée pour ce compte : appuie à nouveau pour une connexion classique');
+      else if (/popup|access_denied/.test(e.message)) toast('Connexion Google annulée');
+      else toast('Serveur de connexion indisponible : appuie à nouveau pour une connexion classique');
+      return false;
+    }
+  }
   try { await Drive.loadLib(); await Drive.auth(true); return true; }
   catch (e) { toast(e.message === 'lib' ? 'Pas de connexion à Google' : 'Connexion Google annulée'); return false; }
 }
+ACT.driveKeep = async () => { if (await driveToken(true)) { Drive.m.needAuth = false; Drive.pullDue = false; Drive.keep(); Drive.sync(true); render(); } };
 ACT.driveOn = async () => {
   if (!window.google?.accounts?.oauth2) { toast('Chargement… réessaie dans un instant'); Drive.loadLib(); return; }
   if (!await driveToken()) return;
@@ -3507,8 +3586,8 @@ ACT.driveRestore = async () => {
 };
 ACT.driveOff = async () => {
   if (!await confirmBox('Déconnecter Google Drive ?', 'Les fiches ne seront plus envoyées automatiquement. Le fichier déjà sur Drive est conservé.', 'Déconnecter')) return;
-  try { if (Drive.tok && window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(Drive.tok.v, () => {}); } catch (e) {}
-  Drive.m = {}; Drive.tok = null; Drive.keep(); try { localStorage.removeItem(Drive.KEY + '-tok'); } catch (e) {}
+  try { if (Drive.rt) Drive.srvCall('/revoke', {token: Drive.rt}).catch(() => {}); else if (Drive.tok && window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(Drive.tok.v, () => {}); } catch (e) {}
+  Drive.setRt(null); Drive.m = {}; Drive.tok = null; Drive.keep(); try { localStorage.removeItem(Drive.KEY + '-tok'); } catch (e) {}
   render(); toast('Google Drive déconnecté');
 };
 

@@ -30,6 +30,9 @@ p,li{color:var(--ink)}.muted{color:var(--muted)}a{color:var(--accent)}
 </ul>
 <p>L’utilisation des informations reçues des API Google respecte les <a href="https://developers.google.com/terms/api-services-user-data-policy">Règles sur les données utilisateur des services d’API Google</a>, y compris les exigences d’usage limité.</p>
 
+<h2>Connexion permanente à Google Drive</h2>
+<p>Pour éviter de se reconnecter à Google toutes les heures, l’appli peut passer par un petit serveur de connexion (fiches-auth.zulfurion.fr). Il échange l’autorisation Google contre un accès durable, puis le renouvelle. Ce serveur ne stocke rien : ni fiches, ni jetons, ni adresse e-mail ; il ne garde que des journaux techniques (heure, route, résultat). L’accès durable reste sur ton appareil, et tes fiches vont directement de ton appareil à ton Google Drive, sans passer par ce serveur. La déconnexion de Google Drive dans l’appli révoque cet accès.</p>
+
 <h2>Intelligence artificielle (facultative)</h2>
 <p>Si tu ajoutes une clé API dans « Paramètres › Intelligence artificielle », les fonctions ✨ envoient le cours concerné (photo ou texte), la matière, le chapitre et le niveau directement depuis ton appareil au service choisi : Claude (Anthropic) ou Gemini (Google). Ton nom n’est jamais envoyé. La clé reste sur ton appareil ; si tu choisis de l’utiliser sur tous tes appareils, elle est aussi enregistrée dans ton propre Google Drive (fichier « Mes Fiches - réglages IA.json »). Les conditions d’utilisation des données sont celles du service choisi ; sur l’offre gratuite de Gemini, Google peut utiliser les contenus envoyés pour améliorer ses produits.</p>
 
