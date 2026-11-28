@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mes Fiches – Obtenir une clé Gemini gratuite</title>
+<meta name="description" content="Guide pour les parents : obtenir une clé API Gemini (Google), avec son offre gratuite, pour les fonctions ✨ de Mes Fiches.">
+<meta name="theme-color" content="#1A73E8">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Nunito:wght@500;700;800&display=swap">
+<style>
+:root{--bg:#F2F6FF;--surface:#fff;--surface2:#E6EEFF;--ink:#1D1A38;--muted:#5F6B8A;--line:#DCE4F5;--accent:#1A73E8;--good:#13A86E;--warn:#FFB020;
+  --f-d:"Bricolage Grotesque",system-ui,sans-serif;--f-b:"Nunito",system-ui,-apple-system,sans-serif}
+@media (prefers-color-scheme:dark){:root{--bg:#0F1424;--surface:#1A2036;--surface2:#232B47;--ink:#EEF2FF;--muted:#A3AECB;--line:#2C3555;--accent:#6EA8FE;--good:#2FD08F;--warn:#FFC24D}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--f-b)}
+main{max-width:680px;margin:0 auto;padding:20px 16px 56px;display:flex;flex-direction:column;gap:18px}
+h1,h2,h3{font-family:var(--f-d);line-height:1.15;margin:0}
+h1{font-size:1.9rem}h2{font-size:1.3rem}p{margin:0}
+a{color:var(--accent);font-weight:800}
+.hero{background:linear-gradient(140deg,#1A73E8,#4F8DF5 55%,#A142F4 130%);color:#fff;border-radius:24px;padding:22px 20px;display:flex;flex-direction:column;gap:10px}
+.hero p{font-weight:700;opacity:.95}
+.card{background:var(--surface);border-radius:20px;padding:18px;box-shadow:0 1px 2px rgba(20,40,120,.06),0 6px 20px rgba(20,40,120,.08);display:flex;flex-direction:column;gap:10px}
+.warn{border-left:6px solid var(--warn)}
+.good{border-left:6px solid var(--good)}
+ul{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:6px}
+ol.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px;counter-reset:s}
+ol.steps>li{counter-increment:s;background:var(--surface);border-radius:20px;padding:16px 16px 16px 62px;position:relative;box-shadow:0 1px 2px rgba(20,40,120,.06),0 6px 20px rgba(20,40,120,.08)}
+ol.steps>li::before{content:counter(s);position:absolute;left:16px;top:16px;width:32px;height:32px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font-family:var(--f-d);font-weight:800}
+ol.steps h3{font-size:1.08rem;margin-bottom:4px}
+.tip{background:color-mix(in srgb,var(--good) 12%,var(--surface));border-radius:12px;padding:8px 12px;font-weight:700;font-size:.9rem;margin-top:8px}
+.alert{background:color-mix(in srgb,var(--warn) 20%,var(--surface));border-radius:12px;padding:8px 12px;font-weight:700;font-size:.9rem;margin-top:8px}
+code{background:var(--surface2);border-radius:6px;padding:1px 6px;font-size:.92em}
+details{background:var(--bg);border-radius:12px;padding:10px 12px}
+summary{cursor:pointer;font-weight:800}
+details p{margin-top:6px}
+.muted{color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+  <div class="hero">
+    <h1>Obtenir une clé Gemini gratuite</h1>
+    <p>Gemini est l’intelligence artificielle de Google. Son offre gratuite permet d’utiliser les fonctions ✨ de Mes Fiches sans payer, dans la limite d’un nombre de demandes par jour. Comptez environ 5 minutes.</p>
+  </div>
+
+  <section class="card">
+    <h2>Gemini ou Claude ?</h2>
+    <p>Mes Fiches fonctionne avec l’un ou l’autre, au choix dans <b>Paramètres › ✨ Intelligence artificielle</b>.</p>
+    <ul>
+      <li><b>Gemini (Google)</b> : offre gratuite, sans carte bancaire. Idéal pour essayer ou pour un usage modéré.</li>
+      <li><b>Claude (Anthropic)</b> : payant à l’usage, quelques euros par mois pour un lycéen, sans limite quotidienne et sans réutilisation des données. <a href="guide-claude.html">Voir son guide</a></li>
+    </ul>
+    <p class="muted">Dans les deux cas, aucun abonnement n’est nécessaire : la clé API est indépendante des applications Gemini et Claude.</p>
+  </section>
+
+  <section class="card warn">
+    <h2>⚠️ À lire avant : vos données sur l’offre gratuite</h2>
+    <p>Sur l’offre <b>gratuite</b> de l’API Gemini, Google indique pouvoir utiliser les contenus envoyés (ici : les photos et le texte des cours, les réponses aux contrôles blancs) pour améliorer ses produits, et des personnes peuvent les relire.</p>
+    <ul>
+      <li>Les cours de classe ne sont pas des données sensibles, mais <b>évitez d’y photographier des informations personnelles</b> (nom, adresse, carnet de correspondance…).</li>
+      <li>Si vous activez la <b>facturation</b> sur votre compte Google, les données ne sont plus utilisées de cette façon, mais l’usage devient payant.</li>
+      <li>Ces règles dépendent de Google et peuvent évoluer : consultez les conditions affichées lors de la création de la clé.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>À savoir avant de commencer</h2>
+    <ul>
+      <li><b>C’est un adulte qui crée la clé</b>, avec son compte Google.</li>
+      <li><b>Pas de carte bancaire</b> pour l’offre gratuite.</li>
+      <li><b>Des quotas</b> : un nombre limité de demandes par minute et par jour. Si la limite est atteinte, l’appli affiche « Limite de l’offre gratuite Gemini atteinte » : il suffit d’attendre le lendemain.</li>
+    </ul>
+  </section>
+
+  <h2>Les étapes</h2>
+  <ol class="steps">
+    <li>
+      <h3>Ouvrir Google AI Studio</h3>
+      <p>Sur un ordinateur ou un téléphone, allez sur <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> et connectez-vous avec votre compte Google.</p>
+      <div class="tip">À la première visite, Google vous demande d’accepter ses conditions d’utilisation.</div>
+    </li>
+    <li>
+      <h3>Créer la clé</h3>
+      <p>Cliquez sur <b>Créer une clé API</b> (Create API key). Si Google le demande, laissez-le créer un projet automatiquement.</p>
+      <div class="alert">Copiez la clé (elle commence en général par <code>AIza</code>). Vous pourrez la retrouver ou la supprimer plus tard sur la même page.</div>
+    </li>
+    <li>
+      <h3>La mettre dans Mes Fiches</h3>
+      <p>Envoyez-vous la clé par un moyen privé. Sur le téléphone de l’élève, ouvrez Mes Fiches, puis <b>Paramètres › ✨ Intelligence artificielle › Activer</b>.</p>
+      <ul>
+        <li>Service : choisissez <b>Gemini · Google</b> ;</li>
+        <li>collez la clé, puis <b>Vérifier</b> ;</li>
+        <li>choisissez le modèle conseillé (le premier de la liste, de type « Flash »), puis <b>Enregistrer</b>.</li>
+      </ul>
+      <p>L’appli affiche « ✨ Gemini activé ». Supprimez ensuite le message qui contenait la clé.</p>
+    </li>
+  </ol>
+
+  <section class="card good">
+    <h2>Astuce entre élèves</h2>
+    <p>Un seul élève transcrit un cours, puis l’envoie aux autres avec <b>« Envoyer à un copain »</b>. Les autres le reçoivent tout prêt, sans utiliser leur quota ni avoir besoin de clé.</p>
+  </section>
+
+  <section class="card">
+    <h2>Questions fréquentes</h2>
+    <details><summary>Gemini lit-il aussi bien que Claude ?</summary>
+      <p>Les deux sont très bons, surtout sur le texte imprimé. Sur une écriture manuscrite difficile ou des schémas, l’un ou l’autre peut faire mieux selon la page. Le plus simple est d’essayer sur quelques pages : en cas de doute, la vue « Photo » reste toujours disponible, et le texte peut être corrigé à la main.</p></details>
+    <details><summary>Et si l’appli affiche « Clé Gemini refusée » ?</summary>
+      <p>La clé a été supprimée ou mal copiée. Créez-en une nouvelle sur aistudio.google.com/apikey et collez-la dans Paramètres › ✨ Intelligence artificielle › Réglages.</p></details>
+    <details><summary>Peut-on passer de Gemini à Claude plus tard ?</summary>
+      <p>Oui, à tout moment, dans les mêmes réglages. Les cours déjà transcrits restent tels quels.</p></details>
+    <details><summary>La clé est-elle partagée avec les copains ?</summary>
+      <p>Non. Elle reste uniquement sur le téléphone de l’élève : ni dans la sauvegarde Google Drive, ni dans les paquets envoyés aux copains.</p></details>
+  </section>
+
+  <p class="muted" style="text-align:center">Les noms des pages de Google AI Studio peuvent changer légèrement avec le temps.</p>
+  <p style="text-align:center"><a href="./">← Retour à Mes Fiches</a></p>
+</main>
+</body>
+</html>

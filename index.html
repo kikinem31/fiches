@@ -388,6 +388,9 @@ h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;line-height:1.1
 .swap button:last-child span{background:linear-gradient(135deg,#A7F3D0,#19C39B)}
 .swap b{font-size:.9rem;line-height:1.2}
 
+.aiwarn{background:color-mix(in srgb,var(--warn) 18%,var(--surface));border-radius:12px;padding:10px 12px;font-weight:600;font-size:.88rem;line-height:1.45}
+.aiwarn a{color:var(--accent);font-weight:800}
+
 /* Tuiles matières */
 .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .tile{position:relative;border-radius:22px;padding:16px 14px 14px;min-height:132px;background:var(--c);color:var(--on);display:flex;flex-direction:column;justify-content:space-between;box-shadow:var(--shadow);overflow:hidden}
@@ -981,7 +984,7 @@ function viewSubject(id) {
   <div class="wrap" style="--c:${s.color};--on:${on}">
     <a class="mixtop frisebtn" href="#/d/${id}">${I.book}<span><b>Mémo</b><small>${esc(memoSummary(id))}</small></span></a>
     ${AI.on && countSubject(id) ? (() => { const ex = examsOf(id), dr = ex.find(e => e.status === 'draft'), last = ex.find(e => e.status === 'done');
-      return `<button class="exambtn" data-act="examSetup" data-id="${id}"><span class="ic">📝</span><span><b>Contrôle blanc</b><small>${dr ? 'Un contrôle est en cours : reprends-le' : last ? `Dernier : ${fmtNote(last.note)}/20 le ${fmtDate(last.created)}` : 'Un sujet sur 20 préparé et corrigé par Claude'}</small></span>${I.next}</button>`; })() : ''}
+      return `<button class="exambtn" data-act="examSetup" data-id="${id}"><span class="ic">📝</span><span><b>Contrôle blanc</b><small>${dr ? 'Un contrôle est en cours : reprends-le' : last ? `Dernier : ${fmtNote(last.note)}/20 le ${fmtDate(last.created)}` : 'Un sujet sur 20 préparé et corrigé par ' + AI.name}</small></span>${I.next}</button>`; })() : ''}
     <div class="list">${tops.map(t => { const n = countTopic(t.id); return `<div class="topic">
       <a class="tt" href="#/t/${t.id}"><b>${esc(t.name)}</b><span class="muted">${plural(n, 'fiche', 'fiches')}</span> ${scoreChip(t.last)}${(() => { const d = dueOf(cardsOf(t.id)).length; return d ? ` <span class="chip due">📌 ${d} à revoir</span>` : ''; })()}${n ? mbar(cardsOf(t.id), false) : ''}</a>
       ${n ? `<button class="play" data-act="studyTopic" data-id="${t.id}" aria-label="Réviser ${esc(t.name)}">${I.play}</button>` : ''}
@@ -1283,7 +1286,7 @@ function viewFrise(sid) {
       : `<button class="chip-btn" data-act="matchGame" data-id="${sid}" ${memoList(sid).length < 3 ? 'disabled' : ''}>🔗 Relie</button>`}</div>` : ''}
     <div class="cchips">${AI.on ? `<button class="chip-btn" data-act="findDates" data-id="${sid}">✨ Remplir le mémo</button>` : ''}<button class="chip-btn" data-act="newMemo" data-id="${sid}">${I.plus}Ajouter</button>${!kind || kind === 'def' ? `<button class="chip-btn" data-act="lexImport" data-id="${sid}">${I.upload}Importer une liste</button>` : ''}</div>
     ${!kind ? `<div class="empty"><div class="art"><i></i><i></i><i>📝</i></div><h2>Mémo vide pour l’instant</h2>
-        <p>${AI.on ? 'Claude peut retrouver les dates, définitions, formules et théorèmes dans tes cours transcrits et tes fiches.' : 'Ajoute les dates, définitions, formules et théorèmes importants de la matière.'}</p></div>`
+        <p>${AI.on ? AI.name + ' peut retrouver les dates, définitions, formules et théorèmes dans tes cours transcrits et tes fiches.' : 'Ajoute les dates, définitions, formules et théorèmes importants de la matière.'}</p></div>`
       : !list.length ? `<p class="hint" style="text-align:center;padding:20px">${q ? 'Aucun résultat' : 'Rien dans ce chapitre'}</p>`
       : kind === 'date' ? `<ol class="frise">${list.map(item).join('')}</ol>` : `<div class="mlist ${kind}">${list.map(item).join('')}</div>`}
   </div>`;
@@ -1453,18 +1456,18 @@ ACT.findDates = async ({id}) => {
   const cards = tops.flatMap(t => cardsOf(t.id)).filter(c => !isMemo(c)), have = MEMO_KINDS.flatMap(k => memoOf(id, k));
   if (!pages.length && !cards.length) return toast('Ajoute d’abord des fiches ou des pages de cours transcrites');
   openModal(`<h2>✨ Remplir le mémo</h2><div id="fd-body" class="empty" style="padding:18px 0"><div class="art"><i></i><i></i><i>📝</i></div>
-    <p>Claude parcourt ${plural(pages.length, 'page de cours', 'pages de cours')} et ${plural(cards.length, 'fiche', 'fiches')}… (30 s à 1 min)</p></div><button class="btn ghost" data-close>Annuler</button>`);
+    <p>${AI.name} parcourt ${plural(pages.length, 'page de cours', 'pages de cours')} et ${plural(cards.length, 'fiche', 'fiches')}… (30 s à 1 min)</p></div><button class="btn ghost" data-close>Annuler</button>`);
   const cancelled = () => !$('#fd-body');
   try {
     const chap = tops.map((t, i) => `${i + 1}. ${t.name}`).join('\n');
     const course = pages.map(({t, p}) => `--- Chapitre ${tops.indexOf(t) + 1} (${t.name}) ---\n${txToText(p)}`).join('\n\n') || '(aucun cours transcrit)';
     const cl = cards.map((c, i) => `${i + 1}. [chapitre ${tops.findIndex(t => t.id === c.topicId) + 1}] Q : ${c.q} | R : ${c.a}`).join('\n') || '(aucune)';
     const hv = have.map(c => `- [${c.kind}] ${memoTitle(c)} : ${memoBody(c)}`).join('\n') || '(vide)';
-    const client = await AI.client(), m = AI.model;
+    const m = AI.model;
     const params = {model: m.id, max_tokens: 16000, output_config: {effort: 'medium', format: {type: 'json_schema', schema: MEMO_SCHEMA}}, system: MEMO_SYSTEM,
       messages: [{role: 'user', content: `Matière : ${s.name}\nNiveau : ${byId(S.years, s.yearId)?.label || 'lycée'}\n\nChapitres :\n${chap}\n\nDéjà dans le mémo :\n${hv}\n\n<fiches>\n${cl}\n</fiches>\n\n<cours>\n${course}\n</cours>\n\nRemplis le mémo.`}]};
     const r = await aiCall(params);
-    if (r.stop_reason === 'refusal') throw Object.assign(new Error('refus'), {msg: 'Claude n’a pas pu remplir le mémo'});
+    if (r.stop_reason === 'refusal') throw Object.assign(new Error('refus'), {msg: AI.name + ' n’a pas pu remplir le mémo'});
     if (r.stop_reason === 'max_tokens') throw Object.assign(new Error('long'), {msg: 'Trop de documents : essaie avec moins de chapitres'});
     const out = JSON.parse(r.content.filter(b => b.type === 'text').map(b => b.text).join('')).items || [];
     const list = out.map(x => ({kind: MEMO[x.kind] ? x.kind : 'def', title: String(x.title || '').trim(), body: String(x.body || '').trim(), extra: String(x.extra || '').trim(),
@@ -1929,7 +1932,7 @@ function encode(src, max, q, rot = 0) {
 const COURSE_OPEN = new Set();
 function essBtn(t) {
   if (!t.essentiel && !(AI.on && essOk(t))) return '';
-  return `<button class="essbtn" data-act="essentiel" data-id="${t.id}"><span>📌</span><span><b>L’essentiel du chapitre</b><small>${t.essentiel ? (essStale(t) ? 'Ton cours a changé : à mettre à jour' : 'La page à relire avant le contrôle') : '✨ Claude résume ton cours en une page'}</small></span>${I.next}</button>`;
+  return `<button class="essbtn" data-act="essentiel" data-id="${t.id}"><span>📌</span><span><b>L’essentiel du chapitre</b><small>${t.essentiel ? (essStale(t) ? 'Ton cours a changé : à mettre à jour' : 'La page à relire avant le contrôle') : '✨ ' + AI.name + ' résume ton cours en une page'}</small></span>${I.next}</button>`;
 }
 function courseHTML(t) {
   const ph = t.photos || [], ntx = ph.filter(p => p.tx).length, rest = ph.length - ntx;
@@ -2108,7 +2111,7 @@ async function viewerAct(a) {
       ...(VW.i > 0 ? [{label: 'Déplacer avant', icon: I.back, run: () => moveTo(keep.i - 1)}] : []),
       ...(VW.i < ph.length - 1 ? [{label: 'Déplacer après', icon: I.next, run: () => moveTo(keep.i + 1)}] : []),
       ...(AI.on && p.tx && !AI.busy.has(p.id) ? [{label: '✨ Retranscrire cette page', icon: I.rotate, run: () => { VWMODE = 'text'; queueTx(keep.topicId, [p.id]); drawViewer(); }}] : []),
-      ...(AI.on && !AI.busy.has(p.id) && AI.model.id !== 'claude-opus-5-5' ? [{label: '✨ Retranscrire avec Opus 5.5 (plus précis)', icon: I.rotate, run: () => { VWMODE = 'text'; queueTx(keep.topicId, [p.id], 'claude-opus-5-5'); drawViewer(); }}] : []),
+      ...(AI.on && !AI.busy.has(p.id) && !AI.gemini && AI.model.id !== 'claude-opus-5-5' ? [{label: '✨ Retranscrire avec Opus 5.5 (plus précis)', icon: I.rotate, run: () => { VWMODE = 'text'; queueTx(keep.topicId, [p.id], 'claude-opus-5-5'); drawViewer(); }}] : []),
       {label: 'Supprimer cette page', icon: I.trash, danger: true, run: async () => {
         if (!await confirmBox('Supprimer cette page ?', 'La photo sera effacée du cours.')) return;
         ph.splice(keep.i, 1); Photos.forget(p.id); try { await DB.del('img:' + p.id); await DB.del('thm:' + p.id); } catch (e) {}
@@ -2135,12 +2138,20 @@ const AI_MODELS = [
   {id: 'claude-opus-5-5', name: 'Opus 5.5', note: 'Le plus précis · ~5 centimes la page', fallback: true},
   {id: 'claude-haiku-5-5', name: 'Haiku 5.5', note: 'Le moins cher (~0,1 centime) · moins fiable sur l’écriture à la main', fallback: false}
 ];
+// « gemini-2.5-flash » → « Gemini 2.5 Flash »
+const geminiName = id => String(id).replace(/^models\//, '').split('-').map(w => /^\d/.test(w) ? w : w[0].toUpperCase() + w.slice(1)).join(' ').replace(/ Latest$/, '');
+const aiLabel = m => /^Gemini/i.test(m || '') ? m : 'Claude ' + (m || '');
 const AI = {
   KEY: 'mes-fiches-ai',
   c: (() => { try { return JSON.parse(localStorage.getItem('mes-fiches-ai')) || {}; } catch (e) { return {}; } })(),
   busy: new Set(), queue: [], running: false, sdk: null,
-  get on() { return !!this.c.key; },
-  get model() { return AI_MODELS.find(m => m.id === this.c.model) || AI_MODELS[0]; },
+  get gemini() { return this.c.provider === 'gemini'; },
+  get on() { return this.gemini ? !!this.c.gkey : !!this.c.key; },
+  get name() { return this.gemini ? 'Gemini' : 'Claude'; },
+  get model() {
+    if (this.gemini) { const id = this.c.gmodel || 'gemini-flash-latest'; return {id, name: this.c.gname || geminiName(id), fallback: false}; }
+    return AI_MODELS.find(m => m.id === this.c.model) || AI_MODELS[0];
+  },
   keep() { try { localStorage.setItem(this.KEY, JSON.stringify(this.c)); } catch (e) {} },
   async client() {
     // SDK officiel chargé à la demande (version figée)
@@ -2149,7 +2160,15 @@ const AI = {
   },
   errMsg(e) {
     const st = e?.status, m = String(e?.message || '');
-    if (st === 401) return 'Clé API refusée : vérifie-la dans Paramètres › Claude';
+    if (e?.gemini) {
+      if (st === 429 || e.gstatus === 'RESOURCE_EXHAUSTED') return 'Limite de l’offre gratuite Gemini atteinte : réessaie plus tard (elle se recharge chaque jour)';
+      if (st === 400 && /api key|API_KEY/i.test(m) || st === 401 || st === 403) return 'Clé Gemini refusée : vérifie-la dans Paramètres › IA';
+      if (st === 404) return 'Modèle Gemini introuvable : choisis-en un autre dans Paramètres › IA';
+      if (st >= 500) return 'Service Gemini surchargé, réessaie plus tard';
+      if (!navigator.onLine || /fetch|network/i.test(m)) return 'Pas de connexion Internet';
+      return 'Gemini : demande impossible (' + (st || '') + ' ' + m.slice(0, 60) + ')';
+    }
+    if (st === 401) return 'Clé API refusée : vérifie-la dans Paramètres › IA';
     if (/credit|billing|balance/i.test(m)) return 'Crédit API épuisé (console.anthropic.com)';
     if (st === 429) return 'Trop de demandes, réessaie dans une minute';
     if (st === 529 || st >= 500) return 'Service Claude surchargé, réessaie plus tard';
@@ -2168,7 +2187,8 @@ function trackUsage(r, isPage) {
   const u = r?.usage || {}, pr = AI_PRICE[r?.model] || AI_PRICE[AI.model.id] || [4, 20];
   const inTok = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) * 1.25 + (u.cache_read_input_tokens || 0) * 0.1;
   const sp = aiSpend();
-  sp.usd += (inTok * pr[0] + (u.output_tokens || 0) * pr[1]) / 1e6; sp.calls++; if (isPage) sp.pages++;
+  if (!/^gemini/.test(r?.model || '')) sp.usd += (inTok * pr[0] + (u.output_tokens || 0) * pr[1]) / 1e6;
+  sp.calls++; if (isPage) sp.pages++;
   AI.c.spend = sp; AI.keep();
   const lim = AI.c.alert ?? 3;
   if (lim && sp.usd >= lim && !sp.warned) { sp.warned = true; AI.keep(); setTimeout(() => toast(`⚠️ Dépense Claude ce mois-ci : ~${fmtUsd(sp.usd)} (seuil ${fmtUsd(lim)})`), 2500); }
@@ -2176,12 +2196,45 @@ function trackUsage(r, isPage) {
 const fmtUsd = v => (v < 10 ? v.toFixed(2) : v.toFixed(0)).replace('.', ',') + ' $';
 // Appel unique à Claude : modèle de secours si besoin + compteur de dépense
 async function aiCall(params, isPage) {
+  if (AI.gemini) return geminiCall(params, isPage);
   const client = await AI.client(), m = AI_MODELS.find(x => x.id === params.model) || AI.model;
   const r = m.fallback
     ? await client.beta.messages.create({...params, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default'})
     : await client.messages.create(params);
   trackUsage(r, isPage);
   return r;
+}
+// Gemini (Google) : même demande, traduite pour l'API Gemini ; la réponse est remise au format de Claude
+async function geminiCall(p, isPage) {
+  const schema = p.output_config?.format?.schema;
+  const sys = (p.system || '') + (schema ? '\n\nFormat de la réponse : uniquement un objet JSON valide, sans texte autour ni balises ```, qui respecte exactement ce schéma JSON (tous les champs sont obligatoires) :\n' + JSON.stringify(schema) : '');
+  const parts = c => typeof c === 'string' ? [{text: c}] : c.map(b => b.type === 'image' ? {inlineData: {mimeType: b.source.media_type, data: b.source.data}} : {text: b.text});
+  const model = AI.model.id;
+  const body = {systemInstruction: {parts: [{text: sys}]}, contents: p.messages.map(m => ({role: m.role === 'assistant' ? 'model' : 'user', parts: parts(m.content)})),
+    generationConfig: {responseMimeType: 'application/json', maxOutputTokens: Math.min(65536, Math.max(16384, (p.max_tokens || 8000) * 2))}};
+  let res;
+  try { res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {method: 'POST', headers: {'Content-Type': 'application/json', 'x-goog-api-key': AI.c.gkey}, body: JSON.stringify(body)}); }
+  catch (e) { throw Object.assign(new Error('network'), {gemini: true}); }
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(j.error?.message || 'http ' + res.status), {status: res.status, gemini: true, gstatus: j.error?.status});
+  const cand = j.candidates?.[0], fr = cand?.finishReason || (j.promptFeedback?.blockReason ? 'SAFETY' : 'STOP');
+  const text = (cand?.content?.parts || []).filter(x => !x.thought).map(x => x.text || '').join('').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+  const um = j.usageMetadata || {};
+  const r = {model, stop_reason: fr === 'MAX_TOKENS' ? 'max_tokens' : /SAFETY|PROHIBITED|BLOCK|RECITATION|SPII/.test(fr) ? 'refusal' : 'end_turn',
+    content: [{type: 'text', text}], usage: {input_tokens: um.promptTokenCount || 0, output_tokens: (um.candidatesTokenCount || 0) + (um.thoughtsTokenCount || 0)}};
+  trackUsage(r, isPage);
+  return r;
+}
+async function geminiModels(key) {
+  const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000', {headers: {'x-goog-api-key': key}});
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(j.error?.message || 'http ' + res.status), {status: res.status, gemini: true, gstatus: j.error?.status});
+  const list = (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
+    .map(m => ({id: m.name.replace(/^models\//, ''), name: m.displayName || geminiName(m.name)}))
+    .filter(m => /^gemini/.test(m.id) && !/embed|tts|image|audio|live|vision|robotics|computer|native|exp|preview-tts|thinking-exp/i.test(m.id));
+  const ver = id => +((/gemini-(\d+(?:\.\d+)?)/.exec(id) || [0, 0])[1]);
+  const rank = id => (/latest/.test(id) ? 3 : 0) + (/flash/.test(id) && !/lite/.test(id) ? 2 : /pro/.test(id) ? 1 : 0) - (/preview/.test(id) ? 1 : 0);
+  return list.sort((a, b) => rank(b.id) - rank(a.id) || ver(b.id) - ver(a.id) || a.id.localeCompare(b.id));
 }
 const TX_SCHEMA = {
   type: 'object', additionalProperties: false, required: ['title', 'html', 'figures', 'unknown'],
@@ -2226,7 +2279,7 @@ function txContext(p) {
 }
 async function transcribe(p, modelId) {
   const blob = await Photos.get(p.id, 'img'); if (!blob) throw new Error('photo absente');
-  const client = await AI.client(), m = AI_MODELS.find(x => x.id === modelId) || AI.model;
+  const m = (!AI.gemini && AI_MODELS.find(x => x.id === modelId)) || AI.model;
   const params = {
     model: m.id, max_tokens: 16000,
     output_config: {effort: 'medium', format: {type: 'json_schema', schema: TX_SCHEMA}},
@@ -2238,7 +2291,7 @@ async function transcribe(p, modelId) {
   };
   // Si le modèle décline la demande, l'API la relance sur un modèle de secours (voir aiCall)
   const r = await aiCall(params, true);
-  if (r.stop_reason === 'refusal') throw Object.assign(new Error('refus'), {msg: 'Claude n’a pas pu transcrire cette page'});
+  if (r.stop_reason === 'refusal') throw Object.assign(new Error('refus'), {msg: AI.name + ' n’a pas pu transcrire cette page'});
   if (r.stop_reason === 'max_tokens') throw Object.assign(new Error('trop long'), {msg: 'Page trop longue à transcrire'});
   const txt = r.content.filter(b => b.type === 'text').map(b => b.text).join('');
   const out = JSON.parse(txt);
@@ -2365,7 +2418,7 @@ async function drawTxView(box, p, edit) {
   });
   const nGap = art.querySelectorAll('.gap').length;
   if (nGap && !edit) art.prepend(Object.assign(document.createElement('div'), {className: 'gapinfo', textContent: `✏️ ${plural(nGap, 'mot n’a pas pu être lu', 'mots n’ont pas pu être lus')} : touche les cases avec un « ? » pour les compléter.`}));
-  if (!edit) art.appendChild(Object.assign(document.createElement('div'), {className: 'src', textContent: p.tx.model === 'toi' ? `Écrit à la main le ${fmtDate(p.tx.date)}` : `Transcrit par Claude ${p.tx.model} le ${fmtDate(p.tx.date)}${p.tx.edited ? ' · corrigé le ' + fmtDate(p.tx.edited) : ''} · vérifie avec la photo en cas de doute`}));
+  if (!edit) art.appendChild(Object.assign(document.createElement('div'), {className: 'src', textContent: p.tx.model === 'toi' ? `Écrit à la main le ${fmtDate(p.tx.date)}` : `Transcrit par ${aiLabel(p.tx.model)} le ${fmtDate(p.tx.date)}${p.tx.edited ? ' · corrigé le ' + fmtDate(p.tx.edited) : ''} · vérifie avec la photo en cas de doute`}));
   box.innerHTML = ''; box.style.background = '#fff'; box.appendChild(art);
   if (edit) {
     art.contentEditable = 'true'; art.classList.add('editing'); art.spellcheck = true;
@@ -2385,7 +2438,7 @@ ACT.gapFix = async ({n}) => {
   const t = byId(S.topics, VW.topicId), p = t.photos[VW.i], u = (p.tx.unk || []).find(x => String(x.n) === String(n));
   openModal(`<h2>✏️ Mot à compléter</h2><p class="hint">Voici ce qui est écrit sur la photo. Tape le mot (ou les mots) correct.</p>
     <div class="gapimg" id="g-img"></div>
-    ${u?.guess ? `<button class="btn block" id="g-guess">Proposition de Claude : « ${esc(u.guess)} »</button>` : ''}
+    ${u?.guess ? `<button class="btn block" id="g-guess">Proposition de ${AI.name} : « ${esc(u.guess)} »</button>` : ''}
     <label class="field">Texte<input id="g-txt" value="" placeholder="Le mot lu sur la photo"></label>
     <div class="row"><button class="btn" data-close>Annuler</button><button class="btn primary" id="g-ok">Valider</button></div>
     <button class="btn ghost" id="g-del">Supprimer ce trou</button>`, async d => {
@@ -2407,27 +2460,57 @@ ACT.gapFix = async ({n}) => {
   });
 };
 ACT.aiSetup = () => {
-  const c = AI.c;
-  openModal(`<h2>✨ Claude (IA)</h2>
-    <p class="hint" style="font-size:.95rem">La clé API sert à toutes les fonctions ✨ de l’appli :</p><ul class="aifeat"><li>📷 Transcription des photos de cours</li><li>📌 L’essentiel du chapitre</li><li>✨ Fiches créées depuis le cours</li><li>📖 Mémo rempli automatiquement</li><li>📝 Contrôle blanc et sa correction</li></ul>
-    <p class="hint" style="font-size:.95rem">Il faut une clé API Anthropic (console.anthropic.com), indépendante de tout abonnement Claude : <a href="guide-claude.html">voir le guide pas à pas</a>. Elle reste uniquement sur ce téléphone.</p>
-    <label class="field">Clé API<input id="ai-key" type="password" autocomplete="off" placeholder="sk-ant-…" value="${esc(c.key || '')}"></label>
-    <div class="field">Modèle<div class="ai-models">${AI_MODELS.map(m => `<label><input type="radio" name="ai-m" value="${m.id}" ${m.id === AI.model.id ? 'checked' : ''}><span>${m.name}<small>${m.note}</small></span></label>`).join('')}</div></div>
-    <label class="toggle"><input type="checkbox" id="ai-auto" ${c.auto !== false ? 'checked' : ''}>Transcrire automatiquement les nouvelles photos de cours</label>
-    <div class="field">Me prévenir quand la dépense du mois dépasse<div class="seg" id="ai-al">${[1, 3, 5, 10, 0].map(v => `<button type="button" data-v="${v}" aria-pressed="${(c.alert ?? 3) === v}">${v ? v + ' $' : 'Jamais'}</button>`).join('')}</div></div>
-    <div class="row"><button class="btn" data-close>Annuler</button><button class="btn primary" id="ai-ok">Enregistrer</button></div>
-    ${c.key ? '<button class="btn ghost" id="ai-del">Retirer la clé de ce téléphone</button>' : ''}`, d => {
-    let alert = c.alert ?? 3;
-    $$('#ai-al button', d).forEach(b => b.onclick = () => { alert = +b.dataset.v; $$('#ai-al button', d).forEach(x => x.setAttribute('aria-pressed', x === b)); });
-    $('#ai-ok', d).onclick = async () => {
-      const key = $('#ai-key', d).value.trim(), model = $('input[name="ai-m"]:checked', d).value, auto = $('#ai-auto', d).checked;
-      if (!/^sk-ant-/.test(key)) return toast('La clé doit commencer par sk-ant-');
-      const btn = $('#ai-ok', d); btn.disabled = true; btn.textContent = 'Vérification…';
-      try { const prev = AI.c; AI.c = {...c, key, model, auto, alert}; const cl = await AI.client(); await cl.models.retrieve(model); AI.keep(); closeModal(); render(); toast('✨ Claude activé'); }
-      catch (e) { AI.c = c; btn.disabled = false; btn.textContent = 'Enregistrer'; toast(AI.errMsg(e)); }
-    };
-    const del = $('#ai-del', d); if (del) del.onclick = () => { AI.c = {}; AI.keep(); closeModal(); render(); toast('Clé retirée'); };
-  });
+  const c0 = AI.c, st = {provider: c0.provider || 'claude', key: c0.key || '', model: AI_MODELS.some(m => m.id === c0.model) ? c0.model : AI_MODELS[0].id, gkey: c0.gkey || '', gmodel: c0.gmodel || '', gname: c0.gname || '', gmodels: null, auto: c0.auto !== false, alert: c0.alert ?? 3};
+  const FEAT = `<ul class="aifeat"><li>📷 Transcription des photos de cours</li><li>📌 L’essentiel du chapitre</li><li>✨ Fiches créées depuis le cours</li><li>📖 Mémo rempli automatiquement</li><li>📝 Contrôle blanc et sa correction</li></ul>`;
+  const draw = () => {
+    const g = st.provider === 'gemini';
+    openModal(`<h2>✨ Intelligence artificielle</h2>
+      <p class="hint" style="font-size:.95rem">Une clé API sert à toutes les fonctions ✨ de l’appli :</p>${FEAT}
+      <div class="field">Service<div class="seg" id="ai-pv"><button type="button" data-p="claude" aria-pressed="${!g}">Claude · Anthropic</button><button type="button" data-p="gemini" aria-pressed="${g}">Gemini · Google</button></div></div>
+      ${g ? `<div class="aiwarn"><b>Gemini a une offre gratuite</b>, avec un nombre limité de demandes par jour. ⚠️ Sur l’offre gratuite, Google peut utiliser ce qui est envoyé (photos de cours, réponses) pour améliorer ses produits, et des personnes peuvent le relire. Avec la facturation activée chez Google, ce n’est plus le cas. <a href="guide-gemini.html">Guide pas à pas</a></div>
+        <label class="field">Clé API Gemini<input id="ai-gkey" type="password" autocomplete="off" placeholder="AIza…" value="${esc(st.gkey)}"></label>
+        ${st.gmodels ? `<div class="field">Modèle<div class="ai-models">${st.gmodels.slice(0, 6).map((m, i) => `<label><input type="radio" name="ai-gm" value="${m.id}" data-n="${esc(m.name)}" ${m.id === st.gmodel ? 'checked' : ''}><span>${esc(m.name)}<small>${i === 0 ? 'Conseillé : bon équilibre, quotas gratuits les plus larges' : /flash/.test(m.id) && !/lite/.test(m.id) ? 'Bon équilibre, quotas gratuits larges' : /lite/.test(m.id) ? 'Le plus rapide, moins précis sur l’écriture à la main' : /pro/.test(m.id) ? 'Le plus précis, quotas gratuits très réduits' : m.id}</small></span></label>`).join('')}</div></div>`
+          : `<p class="hint">Après « Vérifier », tu pourras choisir le modèle.</p>`}`
+      : `<p class="hint" style="font-size:.95rem">Il faut une clé API Anthropic (console.anthropic.com), indépendante de tout abonnement Claude : <a href="guide-claude.html">voir le guide pas à pas</a>.</p>
+        <label class="field">Clé API Claude<input id="ai-key" type="password" autocomplete="off" placeholder="sk-ant-…" value="${esc(st.key)}"></label>
+        <div class="field">Modèle<div class="ai-models">${AI_MODELS.map(m => `<label><input type="radio" name="ai-m" value="${m.id}" ${m.id === st.model ? 'checked' : ''}><span>${m.name}<small>${m.note}</small></span></label>`).join('')}</div></div>`}
+      <p class="hint">La clé reste uniquement sur ce téléphone.</p>
+      <label class="toggle"><input type="checkbox" id="ai-auto" ${st.auto ? 'checked' : ''}>Transcrire automatiquement les nouvelles photos de cours</label>
+      ${g ? '' : `<div class="field">Me prévenir quand la dépense du mois dépasse<div class="seg" id="ai-al">${[1, 3, 5, 10, 0].map(v => `<button type="button" data-v="${v}" aria-pressed="${st.alert === v}">${v ? v + ' $' : 'Jamais'}</button>`).join('')}</div></div>`}
+      <div class="row"><button class="btn" data-close>Annuler</button><button class="btn primary" id="ai-ok">${g && !st.gmodels ? 'Vérifier' : 'Enregistrer'}</button></div>
+      ${c0.key || c0.gkey ? '<button class="btn ghost" id="ai-del">Retirer les clés de ce téléphone</button>' : ''}`, d => {
+      const grab = () => {
+        st.auto = $('#ai-auto', d).checked;
+        if ($('#ai-key', d)) { st.key = $('#ai-key', d).value.trim(); st.model = $('input[name="ai-m"]:checked', d)?.value || st.model; }
+        if ($('#ai-gkey', d)) { const k = $('#ai-gkey', d).value.trim(); if (k !== st.gkey) { st.gkey = k; st.gmodels = null; } const r = $('input[name="ai-gm"]:checked', d); if (r) { st.gmodel = r.value; st.gname = r.dataset.n; } }
+      };
+      $$('#ai-pv button', d).forEach(b => b.onclick = () => { grab(); st.provider = b.dataset.p; draw(); });
+      $$('#ai-al button', d).forEach(b => b.onclick = () => { st.alert = +b.dataset.v; $$('#ai-al button', d).forEach(x => x.setAttribute('aria-pressed', x === b)); });
+      $('#ai-ok', d).onclick = async () => {
+        grab();
+        const btn = $('#ai-ok', d); btn.disabled = true; btn.textContent = 'Vérification…';
+        try {
+          if (st.provider === 'gemini') {
+            if (st.gkey.length < 20) throw Object.assign(new Error('clé'), {msg: 'Colle la clé API Gemini'});
+            if (!st.gmodels) {
+              st.gmodels = await geminiModels(st.gkey);
+              if (!st.gmodels.length) throw Object.assign(new Error('vide'), {msg: 'Aucun modèle Gemini disponible avec cette clé'});
+              if (!st.gmodels.some(m => m.id === st.gmodel)) { st.gmodel = st.gmodels[0].id; st.gname = st.gmodels[0].name; }
+              return draw();
+            }
+            AI.c = {...c0, provider: 'gemini', gkey: st.gkey, gmodel: st.gmodel, gname: st.gname, auto: st.auto};
+          } else {
+            if (!/^sk-ant-/.test(st.key)) throw Object.assign(new Error('clé'), {msg: 'La clé doit commencer par sk-ant-'});
+            AI.c = {...c0, provider: 'claude', key: st.key, model: st.model, auto: st.auto, alert: st.alert};
+            const cl = await AI.client(); await cl.models.retrieve(st.model);
+          }
+          AI.keep(); closeModal(); render(); toast(`✨ ${AI.name} activé`);
+        } catch (e) { AI.c = c0; btn.disabled = false; btn.textContent = st.provider === 'gemini' && !st.gmodels ? 'Vérifier' : 'Enregistrer'; toast(e.msg || AI.errMsg(e)); }
+      };
+      const del = $('#ai-del', d); if (del) del.onclick = () => { AI.c = {}; AI.keep(); closeModal(); render(); toast('Clés retirées'); };
+    });
+  };
+  draw();
 };
 
 /* ---------- Fiches proposées par Claude à partir du cours transcrit ---------- */
@@ -2467,17 +2550,17 @@ ACT.genCards = async ({id}) => {
   if (!pages.length) return toast('Transcris d’abord une page du cours');
   const missing = t.photos.length - pages.length;
   openModal(`<h2>✨ Fiches depuis le cours</h2><div id="gc-body" class="empty" style="padding:18px 0"><div class="art"><i></i><i></i><i>✨</i></div>
-    <p>Claude lit ${plural(pages.length, 'page transcrite', 'pages transcrites')} et prépare des fiches… (environ 30 s)${missing ? `<br><small>${plural(missing, 'page n’est', 'pages ne sont')} pas encore transcrite${missing > 1 ? 's' : ''} : elle${missing > 1 ? 's' : ''} ne ser${missing > 1 ? 'ont' : 'a'} pas utilisée${missing > 1 ? 's' : ''}.</small>` : ''}</p></div>
+    <p>${AI.name} lit ${plural(pages.length, 'page transcrite', 'pages transcrites')} et prépare des fiches… (environ 30 s)${missing ? `<br><small>${plural(missing, 'page n’est', 'pages ne sont')} pas encore transcrite${missing > 1 ? 's' : ''} : elle${missing > 1 ? 's' : ''} ne ser${missing > 1 ? 'ont' : 'a'} pas utilisée${missing > 1 ? 's' : ''}.</small>` : ''}</p></div>
     <button class="btn ghost" data-close>Annuler</button>`);
   const cancelled = () => !$('#gc-body');
   try {
     const course = pages.map((p, i) => `--- Page ${i + 1} ---\n${txToText(p)}`).join('\n\n');
     const have = cardsOf(id).map(c => '- ' + c.q).join('\n') || '(aucune)';
-    const client = await AI.client(), m = AI.model;
+    const m = AI.model;
     const params = {model: m.id, max_tokens: 16000, output_config: {effort: 'medium', format: {type: 'json_schema', schema: CARDS_SCHEMA}}, system: CARDS_SYSTEM,
       messages: [{role: 'user', content: `Matière : ${s.name}\nNiveau : ${ctx(t.id).y?.label || 'lycée'}\nSujet : ${t.name}\n\nQuestions déjà présentes :\n${have}\n\n<cours>\n${course}\n</cours>\n\nPrépare les fiches.`}]};
     const r = await aiCall(params);
-    if (r.stop_reason === 'refusal') throw Object.assign(new Error('refus'), {msg: 'Claude n’a pas pu préparer de fiches pour ce cours'});
+    if (r.stop_reason === 'refusal') throw Object.assign(new Error('refus'), {msg: AI.name + ' n’a pas pu préparer de fiches pour ce cours'});
     if (r.stop_reason === 'max_tokens') throw Object.assign(new Error('long'), {msg: 'Cours trop long : essaie avec moins de pages'});
     const list = (JSON.parse(r.content.filter(b => b.type === 'text').map(b => b.text).join('')).cards || [])
       .map(c => ({q: String(c.q || '').trim(), a: String(c.a || '').trim()})).filter(c => c.q && c.a);
@@ -2553,7 +2636,7 @@ ACT.examSetup = ({id, t}) => {
   let len = 'court';
   openModal(`<h2>📝 Contrôle blanc · ${esc(s.name)}</h2>
     ${draft ? `<button class="btn tinted block" id="ex-resume">▶ Reprendre le contrôle en cours</button>` : ''}
-    <p class="hint">Claude prépare un sujet sur 20 à partir de tes cours transcrits et de tes fiches, puis corrige ta copie.</p>
+    <p class="hint">${AI.name} prépare un sujet sur 20 à partir de tes cours transcrits et de tes fiches, puis corrige ta copie.</p>
     <div class="field">Chapitres<div class="exch">${tops.map(tp => `<label class="pick-row"><input type="checkbox" value="${tp.id}" ${sel.has(tp.id) ? 'checked' : ''}><span>${esc(tp.name)}</span><span class="muted" style="flex:none">${(tp.photos || []).filter(p => p.tx).length ? '📖 ' : ''}${countTopic(tp.id)}</span></label>`).join('')}</div></div>
     <div class="field">Durée<div class="seg" id="ex-len">${Object.entries(EXAM_LEN).map(([k, v]) => `<button data-k="${k}" aria-pressed="${k === len}">${v.label}</button>`).join('')}</div></div>
     <button class="btn primary big block" id="ex-go">✨ Préparer le sujet</button>
@@ -2569,7 +2652,7 @@ ACT.examSetup = ({id, t}) => {
 async function makeExam(sid, topicIds, len) {
   const s = byId(S.subjects, sid), y = byId(S.years, s.yearId), tops = topicIds.map(i => byId(S.topics, i)).filter(Boolean);
   openModal(`<h2>📝 Contrôle blanc</h2><div id="ex-body" class="empty" style="padding:18px 0"><div class="art"><i></i><i></i><i>📝</i></div>
-    <p>Claude prépare ton sujet… (30 s à 1 min)</p></div><button class="btn ghost" data-close>Annuler</button>`);
+    <p>${AI.name} prépare ton sujet… (30 s à 1 min)</p></div><button class="btn ghost" data-close>Annuler</button>`);
   const cancelled = () => !$('#ex-body');
   try {
     const chap = tops.map((t, i) => `${i + 1}. ${t.name}`).join('\n');
@@ -2578,7 +2661,7 @@ async function makeExam(sid, topicIds, len) {
     const params = {model: AI.model.id, max_tokens: 16000, output_config: {effort: 'medium', format: {type: 'json_schema', schema: EXAM_SCHEMA}}, system: EXAM_SYSTEM,
       messages: [{role: 'user', content: `Matière : ${s.name}\nNiveau : ${y?.label || 'lycée'}\nLongueur : ${EXAM_LEN[len].n}, environ ${EXAM_LEN[len].min} minutes.\n\nChapitres :\n${chap}\n\n<fiches>\n${cards}\n</fiches>\n\n<cours>\n${course}\n</cours>\n\nRédige le contrôle.`}]};
     const r = await aiCall(params);
-    if (r.stop_reason === 'refusal') throw Object.assign(new Error('refus'), {msg: 'Claude n’a pas pu préparer ce contrôle'});
+    if (r.stop_reason === 'refusal') throw Object.assign(new Error('refus'), {msg: AI.name + ' n’a pas pu préparer ce contrôle'});
     if (r.stop_reason === 'max_tokens') throw Object.assign(new Error('long'), {msg: 'Trop de contenu : choisis moins de chapitres'});
     const out = JSON.parse(r.content.filter(b => b.type === 'text').map(b => b.text).join(''));
     let qs = (out.questions || []).map(q => ({type: q.type, points: Math.max(0.5, +q.points || 1), question: String(q.question || '').trim(), expected: String(q.expected || '').trim(),
@@ -2602,7 +2685,7 @@ function viewExam() {
   const nAns = e.questions.filter((q, i) => ansOk(e.answers[i])).length;
   const head = done ? `<div class="result" style="padding-top:0"><div class="ring" style="--p:${e.note / 20 * 100};--rc:${e.note >= 15 ? 'var(--good)' : e.note >= 10 ? 'var(--warn)' : 'var(--bad)'}"><div><span>${fmtNote(e.note)}<small>sur 20</small></span></div></div>
       ${e.advice ? `<div class="panel exadv"><b>💬 L’avis du correcteur</b><p>${esc(e.advice)}</p></div>` : ''}${e.xp ? `<div class="gains"><span class="xpg">+${e.xp} XP</span></div>` : ''}</div>`
-    : `<p class="hint" style="font-size:.95rem">${esc(EXAM_LEN[e.len]?.label || '')} · sur 20 points. Réponds à toutes les questions, puis rends ta copie : les réponses écrites sont corrigées par Claude.</p>`;
+    : `<p class="hint" style="font-size:.95rem">${esc(EXAM_LEN[e.len]?.label || '')} · sur 20 points. Réponds à toutes les questions, puis rends ta copie : les réponses écrites sont corrigées par ${AI.name}.</p>`;
   app.innerHTML = `<div class="study" style="--c:${s.color};--on:${on}">${bar(e.title, null, {sub: s.emoji + ' ' + s.name + (done ? ' · corrigé' : ` · ${nAns}/${e.questions.length} répondues`), actions: `<button class="icon-btn" data-act="examQuit" aria-label="Fermer">${I.x}</button>`})}
   <div class="wrap">${head}
     ${e.questions.map((q, i) => examQ(e, q, i, done)).join('')}
@@ -2642,7 +2725,7 @@ ACT.examSubmit = async () => {
       const qcm = e.questions.map((q, i) => ({q, i})).filter(({q}) => q.type === 'qcm' || q.type === 'vf').map(({q, i}) => `Question ${i + 1} : ${e.grades[i].points ? 'juste' : 'fausse'} (${q.question.slice(0, 80)})`).join('\n');
       const r = await aiCall({model: AI.model.id, max_tokens: 8000, output_config: {effort: 'medium', format: {type: 'json_schema', schema: GRADE_SCHEMA}}, system: GRADE_SYSTEM,
         messages: [{role: 'user', content: `Matière : ${s.name} · Niveau : ${y2?.label || 'lycée'}\n\nQuestions déjà corrigées automatiquement (QCM, vrai/faux) :\n${qcm || '(aucune)'}\n\nQuestions à corriger (n = numéro de la question) :\n\n${copie}`}]});
-      if (r.stop_reason === 'refusal') throw Object.assign(new Error('refus'), {msg: 'Claude n’a pas pu corriger la copie'});
+      if (r.stop_reason === 'refusal') throw Object.assign(new Error('refus'), {msg: AI.name + ' n’a pas pu corriger la copie'});
       const out = JSON.parse(r.content.filter(b => b.type === 'text').map(b => b.text).join(''));
       for (const g of out.grades || []) { const i = (g.n | 0) - 1, q = e.questions[i]; if (q && !(q.type === 'qcm' || q.type === 'vf')) e.grades[i] = {points: Math.max(0, Math.min(q.points, Math.round((+g.points || 0) * 2) / 2)), comment: String(g.comment || '')}; }
       e.advice = String(out.advice || '');
@@ -2681,14 +2764,14 @@ async function makeEssentiel(id) {
   const t = byId(S.topics, id), {s, y} = ctx(id);
   if (!essOk(t)) return toast('Ajoute d’abord des fiches ou des pages de cours transcrites');
   openModal(`<h2>📌 L’essentiel du chapitre</h2><div id="es-body" class="empty" style="padding:18px 0"><div class="art"><i></i><i></i><i>📌</i></div>
-    <p>Claude lit ton cours et tes fiches et prépare la page à retenir… (30 s à 1 min)</p></div><button class="btn ghost" data-close>Annuler</button>`);
+    <p>${AI.name} lit ton cours et tes fiches et prépare la page à retenir… (30 s à 1 min)</p></div><button class="btn ghost" data-close>Annuler</button>`);
   const cancelled = () => !$('#es-body');
   try {
     const course = (t.photos || []).filter(p => p.tx).map((p, i) => `--- Page ${i + 1} ---\n${txToText(p)}`).join('\n\n') || '(aucun cours transcrit)';
     const cards = cardsOf(id).map(c => `- ${c.q.replace(/\n/g, ' ')} → ${c.a.replace(/\n/g, ' ')}`).join('\n') || '(aucune)';
     const r = await aiCall({model: AI.model.id, max_tokens: 16000, output_config: {effort: 'medium', format: {type: 'json_schema', schema: ESS_SCHEMA}}, system: ESS_SYSTEM,
       messages: [{role: 'user', content: `Matière : ${s.name}\nNiveau : ${y?.label || 'lycée'}\nChapitre : ${t.name}\n\n<fiches>\n${cards}\n</fiches>\n\n<cours>\n${course}\n</cours>\n\nÉcris l’essentiel du chapitre.`}]});
-    if (r.stop_reason === 'refusal') throw Object.assign(new Error('refus'), {msg: 'Claude n’a pas pu écrire l’essentiel'});
+    if (r.stop_reason === 'refusal') throw Object.assign(new Error('refus'), {msg: AI.name + ' n’a pas pu écrire l’essentiel'});
     if (r.stop_reason === 'max_tokens') throw Object.assign(new Error('long'), {msg: 'Chapitre trop long'});
     const o = JSON.parse(r.content.filter(b => b.type === 'text').map(b => b.text).join(''));
     const str = x => String(x || '').trim();
@@ -2712,11 +2795,11 @@ function viewEssentiel(id) {
     ${e.check.length ? `<section class="panel esec"><h2><span>✅</span>Je vérifie que je sais</h2><p class="hint">Réponds dans ta tête, puis touche la question pour voir la réponse.</p>
       ${e.check.map(c => `<details class="echk"><summary>${esc(c.q)}</summary><p>${esc(c.a)}</p></details>`).join('')}
       <button class="btn block" data-act="essToCards" data-id="${id}">${I.plus}Ajouter ces questions à mes fiches</button></section>` : ''}
-    <p class="hint" style="text-align:center">Écrit par Claude ${esc(e.model || '')} le ${fmtDate(e.date)} · vérifie avec ton cours en cas de doute</p>
+    <p class="hint" style="text-align:center">Écrit par ${esc(aiLabel(e.model))} le ${fmtDate(e.date)} · vérifie avec ton cours en cas de doute</p>
     ${AI.on ? `<button class="btn ghost block" data-act="essRedo" data-id="${id}">✨ Réécrire cette page</button>` : ''}
   </div>`;
 }
-ACT.essRedo = async ({id}) => { if (await confirmBox('Réécrire l’essentiel ?', 'Claude va relire ton cours et remplacer cette page.', 'Réécrire', false)) makeEssentiel(id); };
+ACT.essRedo = async ({id}) => { if (await confirmBox('Réécrire l’essentiel ?', AI.name + ' va relire ton cours et remplacer cette page.', 'Réécrire', false)) makeEssentiel(id); };
 ACT.essToCards = ({id}) => {
   const t = byId(S.topics, id), have = new Set(cardsOf(id).map(c => normTxt(c.q))), now = Date.now(); let n = 0;
   for (const c of t.essentiel.check) if (!have.has(normTxt(c.q))) { S.cards.push({id: uid(), topicId: id, q: c.q, a: c.a, created: now + n, stats: {ok: 0, ko: 0}}); n++; }
@@ -2870,12 +2953,13 @@ function viewBackup() {
     <div class="panel"><h2>🤝 Partage entre élèves</h2>
       <p class="hint">Envoie une matière ou un chapitre à un copain (fiches, Mémo, cours transcrits, photos) avec « Partager » dans la matière. Pour recevoir, importe le fichier reçu ici. Chacun garde sa propre progression, et la clé API n’est jamais partagée : un seul élève transcrit, les autres en profitent sans frais.</p>
       <button class="btn block" data-act="importPack">📥 Importer un paquet reçu</button></div>
-    <div class="panel"><h2>✨ Claude (IA)</h2>
-      ${AI.on ? (() => { const sp = aiSpend(), lim = AI.c.alert ?? 3; return `<div class="spend ${lim && sp.usd >= lim ? 'over' : ''}"><b>~${fmtUsd(sp.usd)}</b><span>dépensés ce mois-ci · ${plural(sp.pages, 'page transcrite', 'pages transcrites')}${sp.calls - sp.pages > 0 ? ' · ' + plural(sp.calls - sp.pages, 'autre demande', 'autres demandes') : ''}</span>${lim ? `<div class="mbar"><i style="width:${Math.min(100, sp.usd / lim * 100)}%"></i></div><small>Alerte à ${fmtUsd(lim)} · estimation faite sur ce téléphone, le montant exact est sur console.anthropic.com</small>` : '<small>Estimation faite sur ce téléphone, le montant exact est sur console.anthropic.com</small>'}</div>`; })() : ''}
-      <p class="hint" style="font-size:1rem">${AI.on ? `Activé avec Claude ${AI.model.name}${AI.c.auto !== false ? ' · photos transcrites automatiquement' : ''}.` : 'Avec une clé API Anthropic, Claude t’aide à réviser :'}</p>
+    <div class="panel"><h2>✨ Intelligence artificielle</h2>
+      ${AI.on && AI.gemini ? (() => { const sp = aiSpend(); return `<div class="spend"><b>${plural(sp.pages, 'page transcrite', 'pages transcrites')}</b><span>ce mois-ci avec Gemini${sp.calls - sp.pages > 0 ? ' · ' + plural(sp.calls - sp.pages, 'autre demande', 'autres demandes') : ''}</span><small>Gratuit dans la limite des quotas de l’offre gratuite de Google (ou facturé par Google si tu as activé la facturation).</small></div>`; })() : ''}
+      ${AI.on && !AI.gemini ? (() => { const sp = aiSpend(), lim = AI.c.alert ?? 3; return `<div class="spend ${lim && sp.usd >= lim ? 'over' : ''}"><b>~${fmtUsd(sp.usd)}</b><span>dépensés ce mois-ci · ${plural(sp.pages, 'page transcrite', 'pages transcrites')}${sp.calls - sp.pages > 0 ? ' · ' + plural(sp.calls - sp.pages, 'autre demande', 'autres demandes') : ''}</span>${lim ? `<div class="mbar"><i style="width:${Math.min(100, sp.usd / lim * 100)}%"></i></div><small>Alerte à ${fmtUsd(lim)} · estimation faite sur ce téléphone, le montant exact est sur console.anthropic.com</small>` : '<small>Estimation faite sur ce téléphone, le montant exact est sur console.anthropic.com</small>'}</div>`; })() : ''}
+      <p class="hint" style="font-size:1rem">${AI.on ? `Activé avec ${aiLabel(AI.model.name)}${AI.c.auto !== false ? ' · photos transcrites automatiquement' : ''}.` : 'Avec une clé API, l’intelligence artificielle t’aide à réviser : Claude (Anthropic, payant à l’usage, quelques euros par mois) ou Gemini (Google, avec une offre gratuite).'}</p>
       ${AI.on ? '' : `<ul class="aifeat"><li>📷 Transcription des photos de cours</li><li>📌 L’essentiel du chapitre</li><li>✨ Fiches créées depuis le cours</li><li>📖 Mémo rempli automatiquement</li><li>📝 Contrôle blanc et sa correction</li></ul>`}
       <p class="hint">Tout le reste de l’appli (révisions, jeux, Mémo, sauvegarde) fonctionne sans clé et sans frais.</p>
-      <a class="btn block" href="guide-claude.html">📘 Comment obtenir une clé ? (guide pour les parents)</a>
+      <div class="row"><a class="btn" href="guide-claude.html">📘 Guide clé Claude</a><a class="btn" href="guide-gemini.html">📗 Guide clé Gemini</a></div>
       <details class="price"><summary>💶 Combien ça coûte ? Exemple d’un mois de lycéen</summary>
         <p class="hint">Un mois où l’on utilise tout, avec Claude Sonnet 5.5 (le modèle conseillé) :</p>
         <table>
@@ -2886,7 +2970,7 @@ function viewBackup() {
           <tr><td>📝 8 contrôles blancs corrigés</td><td>0,25 $</td></tr>
           <tr class="tot"><td>Total du mois</td><td>≈ 2,40 $</td></tr>
         </table>
-        <p class="hint">Avec Opus 5.5 (plus précis) : environ le double, ~5 $. Avec Haiku 5.5 : quelques centimes, mais moins fiable sur l’écriture à la main. Ce sont des estimations : le coût réel dépend de la longueur des cours. Les révisions, les jeux et le reste de l’appli ne coûtent rien.</p>
+        <p class="hint">Avec Opus 5.5 (plus précis) : environ le double, ~5 $. Avec Haiku 5.5 : quelques centimes, mais moins fiable sur l’écriture à la main. Avec Gemini (offre gratuite de Google) : 0 €, dans la limite d’un nombre de demandes par jour. Ce sont des estimations : le coût réel dépend de la longueur des cours. Les révisions, les jeux et le reste de l’appli ne coûtent rien.</p>
       </details>
       <button class="btn block ${AI.on ? '' : 'primary'}" data-act="aiSetup">${AI.on ? 'Réglages' : 'Activer'}</button></div>
     <div class="panel"><h2>Tout effacer</h2><p class="hint">Supprime toutes les années, matières et fiches de ce téléphone.</p>
