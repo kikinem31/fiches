@@ -119,6 +119,9 @@ h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;line-height:1.1
 .cta small{color:#6A6690;font-weight:700}
 .chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .chips.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.chips.one{grid-template-columns:minmax(0,1fr)}
+.chips.one>* svg{background:linear-gradient(135deg,#8C8AA8,#5B6478)}
+.chips.one>*{flex-direction:row;justify-content:center;gap:10px}
 .chips>:nth-child(1) svg{background:linear-gradient(135deg,#FF5C8A,#FF8E3C)}
 .chips>:nth-child(3) svg{background:linear-gradient(135deg,#8C8AA8,#5B6478)}
 .mixtop{border:0;border-radius:22px;padding:16px 18px;display:flex;align-items:center;gap:14px;color:#fff;cursor:pointer;text-align:left;background:linear-gradient(135deg,#FF5C8A,#FF8E3C);box-shadow:0 10px 26px rgba(255,92,138,.35);width:100%}
@@ -894,7 +897,7 @@ function viewHome() {
     ${installEvt ? `<button class="banner" data-act="install" style="border:0;text-align:left;cursor:pointer;--warn:#6C4DFF">${I.install.replace('<svg', '<svg width="26" height="26"')}<span style="flex:1">Installer l’appli sur l’écran d’accueil</span></button>` : ''}
     ${needBackup ? `<div class="banner"><span style="flex:1">${S.lastBackup ? 'Ta dernière sauvegarde date du ' + fmtDate(S.lastBackup) + '.' : 'Tu n’as encore jamais sauvegardé tes fiches.'} Pense à en faire une.</span><a class="btn" href="#/backup">Sauvegarder</a></div>` : ''}
     ${Drive.on && Drive.m.needAuth && Drive.m.dirty ? `<div class="banner"><span style="flex:1">La sauvegarde Google Drive attend une reconnexion.</span><button class="btn" data-act="driveNow">Reconnecter</button></div>` : ''}
-    ${total ? `<div class="chips"><button data-act="mix">${I.mix}Révision mixte</button><a href="#/print">${I.print}Imprimer</a><a href="#/backup">${I.gear}Paramètres</a></div>` : ''}
+    ${total ? `<div class="chips"><button data-act="mix">${I.mix}Révision mixte</button><a href="#/print">${I.print}Imprimer</a><a href="#/backup">${I.gear}Paramètres</a></div>` : `<div class="chips one"><a href="#/backup">${I.gear}Paramètres</a></div>`}
     <div class="swap"><button data-act="sendPick" ${total ? '' : 'disabled'}><span>📤</span><b>Envoyer à un copain</b></button><button data-act="importPack"><span>📥</span><b>Recevoir d’un copain</b></button></div>
     </div><div class="hright">
     <div class="sec-title"><h2>Mes années</h2></div>
@@ -912,6 +915,7 @@ function viewHome() {
     <div class="empty"><div class="art"><i></i><i></i><i>?</i></div>
       <h2>Bienvenue !</h2><p>Commence par créer ton année scolaire, puis tes matières et tes sujets. Ensuite, ajoute tes fiches question / réponse.</p>
       <button class="btn primary big" data-act="newYear">${I.plus}Créer mon année ${schoolYear()}</button>
+      ${Drive.ready && !Drive.on ? `<button class="btn big" data-act="driveOn">☁️ J’ai déjà des fiches sur un autre appareil</button><p class="hint">Connecte le même compte Google que sur ton autre appareil : tes fiches arrivent ici automatiquement.</p>` : ''}
       <button class="btn ghost" data-act="demo">Essayer avec un exemple</button></div>`}
   </div></div>`;
 }
