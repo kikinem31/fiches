@@ -394,6 +394,14 @@ h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;line-height:1.1
 .aiwarn{background:color-mix(in srgb,var(--warn) 18%,var(--surface));border-radius:12px;padding:10px 12px;font-weight:600;font-size:.88rem;line-height:1.45}
 .aiwarn a{color:var(--accent);font-weight:800}
 
+.trash{display:flex;flex-direction:column;gap:8px;max-height:420px;overflow:auto}
+.trow{display:flex;align-items:center;gap:10px;background:var(--bg);border-radius:12px;padding:8px 10px}
+.trow .ti{font-size:1.3rem}
+.trow .tt2{flex:1;min-width:0;display:flex;flex-direction:column}
+.trow b{font-size:.92rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trow small{color:var(--muted);font-weight:700;font-size:.78rem}
+.trow .btn{min-height:38px;padding:6px 12px;font-size:.88rem}
+
 /* Tuiles matières */
 .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .tile{position:relative;border-radius:22px;padding:16px 14px 14px;min-height:132px;background:var(--c);color:var(--on);display:flex;flex-direction:column;justify-content:space-between;box-shadow:var(--shadow);overflow:hidden}
@@ -525,6 +533,7 @@ h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;line-height:1.1
 @keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
 /* Grand écran (ordinateur, tablette en paysage) : on quitte la colonne unique */
 .kbd{display:none}
+.hleft,.hright{display:flex;flex-direction:column;gap:18px;min-width:0}
 @media (min-width:900px){
   body{font-size:17px}
   .btn{min-height:52px;font-size:1.02rem;padding:13px 20px}
@@ -696,7 +705,7 @@ const DB = {
   keys() { return new Promise((res, rej) => { const q = this.db.transaction('kv').objectStore('kv').getAllKeys(); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); }
 };
 let S;
-const blank = () => ({v: 1, years: [], subjects: [], topics: [], cards: [], history: [], exams: [], prefs: {shuffle: false}, lastBackup: null});
+const blank = () => ({v: 1, years: [], subjects: [], topics: [], cards: [], history: [], exams: [], trash: [], prefs: {shuffle: false}, lastBackup: null});
 function normalize(s) {
   const b = blank();
   for (const k of Object.keys(b)) if (s[k] === undefined) s[k] = b[k];
@@ -778,11 +787,74 @@ async function loadState() {
   try { await DB.open(); S = await DB.get('state'); } catch (e) { console.warn('IndexedDB indisponible', e); }
   if (!S) { try { S = JSON.parse(localStorage.getItem('mes-fiches')); } catch (e) {} }
   S = normalize(S || blank());
+  seeState();
 }
+/* ---------- Corbeille (30 jours) ----------
+   À chaque enregistrement, on compare avec l'état précédent : tout ce qui a disparu (année, matière, chapitre, fiche)
+   part dans S.trash, regroupé sous son parent supprimé en même temps. Elle se synchronise comme le reste. */
+const TRASH_DAYS = 30, TCOL = ['years', 'subjects', 'topics', 'cards'];
+let SEEN = null;
+function seeState() { SEEN = Object.fromEntries(TCOL.map(k => [k, new Map((S[k] || []).map(x => [x.id, x]))])); }
+function trackDeletions() {
+  if (!SEEN) return seeState();
+  const now = Date.now(), gone = {};
+  for (const k of TCOL) { const ids = new Set((S[k] || []).map(x => x.id)); gone[k] = [...SEEN[k].values()].filter(x => !ids.has(x.id)); }
+  if (TCOL.some(k => gone[k].length)) {
+    const take = (k, f) => { const r = gone[k].filter(f); gone[k] = gone[k].filter(x => !f(x)); return r; };
+    const groups = [];
+    for (const y of gone.years) groups.push({type: 'year', root: y, years: [y], subjects: [], topics: [], cards: []});
+    for (const s2 of gone.subjects) { const g = groups.find(g => g.years.some(y => y.id === s2.yearId)); if (g) g.subjects.push(s2); else groups.push({type: 'subject', root: s2, years: [], subjects: [s2], topics: [], cards: []}); }
+    for (const t of gone.topics) { const g = groups.find(g => g.subjects.some(x => x.id === t.subjectId)); if (g) g.topics.push(t); else groups.push({type: 'topic', root: t, years: [], subjects: [], topics: [t], cards: []}); }
+    for (const c of gone.cards) { const g = groups.find(g => g.topics.some(x => x.id === c.topicId)); if (g) g.cards.push(c); else groups.push({type: 'card', root: c, years: [], subjects: [], topics: [], cards: [c]}); }
+    S.trash = S.trash || [];
+    const have = new Set(S.trash.map(e => e.id));
+    for (const g of groups) {
+      if (have.has(g.root.id)) continue;
+      const clone = a => JSON.parse(JSON.stringify(a));
+      S.trash.push({id: g.root.id, type: g.type, deleted: now, label: trashLabel(g), years: clone(g.years), subjects: clone(g.subjects), topics: clone(g.topics), cards: clone(g.cards)});
+    }
+  }
+  // on retire de la corbeille ce qui a été restauré (ici ou sur un autre appareil)
+  const alive = new Set(TCOL.flatMap(k => (S[k] || []).map(x => x.id)));
+  S.trash = (S.trash || []).filter(e => now - e.deleted < TRASH_DAYS * 864e5 && !alive.has(e.id));
+  seeState();
+}
+function trashLabel(g) {
+  const r = g.root;
+  if (g.type === 'year') return `${r.name}${r.label ? ' · ' + r.label : ''}`;
+  if (g.type === 'subject') return `${r.emoji || ''} ${r.name}`.trim();
+  if (g.type === 'topic') { const sb = byId(S.subjects, r.subjectId); return (sb ? sb.emoji + ' ' + sb.name + ' › ' : '') + r.name; }
+  const q = isMemo(r) ? memoTitle(r) + ' · ' + memoBody(r) : r.q;
+  return q.length > 90 ? q.slice(0, 88) + '…' : q;
+}
+function restoreTrash(id) {
+  const e = (S.trash || []).find(x => x.id === id); if (!e) return;
+  const parentOk = e.type === 'year' || (e.type === 'subject' ? byId(S.years, e.subjects[0].yearId) : e.type === 'topic' ? byId(S.subjects, e.topics[0].subjectId) : byId(S.topics, e.cards[0].topicId));
+  if (!parentOk) {
+    const pid = e.type === 'subject' ? e.subjects[0].yearId : e.type === 'topic' ? e.topics[0].subjectId : e.cards[0].topicId;
+    const pe = S.trash.find(x => [...x.years, ...x.subjects, ...x.topics].some(o => o.id === pid));
+    if (pe) restoreTrash(pe.id); else return toast('Son chapitre ou sa matière n’existe plus');
+  }
+  const now = Date.now();
+  for (const k of TCOL) { const ids = new Set(S[k].map(x => x.id)); for (const it of e[k] || []) if (!ids.has(it.id)) S[k].push({...it, edited: now}); }
+  S.trash = S.trash.filter(x => x.id !== id);
+  seeState(); save();
+}
+function trashPanel() {
+  const list = [...(S.trash || [])].sort((a, b) => b.deleted - a.deleted);
+  const icon = {year: '📅', subject: '📚', topic: '📂', card: '🗂️'}, what = e => e.type === 'card' ? (isMemo(e.cards[0]) ? 'Mémo' : 'Fiche') : e.type === 'topic' ? `Chapitre · ${plural(e.cards.length, 'fiche', 'fiches')}` : e.type === 'subject' ? `Matière · ${plural(e.cards.length, 'fiche', 'fiches')}` : `Année · ${plural(e.cards.length, 'fiche', 'fiches')}`;
+  return `<div class="panel"><h2>🗑️ Corbeille</h2>
+    <p class="hint">Ce que tu supprimes y reste ${TRASH_DAYS} jours, sur tous tes appareils synchronisés. Tu peux le restaurer à tout moment.</p>
+    ${list.length ? `<div class="trash">${list.slice(0, 40).map(e => `<div class="trow"><span class="ti">${icon[e.type]}</span><span class="tt2"><b>${esc(e.label)}</b><small>${what(e)} · supprimé le ${fmtDate(e.deleted)}</small></span><button class="btn" data-act="trashRestore" data-id="${e.id}">Restaurer</button></div>`).join('')}</div>
+      ${list.length > 40 ? `<p class="hint">… et ${list.length - 40} autres éléments plus anciens.</p>` : ''}
+      <button class="btn ghost" data-act="trashEmpty">Vider la corbeille</button>` : '<p class="hint">La corbeille est vide.</p>'}</div>`;
+}
+
 let saveTimer;
 function save() { clearTimeout(saveTimer); saveTimer = setTimeout(persist, 150); askPersist(); Drive.touch(); }
 async function persist() {
   clearTimeout(saveTimer);
+  try { trackDeletions(); } catch (e) { console.warn('corbeille', e); }
   let ok = false;
   try { if (DB.db) { await DB.put('state', S); ok = true; } } catch (e) { console.warn(e); }
   try { localStorage.setItem('mes-fiches', JSON.stringify(S)); ok = true; } catch (e) {}
@@ -838,6 +910,8 @@ function bar(title, back, {sub = '', actions = '', color} = {}) {
     <h1>${esc(title)}${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</h1>${actions}</div></header>`;
 }
 const ACT = {};
+ACT.trashRestore = ({id}) => { restoreTrash(id); render(); toast('♻️ Restauré'); };
+ACT.trashEmpty = async () => { if (await confirmBox('Vider la corbeille ?', 'Les éléments supprimés ne pourront plus être restaurés, sur aucun de tes appareils.', 'Vider')) { S.trash = []; seeState(); save(); render(); toast('Corbeille vidée'); } };
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
   if (!el) return;
@@ -2183,7 +2257,7 @@ async function viewerAct(a) {
 // Au démarrage : supprime les photos qui n'appartiennent plus à aucun sujet (sujet ou matière supprimés)
 async function cleanPhotos() {
   if (!DB.db) return;
-  const used = new Set(S.topics.flatMap(t => (t.photos || []).map(p => p.id)));
+  const used = new Set([...S.topics, ...(S.trash || []).flatMap(e => e.topics || [])].flatMap(t => (t.photos || []).map(p => p.id)));
   try { for (const k of await DB.keys()) { const m = /^(img|thm):(.+)$/.exec(k); if (m && !used.has(m[2])) await DB.del(k); } } catch (e) {}
 }
 
@@ -3045,6 +3119,7 @@ function viewBackup() {
         <p class="hint">Avec Opus 5.5 (plus précis) : environ le double, ~5 $. Avec Haiku 5.5 : quelques centimes, mais moins fiable sur l’écriture à la main. Avec Gemini (offre gratuite de Google) : 0 €, dans la limite d’un nombre de demandes par jour. Ce sont des estimations : le coût réel dépend de la longueur des cours. Les révisions, les jeux et le reste de l’appli ne coûtent rien.</p>
       </details>
       <button class="btn block ${AI.on ? '' : 'primary'}" data-act="aiSetup">${AI.on ? 'Réglages' : 'Activer'}</button></div>
+    ${trashPanel()}
     <div class="panel"><h2>Tout effacer</h2><p class="hint">Supprime toutes les années, matières et fiches de cet appareil.</p>
       <button class="btn bad" data-act="wipe">${I.trash}Tout effacer</button></div>
   </div>`;
@@ -3152,7 +3227,7 @@ function mergeTopics(L, B, R) {
 }
 function mergeState(L, B, R) {
   const out = {...L};
-  for (const k of ['years', 'subjects', 'cards', 'exams']) out[k] = merge3(L[k], B ? B[k] || [] : null, R[k], k === 'cards' ? pickCard : pickNewer);
+  for (const k of ['years', 'subjects', 'cards', 'exams', 'trash']) out[k] = merge3(L[k], B ? B[k] || [] : null, R[k], k === 'cards' ? pickCard : pickNewer);
   out.topics = mergeTopics(L.topics, B ? B.topics || [] : null, R.topics);
   // historique des révisions : union
   const hk = h => h.date + '|' + h.total + '|' + h.firstOk;
@@ -3335,11 +3410,18 @@ const Drive = {
           const obj = await this.download(this.m.fileId), R = obj?.data || obj;
           if (R && Array.isArray(R.cards) && Array.isArray(R.years)) {
             const before = jsk(S), merged = normalize(mergeState(S, await SYNC.getBase(), JSON.parse(JSON.stringify(R))));
+            // Garde-fou : un autre appareil supprime beaucoup de fiches d'un coup → on demande avant d'appliquer
+            const kept = new Set(merged.cards.map(c => c.id)), lost = S.cards.filter(c => !kept.has(c.id));
+            if (lost.length >= 10 || (lost.length >= 3 && lost.length > S.cards.length * .25)) {
+              const ok = await confirmBox('Supprimer ces fiches ?', `Un de tes autres appareils a supprimé ${plural(lost.length, 'fiche', 'fiches')} (sur ${S.cards.length}). Si c’est voulu, applique la suppression ici aussi (elles iront dans la corbeille). Sinon, garde-les : elles seront remises sur tous tes appareils.`, 'Supprimer ici aussi', true);
+              if (!ok) { const now = Date.now(); const mids = new Set(merged.cards.map(c => c.id)); for (const c of lost) if (!mids.has(c.id)) merged.cards.push({...c, edited: now}); for (const k of ['topics', 'subjects', 'years']) { const ids = new Set(merged[k].map(x => x.id)); for (const x of S[k]) if (!ids.has(x.id) && lost.some(c => k === 'topics' ? c.topicId === x.id : k === 'subjects' ? byId(S.topics, c.topicId)?.subjectId === x.id : byId(S.subjects, byId(S.topics, c.topicId)?.subjectId)?.yearId === x.id)) merged[k].push({...x, edited: now}); } this.m.dirty = true; }
+            }
             same = jsk(merged) === jsk(R);
             if (jsk(merged) !== before) { S = merged; pulled = true; }
             this.m.remoteMod = meta.modifiedTime;
           }
         } else if (meta && meta.modifiedTime === this.m.remoteMod && !wasDirty) same = true;
+        if (this.m.dirty) { same = false; this.m.dirty = false; }
       } else if (this.m.fileId && this.quiet) {
         // jamais d'envoi sans avoir d'abord récupéré les changements des autres appareils : on réessaie plus tard
         this.m.dirty = wasDirty; clearTimeout(this.timer); this.timer = setTimeout(() => this.sync(), 60e3); return;
@@ -3360,11 +3442,14 @@ const Drive = {
     } finally { this.busy = false; this.keep(); if (location.hash === '#/backup' && mroot.hidden) render(); }
   },
   // Jeton expiré et modifications en attente : on profite du prochain appui (hors révision) pour le renouveler.
+  // Au premier appui où il reste moins de 15 min d'accès (ou plus du tout), on le renouvelle :
+  // la fenêtre Google s'ouvre et se ferme seule. Ainsi l'accès ne s'interrompt pas tant qu'on utilise l'appli.
+  tokLeft() { this.validTok(); return this.tok ? this.tok.exp - Date.now() : 0; },
   async onTap() {
-    if (!this.on || !(this.m.dirty || this.pullDue) || this.validTok() || this.busy) return;
-    if ((location.hash || '').startsWith('#/study') || Date.now() - this.lastAsk < 5 * 60e3 || !window.google?.accounts?.oauth2) return;
-    this.lastAsk = Date.now();
-    try { await this.auth(false); this.sync(true); } catch (e) {}
+    if (!this.on || this.busy || this.renewing || this.tokLeft() > 15 * 60e3) return;
+    if (Date.now() - this.lastAsk < 2 * 60e3 || !window.google?.accounts?.oauth2) return;
+    this.lastAsk = Date.now(); this.renewing = true;
+    try { await this.auth(false); if (this.m.dirty || this.pullDue || this.m.needAuth) this.sync(true); else this.lastPull = 0; } catch (e) {} finally { this.renewing = false; }
   },
   panel() {
     const h = '<h3>☁️ Google Drive · automatique</h3>';
