@@ -2101,7 +2101,7 @@ async function loadThumbs(t) {
 ACT.readCourse = ({id}) => { const t = byId(S.topics, id); VWMODE = t.photos.some(p => p.tx) ? 'text' : 'photo'; openViewer(id, 0); };
 ACT.txAll = async ({id}) => {
   const t = byId(S.topics, id), ids = t.photos.filter(p => !p.tx && !AI.busy.has(p.id)).map(p => p.id); if (!ids.length) return;
-  if (!await costOk('Transcrire le cours ?', `Transcrire ${plural(ids.length, 'page', 'pages')}`, 2.5 * ids.length)) return;
+  if (!await costOk('Transcrire le cours ?', `Transcrire ${plural(ids.length, 'page', 'pages')}`, 3.5 * ids.length)) return;
   queueTx(id, ids); toast('✨ Transcription en cours…');
 };
 ACT.phCam = () => $('#ph-cam')?.click();
@@ -2120,7 +2120,7 @@ async function addPhotos(topicId, files) {
   if (!n) return toast('Impossible de lire cette image');
   const auto = AI.on && AI.c.auto !== false;
   toast(plural(n, 'page ajoutée', 'pages ajoutées') + ' au cours');
-  if (auto && await costOk('Transcrire maintenant ?', `Transcrire ${n > 1 ? `les ${n} pages ajoutées` : 'la page ajoutée'}`, 2.5 * n)) { toast('✨ Transcription en cours…'); queueTx(topicId, t.photos.slice(-n).map(p => p.id)); }
+  if (auto && await costOk('Transcrire maintenant ?', `Transcrire ${n > 1 ? `les ${n} pages ajoutées` : 'la page ajoutée'}`, 3.5 * n)) { toast('✨ Transcription en cours…'); queueTx(topicId, t.photos.slice(-n).map(p => p.id)); }
 }
 
 /* Visionneuse plein écran : pincer ou double-toucher pour zoomer, glisser pour changer de page */
@@ -2233,7 +2233,7 @@ async function viewerAct(a) {
     VWEDIT = false; save(); toast('Texte enregistré'); return drawViewer();
   }
   if (a === 'mphoto' || a === 'mtext') { VWMODE = a === 'mtext' ? 'text' : 'photo'; return drawViewer(); }
-  if (a === 'tx') { const keep = VW; if (!await costOk('Transcrire cette page ?', 'Transcrire une page', 2.5)) return; VWMODE = 'text'; queueTx(keep.topicId, [p.id]); return drawViewer(); }
+  if (a === 'tx') { const keep = VW; if (!await costOk('Transcrire cette page ?', 'Transcrire une page', 3.5)) return; VWMODE = 'text'; queueTx(keep.topicId, [p.id]); return drawViewer(); }
   if (VWEDIT && (a === 'prev' || a === 'next' || a === 'mphoto' || a === 'more')) return toast('Enregistre ou annule d’abord tes modifications');
   if (a === 'prev' && VW.i > 0) { VW.i--; return drawViewer(); }
   if (a === 'next' && VW.i < ph.length - 1) { VW.i++; return drawViewer(); }
@@ -2252,8 +2252,8 @@ async function viewerAct(a) {
     menu('Page ' + (VW.i + 1), [
       ...(VW.i > 0 ? [{label: 'Déplacer avant', icon: I.back, run: () => moveTo(keep.i - 1)}] : []),
       ...(VW.i < ph.length - 1 ? [{label: 'Déplacer après', icon: I.next, run: () => moveTo(keep.i + 1)}] : []),
-      ...(AI.on && p.tx && !AI.busy.has(p.id) ? [{label: '✨ Retranscrire cette page', icon: I.rotate, run: async () => { if (!await costOk('Retranscrire cette page ?', 'Retranscrire une page', 2.5)) return; VWMODE = 'text'; queueTx(keep.topicId, [p.id]); drawViewer(); }}] : []),
-      ...(AI.on && !AI.busy.has(p.id) && !AI.gemini && AI.model.id !== 'claude-opus-5-5' ? [{label: '✨ Retranscrire avec Opus 5.5 (plus précis)', icon: I.rotate, run: async () => { if (!await costOk('Retranscrire avec Opus ?', 'Retranscrire une page', 2.5, 'claude-opus-5-5')) return; VWMODE = 'text'; queueTx(keep.topicId, [p.id], 'claude-opus-5-5'); drawViewer(); }}] : []),
+      ...(AI.on && p.tx && !AI.busy.has(p.id) ? [{label: '✨ Retranscrire cette page', icon: I.rotate, run: async () => { if (!await costOk('Retranscrire cette page ?', 'Retranscrire une page', 3.5)) return; VWMODE = 'text'; queueTx(keep.topicId, [p.id]); drawViewer(); }}] : []),
+      ...(AI.on && !AI.busy.has(p.id) && !AI.gemini && AI.model.id !== 'claude-opus-5-5' ? [{label: '✨ Retranscrire avec Opus 5.5 (plus précis)', icon: I.rotate, run: async () => { if (!await costOk('Retranscrire avec Opus ?', 'Retranscrire une page', 3.5, 'claude-opus-5-5')) return; VWMODE = 'text'; queueTx(keep.topicId, [p.id], 'claude-opus-5-5'); drawViewer(); }}] : []),
       {label: 'Supprimer cette page', icon: I.trash, danger: true, run: async () => {
         if (!await confirmBox('Supprimer cette page ?', 'La photo sera effacée du cours.')) return;
         ph.splice(keep.i, 1); Photos.forget(p.id); try { await DB.del('img:' + p.id); await DB.del('thm:' + p.id); } catch (e) {}
@@ -2276,9 +2276,9 @@ async function cleanPhotos() {
    Résultat stocké dans la page : p.tx = {html, figs:[{n,x,y,w,h,caption}], model, date}. Les schémas ne
    sont pas des fichiers : ils sont redécoupés dans la photo à l'affichage. */
 const AI_MODELS = [
-  {id: 'claude-sonnet-5-5', name: 'Sonnet 5.5', note: 'Recommandé · très bon sur l’écriture à la main · ~2,5 centimes la page', fallback: true},
-  {id: 'claude-opus-5-5', name: 'Opus 5.5', note: 'Le plus précis · ~5 centimes la page', fallback: true},
-  {id: 'claude-haiku-5-5', name: 'Haiku 5.5', note: 'Le moins cher (~0,1 centime) · moins fiable sur l’écriture à la main', fallback: false}
+  {id: 'claude-sonnet-5-5', name: 'Sonnet 5.5', note: 'Recommandé · très bon sur l’écriture à la main · ~3,5 centimes la page', fallback: true},
+  {id: 'claude-opus-5-5', name: 'Opus 5.5', note: 'Le plus précis · ~7 centimes la page', fallback: true},
+  {id: 'claude-haiku-5-5', name: 'Haiku 5.5', note: 'Le moins cher (~0,2 centime) · moins fiable sur l’écriture à la main', fallback: false}
 ];
 // « gemini-2.5-flash » → « Gemini 2.5 Flash »
 const geminiName = id => String(id).replace(/^models\//, '').split('-').map(w => /^\d/.test(w) ? w : w[0].toUpperCase() + w.slice(1)).join(' ').replace(/ Latest$/, '');
@@ -3134,14 +3134,14 @@ function viewBackup() {
       <details class="price"><summary>💶 Combien ça coûte ? Exemple d’un mois de lycéen</summary>
         <p class="hint">Un mois où l’on utilise tout, avec Claude Sonnet 5.5 (le modèle conseillé) :</p>
         <table>
-          <tr><td>📷 60 pages de cours transcrites <small>(~15 par semaine)</small></td><td>1,50 $</td></tr>
+          <tr><td>📷 60 pages de cours transcrites <small>(~15 par semaine)</small></td><td>2,10 $</td></tr>
           <tr><td>📌 15 « essentiels » de chapitre</td><td>0,25 $</td></tr>
           <tr><td>✨ 15 lots de fiches créées depuis le cours</td><td>0,10 $</td></tr>
           <tr><td>📖 Mémo rempli 2 fois dans 8 matières</td><td>0,30 $</td></tr>
           <tr><td>📝 8 contrôles blancs corrigés</td><td>0,25 $</td></tr>
-          <tr class="tot"><td>Total du mois</td><td>≈ 2,40 $</td></tr>
+          <tr class="tot"><td>Total du mois</td><td>≈ 3,00 $</td></tr>
         </table>
-        <p class="hint">Avec Opus 5.5 (plus précis) : environ le double, ~5 $. Avec Haiku 5.5 : quelques centimes, mais moins fiable sur l’écriture à la main. Avec Gemini (offre gratuite de Google) : 0 €, dans la limite d’un nombre de demandes par jour. Ce sont des estimations : le coût réel dépend de la longueur des cours. Les révisions, les jeux et le reste de l’appli ne coûtent rien.</p>
+        <p class="hint">Avec Opus 5.5 (plus précis) : environ le double, ~6 $. Avec Haiku 5.5 : quelques centimes, mais moins fiable sur l’écriture à la main. Avec Gemini (offre gratuite de Google) : 0 €, dans la limite d’un nombre de demandes par jour. Ce sont des estimations : le coût réel dépend de la longueur des cours. Les révisions, les jeux et le reste de l’appli ne coûtent rien.</p>
       </details>
       <button class="btn block ${AI.on ? '' : 'primary'}" data-act="aiSetup">${AI.on ? 'Réglages' : 'Activer'}</button></div>
     ${trashPanel()}
