@@ -920,8 +920,10 @@ function viewYear(id) {
       <button class="icon-btn more" data-act="subjectMenu" data-id="${s.id}" aria-label="Options">${I.more}</button></a>`).join('')}
       <button class="tile addtile" data-act="newSubject" data-id="${id}">${I.plus.replace('<svg', '<svg width="28" height="28"')}Matière</button>
     </div>
+    <button class="add" data-act="importPackY" data-id="${id}">📥 Importer un paquet reçu d’un copain</button>
   </div>`;
 }
+ACT.importPackY = ({id}) => { const i = Object.assign(document.createElement('input'), {type: 'file', accept: '.json,application/json'}); i.onchange = async () => { const f = i.files[0]; if (!f) return; try { const o = JSON.parse(await f.text()); if (o?.app === 'mes-fiches-pack') return offerPack(o, id); } catch (e) {} toast('Ce fichier n’est pas un paquet Mes Fiches'); }; i.click(); };
 ACT.mixYear = ({id}) => openMix(topicIdsOfYear(id).filter(t => countTopic(t)), id);
 ACT.newSubject = ({id}) => subjectForm(id);
 function subjectForm(yearId, s) {
@@ -952,6 +954,7 @@ ACT.subjectMenu = ({id}) => {
   menu(s.emoji + ' ' + s.name, [
     {label: 'Modifier', icon: I.edit, run: () => subjectForm(s.yearId, s)},
     {label: 'Imprimer la matière', icon: I.print, run: () => openPrint(topicIdsOfSubject(id))},
+    {label: 'Partager la matière', icon: I.upload, run: () => shareForm(id)},
     {label: 'Supprimer', icon: I.trash, danger: true, run: async () => {
       if (await confirmBox('Supprimer ' + s.name + ' ?', `Ses ${plural(topicsOf(id).length, 'sujet', 'sujets')} et ${plural(countSubject(id), 'fiche', 'fiches')} seront effacés.`)) {
         const tids = topicIdsOfSubject(id);
@@ -977,7 +980,8 @@ function viewSubject(id) {
       <button class="icon-btn" data-act="topicMenu" data-id="${t.id}" aria-label="Options">${I.more}</button></div>`; }).join('')}</div>
     ${tops.length ? '' : '<p class="hint" style="font-size:1rem">Crée un sujet pour chaque chapitre ou leçon, par exemple « La Révolution française ».</p>'}
     <button class="add" data-act="newTopic" data-id="${id}">${I.plus}Nouveau sujet</button>
-    ${countSubject(id) ? `<div class="row"><button class="btn tinted" data-act="mixSubject" data-id="${id}">${I.mix}Réviser toute la matière</button><button class="btn" data-act="printSubject" data-id="${id}">${I.print}Imprimer</button></div>` : ''}
+    ${countSubject(id) ? `<div class="row"><button class="btn tinted" data-act="mixSubject" data-id="${id}">${I.mix}Réviser toute la matière</button><button class="btn" data-act="printSubject" data-id="${id}">${I.print}Imprimer</button></div>
+      <button class="btn block" data-act="shareSubject" data-id="${id}">🤝 Partager avec un copain</button>` : ''}
   </div>`;
 }
 ACT.mixSubject = ({id}) => openMix(topicIdsOfSubject(id));
@@ -1002,6 +1006,7 @@ ACT.topicMenu = ({id}) => {
     {label: 'Renommer', icon: I.edit, run: () => topicForm(t.subjectId, t)},
     {label: 'Imprimer ce sujet', icon: I.print, run: () => openPrint([id])},
     {label: 'Importer plusieurs fiches', icon: I.upload, run: () => bulkForm(id)},
+    {label: 'Partager ce chapitre', icon: I.upload, run: () => shareForm(t.subjectId, id)},
     {label: 'Supprimer', icon: I.trash, danger: true, run: async () => {
       if (await confirmBox('Supprimer « ' + t.name + ' » ?', `Ses ${plural(countTopic(id), 'fiche', 'fiches')} seront effacées.`)) {
         S.cards = S.cards.filter(c => c.topicId !== id); S.topics = S.topics.filter(x => x.id !== id); save(); go('/s/' + t.subjectId); toast('Sujet supprimé');
@@ -2719,6 +2724,115 @@ ACT.printEss = ({id}) => {
 };
 window.addEventListener('afterprint', () => { if ($('#print-area .ess-print')) $('#print-area').innerHTML = ''; });
 
+/* ---------- Partage entre élèves : paquet d'une matière ou de chapitres ----------
+   Un paquet (.json, app: 'mes-fiches-pack') contient les fiches, le Mémo, les cours transcrits, L'essentiel
+   et, en option, les photos. Jamais les scores, la progression, les contrôles ni la clé API.
+   À l'import, la matière et les chapitres sont rapprochés par leur nom, et rien n'est ajouté deux fois. */
+const CARD_FIELDS = ['q', 'a', 'kind', 'date', 'sort', 'event', 'term', 'def', 'name', 'formula', 'vars', 'statement', 'langs'];
+const blobToDataUrl = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(b); });
+const cardKey = c => c.kind ? c.kind + '|' + normTxt(c.kind === 'date' ? c.date + ' ' + c.event : memoTitle(c)) : 'qa|' + normTxt(c.q) + '|' + normTxt(c.a);
+function shareForm(sid, onlyTopic) {
+  const s = byId(S.subjects, sid), tops = topicsOf(sid).filter(t => countTopic(t.id) || (t.photos || []).length || t.essentiel);
+  if (!tops.length) return toast('Rien à partager pour l’instant dans cette matière');
+  const sel = new Set(onlyTopic ? [onlyTopic] : tops.map(t => t.id));
+  let photos = true;
+  const size = () => { const n = tops.filter(t => sel.has(t.id)).reduce((k, t) => k + (t.photos || []).length, 0); return photos && n ? `~${Math.max(1, Math.round(n * .33))} Mo avec ${plural(n, 'photo', 'photos')}` : 'fichier léger (sans photos)'; };
+  openModal(`<h2>🤝 Partager · ${esc(s.emoji + ' ' + s.name)}</h2>
+    <p class="hint">Crée un fichier à envoyer à un copain (WhatsApp, mail, Drive…). Il l’ouvre dans son appli avec « Importer un paquet ». Tes scores et ta clé API ne sont jamais partagés.</p>
+    <div class="field">Chapitres<div class="exch">${tops.map(t => `<label class="pick-row"><input type="checkbox" value="${t.id}" ${sel.has(t.id) ? 'checked' : ''}><span>${esc(t.name)}</span><span class="muted" style="flex:none">${countTopic(t.id)}${(t.photos || []).length ? ' · 📷' + t.photos.length : ''}</span></label>`).join('')}</div></div>
+    <label class="toggle"><input type="checkbox" id="sh-ph" checked>Inclure les photos du cours</label>
+    <p class="hint" id="sh-size">${size()}</p>
+    <button class="btn primary big block" id="sh-go">${I.upload}Partager</button>
+    <button class="btn ghost" data-close>Annuler</button>`, d => {
+    const upd = () => { $('#sh-size', d).textContent = size(); $('#sh-go', d).disabled = !sel.size; };
+    $$('.exch input', d).forEach(i => i.onchange = () => { i.checked ? sel.add(i.value) : sel.delete(i.value); upd(); });
+    $('#sh-ph', d).onchange = e => { photos = e.target.checked; upd(); };
+    $('#sh-go', d).onclick = async () => {
+      const b = $('#sh-go', d); b.disabled = true; b.textContent = 'Préparation…';
+      try { await sendPack(s, tops.filter(t => sel.has(t.id)), photos); closeModal(); }
+      catch (e) { console.warn(e); if (e.name !== 'AbortError') toast('Partage impossible'); b.disabled = false; b.innerHTML = I.upload + 'Partager'; }
+    };
+  });
+}
+async function sendPack(s, tops, withPhotos) {
+  const y = byId(S.years, s.yearId);
+  const pack = {app: 'mes-fiches-pack', version: 1, created: new Date().toISOString(), level: y?.label || '',
+    subject: {name: s.name, emoji: s.emoji, color: s.color, lang: s.lang},
+    topics: []};
+  let nPh = 0;
+  for (const t of tops) {
+    const pt = {name: t.name, essentiel: t.essentiel || null, cards: cardsOf(t.id).map(c => { const o = {src: c.src || c.id}; for (const f of CARD_FIELDS) if (c[f] !== undefined) o[f] = c[f]; return o; }), photos: []};
+    for (const p of t.photos || []) {
+      const o = {src: p.src || p.id, w: p.w, h: p.h, tx: p.tx || null};
+      if (withPhotos) { const b = await Photos.get(p.id, 'img'); if (b) { o.img = await blobToDataUrl(b); nPh++; } }
+      if (o.img || o.tx) pt.photos.push(o);
+    }
+    pack.topics.push(pt);
+  }
+  const nCards = pack.topics.reduce((k, t) => k + t.cards.length, 0);
+  const name = `Mes Fiches - ${s.name}${tops.length === 1 ? ' - ' + tops[0].name : ''}.json`.replace(/[\\/:*?"<>|]/g, '-');
+  const file = new File([JSON.stringify(pack)], name, {type: 'application/json'});
+  const msg = `${s.emoji} ${s.name} : ${plural(nCards, 'fiche', 'fiches')}${nPh ? ', ' + plural(nPh, 'page de cours', 'pages de cours') : ''}. À ouvrir dans Mes Fiches › Importer un paquet. https://kikinem31.github.io/fiches/`;
+  if (navigator.canShare && navigator.canShare({files: [file]})) {
+    await navigator.share({files: [file], title: 'Mes Fiches · ' + s.name, text: msg});
+    toast('📤 Paquet partagé');
+  } else {
+    const url = URL.createObjectURL(file), a = document.createElement('a');
+    a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+    toast('📥 Paquet téléchargé : envoie le fichier à ton copain');
+  }
+}
+ACT.shareSubject = ({id}) => shareForm(id);
+ACT.shareTopic = ({id}) => shareForm(byId(S.topics, id).subjectId, id);
+ACT.importPack = () => { const i = Object.assign(document.createElement('input'), {type: 'file', accept: '.json,application/json'}); i.onchange = () => { const f = i.files[0]; if (f) importFile(f); }; i.click(); };
+function offerPack(pack, yearId) {
+  const ps = pack.subject || {}, tps = pack.topics || [];
+  const nC = tps.reduce((k, t) => k + (t.cards || []).length, 0), nP = tps.reduce((k, t) => k + (t.photos || []).length, 0), nI = tps.reduce((k, t) => k + (t.photos || []).filter(p => p.img).length, 0);
+  const years = yearsSorted();
+  openModal(`<h2>📥 Paquet reçu</h2>
+    <div class="savestat"><b>${esc((ps.emoji || '📚') + ' ' + (ps.name || 'Matière'))}</b><span class="muted">${plural(tps.length, 'chapitre', 'chapitres')} · ${plural(nC, 'fiche', 'fiches')}${nP ? ` · ${plural(nP, 'page de cours', 'pages de cours')}${nI < nP ? ' (texte seul pour ' + (nP - nI) + ')' : ''}` : ''}${pack.level ? ' · ' + esc(pack.level) : ''}</span>
+      <span class="muted">${tps.map(t => esc(t.name)).join(' · ')}</span></div>
+    ${years.length ? `<label class="field">Ranger dans l’année<select id="pk-y">${years.map(y => `<option value="${y.id}" ${y.id === (yearId || curYear()?.id) ? 'selected' : ''}>${esc(y.name)}${y.label ? ' · ' + esc(y.label) : ''}</option>`).join('')}</select></label>` : '<p class="hint">Ton année scolaire sera créée automatiquement.</p>'}
+    <p class="hint">Si tu as déjà cette matière ou ces chapitres (même nom), le paquet les complète : rien n’est ajouté deux fois et ta progression est gardée.</p>
+    <button class="btn primary big block" id="pk-ok">Importer</button><button class="btn ghost" data-close>Annuler</button>`, d => {
+    $('#pk-ok', d).onclick = async () => { const b = $('#pk-ok', d); b.disabled = true; b.textContent = 'Import…'; try { await importPack(pack, $('#pk-y', d)?.value); } catch (e) { console.warn(e); toast('Import impossible'); } closeModal(); };
+  });
+}
+async function importPack(pack, yearId) {
+  let y = byId(S.years, yearId) || curYear();
+  if (!y) { y = {id: uid(), name: schoolYear(), label: pack.level || '', color: '#6C4DFF', created: Date.now()}; S.years.push(y); }
+  const ps = pack.subject || {};
+  let s = subjectsOf(y.id).find(x => normTxt(x.name) === normTxt(ps.name || ''));
+  if (!s) { s = {id: uid(), yearId: y.id, name: String(ps.name || 'Matière').slice(0, 60), emoji: String(ps.emoji || '📚').slice(0, 8), color: /^#[0-9a-f]{6}$/i.test(ps.color || '') ? ps.color : '#6C4DFF', created: Date.now()}; if (typeof ps.lang === 'string') s.lang = ps.lang; S.subjects.push(s); }
+  let nC = 0, nP = 0; const now = Date.now();
+  for (const pt of pack.topics || []) {
+    let t = topicsOf(s.id).find(x => normTxt(x.name) === normTxt(pt.name || ''));
+    if (!t) { t = {id: uid(), subjectId: s.id, name: String(pt.name || 'Chapitre').slice(0, 80), created: now + nC}; S.topics.push(t); }
+    const have = cardsOf(t.id), srcs = new Set(have.map(c => c.src || c.id)), keys = new Set(have.map(cardKey));
+    for (const pc of pt.cards || []) {
+      const c = {id: uid(), topicId: t.id, created: now + nC, stats: {ok: 0, ko: 0}, src: String(pc.src || '')};
+      for (const f of CARD_FIELDS) if (pc[f] !== undefined) c[f] = typeof pc[f] === 'string' ? pc[f].slice(0, 5000) : pc[f];
+      if (!c.q || !c.a || (c.src && srcs.has(c.src)) || keys.has(cardKey(c))) continue;
+      if (c.kind && !MEMO[c.kind]) delete c.kind;
+      srcs.add(c.src); keys.add(cardKey(c)); S.cards.push(c); nC++;
+    }
+    t.photos = t.photos || [];
+    const psrc = new Set(t.photos.map(p => p.src || p.id));
+    for (const pp of pt.photos || []) {
+      if (!pp.src || psrc.has(pp.src)) continue;
+      const p = {id: uid(), src: pp.src, w: +pp.w || 1200, h: +pp.h || 1600, created: now + nP};
+      if (pp.tx && typeof pp.tx.html === 'string') p.tx = pp.tx;
+      if (typeof pp.img === 'string' && pp.img.startsWith('data:image/') && DB.db) {
+        try { const blob = await (await fetch(pp.img)).blob(); Object.assign(p, await Photos.store(p.id, blob)); } catch (e) { if (!p.tx) continue; }
+      } else if (!p.tx) continue;
+      t.photos.push(p); psrc.add(pp.src); nP++;
+    }
+    if (pt.essentiel && !t.essentiel && Array.isArray(pt.essentiel.sections)) t.essentiel = {...pt.essentiel, sig: essSig(t)};
+  }
+  save(); go('/s/' + s.id); render();
+  toast(nC || nP ? `📥 ${[nC && plural(nC, 'fiche', 'fiches'), nP && plural(nP, 'page de cours', 'pages de cours')].filter(Boolean).join(' et ')} ajouté${nC + nP > 1 ? 's' : ''}` : 'Tu avais déjà tout ce paquet');
+}
+
 /* ---------- Sauvegarde ---------- */
 function viewBackup() {
   const canShare = !!(navigator.canShare && window.File && navigator.canShare({files: [new File(['x'], 'x.json', {type: 'application/json'})]}));
@@ -2736,6 +2850,9 @@ function viewBackup() {
         <input type="file" id="imp-file" accept=".json,application/json" hidden>
       </div>
     </div>
+    <div class="panel"><h2>🤝 Partage entre élèves</h2>
+      <p class="hint">Envoie une matière ou un chapitre à un copain (fiches, Mémo, cours transcrits, photos) avec « Partager » dans la matière. Pour recevoir, importe le fichier reçu ici. Chacun garde sa propre progression, et la clé API n’est jamais partagée : un seul élève transcrit, les autres en profitent sans frais.</p>
+      <button class="btn block" data-act="importPack">📥 Importer un paquet reçu</button></div>
     <div class="panel"><h2>✨ Claude (IA)</h2>
       ${AI.on ? (() => { const sp = aiSpend(), lim = AI.c.alert ?? 3; return `<div class="spend ${lim && sp.usd >= lim ? 'over' : ''}"><b>~${fmtUsd(sp.usd)}</b><span>dépensés ce mois-ci · ${plural(sp.pages, 'page transcrite', 'pages transcrites')}${sp.calls - sp.pages > 0 ? ' · ' + plural(sp.calls - sp.pages, 'autre demande', 'autres demandes') : ''}</span>${lim ? `<div class="mbar"><i style="width:${Math.min(100, sp.usd / lim * 100)}%"></i></div><small>Alerte à ${fmtUsd(lim)} · estimation faite sur ce téléphone, le montant exact est sur console.anthropic.com</small>` : '<small>Estimation faite sur ce téléphone, le montant exact est sur console.anthropic.com</small>'}</div>`; })() : ''}
       <p class="hint" style="font-size:1rem">${AI.on ? `Activé avec Claude ${AI.model.name}${AI.c.auto !== false ? ' · photos transcrites automatiquement' : ''}.` : 'Avec une clé API Anthropic, Claude t’aide à réviser :'}</p>
@@ -2778,6 +2895,7 @@ ACT.shareFile = async () => {
 async function importFile(f) {
   let obj;
   try { obj = JSON.parse(await f.text()); } catch (e) { return toast('Ce fichier n’est pas une sauvegarde valide'); }
+  if (obj?.app === 'mes-fiches-pack') return offerPack(obj);
   offerRestore(obj);
 }
 function offerRestore(obj) {
