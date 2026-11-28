@@ -594,6 +594,8 @@ h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;line-height:1.1
 .seg{display:flex;background:var(--surface2);border-radius:14px;padding:4px;gap:4px}
 .seg button{flex:1;border:0;background:transparent;border-radius:10px;padding:9px 4px;font-weight:800;cursor:pointer;color:var(--muted)}
 .seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+.al-own{display:flex;align-items:center;gap:8px;margin-top:8px;font-weight:700;color:var(--muted);font-size:.9rem}
+.field .al-own input{width:6.5em;flex:none;padding:8px 10px;text-align:right}
 .dock{position:fixed;left:0;right:0;bottom:0;z-index:30;background:color-mix(in srgb,var(--bg) 85%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid var(--line)}
 .dock-in{max-width:640px;margin:0 auto;display:flex;gap:12px;align-items:center;padding:12px max(16px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
 .dock-in .muted{flex:1}
@@ -2331,7 +2333,7 @@ function trackUsage(r, isPage) {
   sp.calls++; if (isPage) sp.pages++;
   AI.c.spend = sp; AI.keep();
   const lim = AI.c.alert ?? 3;
-  if (lim && sp.usd >= lim && !sp.warned) { sp.warned = true; AI.keep(); setTimeout(() => toast(`⚠️ Dépense Claude ce mois-ci : ~${fmtUsd(sp.usd)} (seuil ${fmtUsd(lim)})`), 2500); }
+  if (lim && sp.usd >= lim && sp.warned !== lim) { sp.warned = lim; AI.keep(); setTimeout(() => toast(`⚠️ Dépense Claude ce mois-ci : ~${fmtUsd(sp.usd)} (seuil ${fmtUsd(lim)})`), 2500); }
 }
 const fmtUsd = v => (v < 10 ? v.toFixed(2) : v.toFixed(0)).replace('.', ',') + ' $';
 // Avant chaque action payante : confirmation avec le coût estimé (pas avec Gemini, gratuit ; désactivable dans Paramètres › Claude).
@@ -2632,7 +2634,8 @@ ACT.aiSetup = () => {
       ${g ? '' : `<label class="toggle"><input type="checkbox" id="ai-ask" ${st.ask ? 'checked' : ''}>Demander confirmation avant chaque action payante</label>`}
       ${Drive.on ? `<label class="toggle"><input type="checkbox" id="ai-sync" ${st.sync ? 'checked' : ''}>🔄 Utiliser cette clé sur tous mes appareils</label>
         <p class="hint" style="margin-top:-6px">La clé est alors enregistrée dans ton Google Drive (fichier « Mes Fiches - réglages IA.json »), visible seulement avec ton compte. Elle n’est jamais envoyée aux copains.</p>` : ''}
-      ${g ? '' : `<div class="field">Me prévenir quand la dépense du mois dépasse<div class="seg" id="ai-al">${[1, 3, 5, 10, 0].map(v => `<button type="button" data-v="${v}" aria-pressed="${st.alert === v}">${v ? v + ' $' : 'Jamais'}</button>`).join('')}</div></div>`}
+      ${g ? '' : `<div class="field">Me prévenir quand la dépense du mois dépasse<div class="seg" id="ai-al">${[1, 3, 5, 10, 0].map(v => `<button type="button" data-v="${v}" aria-pressed="${st.alert === v}">${v ? v + ' $' : 'Jamais'}</button>`).join('')}</div>
+        <span class="al-own">ou le montant que tu veux :<input id="ai-al-v" type="text" inputmode="decimal" autocomplete="off" placeholder="ex. 2,50" value="${st.alert ? String(st.alert).replace('.', ',') : ''}">$</span></div>`}
       <div class="row"><button class="btn" data-close>Annuler</button><button class="btn primary" id="ai-ok">${g && !st.gmodels ? 'Vérifier' : 'Enregistrer'}</button></div>
       ${c0.key || c0.gkey ? `<button class="btn ghost" id="ai-del">${c0.sync && Drive.on ? 'Retirer les clés de tous mes appareils' : 'Retirer les clés de cet appareil'}</button>` : ''}`, d => {
       const grab = () => {
@@ -2641,7 +2644,9 @@ ACT.aiSetup = () => {
         if ($('#ai-gkey', d)) { const k = $('#ai-gkey', d).value.trim(); if (k !== st.gkey) { st.gkey = k; st.gmodels = null; } const r = $('input[name="ai-gm"]:checked', d); if (r) { st.gmodel = r.value; st.gname = r.dataset.n; } }
       };
       $$('#ai-pv button', d).forEach(b => b.onclick = () => { grab(); st.provider = b.dataset.p; draw(); });
-      $$('#ai-al button', d).forEach(b => b.onclick = () => { st.alert = +b.dataset.v; $$('#ai-al button', d).forEach(x => x.setAttribute('aria-pressed', x === b)); });
+      const alPress = () => $$('#ai-al button', d).forEach(x => x.setAttribute('aria-pressed', +x.dataset.v === st.alert));
+      $$('#ai-al button', d).forEach(b => b.onclick = () => { st.alert = +b.dataset.v; $('#ai-al-v', d).value = st.alert ? String(st.alert).replace('.', ',') : ''; alPress(); });
+      if ($('#ai-al-v', d)) $('#ai-al-v', d).oninput = e => { const v = parseFloat(e.target.value.replace(',', '.')); st.alert = v > 0 ? Math.round(v * 100) / 100 : 0; alPress(); };
       $('#ai-ok', d).onclick = async () => {
         grab();
         const btn = $('#ai-ok', d); btn.disabled = true; btn.textContent = 'Vérification…';
