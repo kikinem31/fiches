@@ -362,6 +362,8 @@ h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;line-height:1.1
 .savep .sub p{margin:0}
 .savestat{margin:0;display:flex;flex-direction:column;gap:2px;background:var(--bg);border-radius:12px;padding:10px 12px}
 
+.aifeat{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px;font-weight:700;font-size:.92rem}
+
 /* Tuiles matières */
 .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .tile{position:relative;border-radius:22px;padding:16px 14px 14px;min-height:132px;background:var(--c);color:var(--on);display:flex;flex-direction:column;justify-content:space-between;box-shadow:var(--shadow);overflow:hidden}
@@ -2050,7 +2052,7 @@ const AI = {
   },
   errMsg(e) {
     const st = e?.status, m = String(e?.message || '');
-    if (st === 401) return 'Clé API refusée : vérifie-la dans Paramètres › Transcription';
+    if (st === 401) return 'Clé API refusée : vérifie-la dans Paramètres › Claude';
     if (/credit|billing|balance/i.test(m)) return 'Crédit API épuisé (console.anthropic.com)';
     if (st === 429) return 'Trop de demandes, réessaie dans une minute';
     if (st === 529 || st >= 500) return 'Service Claude surchargé, réessaie plus tard';
@@ -2253,11 +2255,12 @@ async function drawTxView(box, p) {
 }
 ACT.aiSetup = () => {
   const c = AI.c;
-  openModal(`<h2>✨ Transcription des cours</h2>
-    <p class="hint" style="font-size:.95rem">Claude lit chaque photo de cours et la recopie en texte propre, avec les couleurs, les encadrés et les schémas découpés. Il faut une clé API Anthropic (console.anthropic.com). Elle reste uniquement sur ce téléphone.</p>
+  openModal(`<h2>✨ Claude (IA)</h2>
+    <p class="hint" style="font-size:.95rem">La clé API sert à toutes les fonctions ✨ de l’appli :</p><ul class="aifeat"><li>📷 Transcription des photos de cours</li><li>📌 L’essentiel du chapitre</li><li>✨ Fiches créées depuis le cours</li><li>📖 Mémo rempli automatiquement</li><li>📝 Contrôle blanc et sa correction</li></ul>
+    <p class="hint" style="font-size:.95rem">Il faut une clé API Anthropic (console.anthropic.com). Elle reste uniquement sur ce téléphone.</p>
     <label class="field">Clé API<input id="ai-key" type="password" autocomplete="off" placeholder="sk-ant-…" value="${esc(c.key || '')}"></label>
     <div class="field">Modèle<div class="ai-models">${AI_MODELS.map(m => `<label><input type="radio" name="ai-m" value="${m.id}" ${m.id === AI.model.id ? 'checked' : ''}><span>${m.name}<small>${m.note}</small></span></label>`).join('')}</div></div>
-    <label class="toggle"><input type="checkbox" id="ai-auto" ${c.auto !== false ? 'checked' : ''}>Transcrire automatiquement les nouvelles photos</label>
+    <label class="toggle"><input type="checkbox" id="ai-auto" ${c.auto !== false ? 'checked' : ''}>Transcrire automatiquement les nouvelles photos de cours</label>
     <div class="field">Me prévenir quand la dépense du mois dépasse<div class="seg" id="ai-al">${[1, 3, 5, 10, 0].map(v => `<button type="button" data-v="${v}" aria-pressed="${(c.alert ?? 3) === v}">${v ? v + ' $' : 'Jamais'}</button>`).join('')}</div></div>
     <div class="row"><button class="btn" data-close>Annuler</button><button class="btn primary" id="ai-ok">Enregistrer</button></div>
     ${c.key ? '<button class="btn ghost" id="ai-del">Retirer la clé de ce téléphone</button>' : ''}`, d => {
@@ -2267,7 +2270,7 @@ ACT.aiSetup = () => {
       const key = $('#ai-key', d).value.trim(), model = $('input[name="ai-m"]:checked', d).value, auto = $('#ai-auto', d).checked;
       if (!/^sk-ant-/.test(key)) return toast('La clé doit commencer par sk-ant-');
       const btn = $('#ai-ok', d); btn.disabled = true; btn.textContent = 'Vérification…';
-      try { const prev = AI.c; AI.c = {...c, key, model, auto, alert}; const cl = await AI.client(); await cl.models.retrieve(model); AI.keep(); closeModal(); render(); toast('✨ Transcription activée'); }
+      try { const prev = AI.c; AI.c = {...c, key, model, auto, alert}; const cl = await AI.client(); await cl.models.retrieve(model); AI.keep(); closeModal(); render(); toast('✨ Claude activé'); }
       catch (e) { AI.c = c; btn.disabled = false; btn.textContent = 'Enregistrer'; toast(AI.errMsg(e)); }
     };
     const del = $('#ai-del', d); if (del) del.onclick = () => { AI.c = {}; AI.keep(); closeModal(); render(); toast('Clé retirée'); };
@@ -2593,9 +2596,11 @@ function viewBackup() {
         <input type="file" id="imp-file" accept=".json,application/json" hidden>
       </div>
     </div>
-    <div class="panel"><h2>✨ Transcription des cours</h2>
+    <div class="panel"><h2>✨ Claude (IA)</h2>
       ${AI.on ? (() => { const sp = aiSpend(), lim = AI.c.alert ?? 3; return `<div class="spend ${lim && sp.usd >= lim ? 'over' : ''}"><b>~${fmtUsd(sp.usd)}</b><span>dépensés ce mois-ci · ${plural(sp.pages, 'page transcrite', 'pages transcrites')}${sp.calls - sp.pages > 0 ? ' · ' + plural(sp.calls - sp.pages, 'autre demande', 'autres demandes') : ''}</span>${lim ? `<div class="mbar"><i style="width:${Math.min(100, sp.usd / lim * 100)}%"></i></div><small>Alerte à ${fmtUsd(lim)} · estimation faite sur ce téléphone, le montant exact est sur console.anthropic.com</small>` : '<small>Estimation faite sur ce téléphone, le montant exact est sur console.anthropic.com</small>'}</div>`; })() : ''}
-      <p class="hint" style="font-size:1rem">${AI.on ? `Activée avec Claude ${AI.model.name}${AI.c.auto !== false ? ', automatiquement à chaque photo' : ''}.` : 'Avec une clé API Anthropic, Claude recopie les photos de cours en texte propre, avec les couleurs et les schémas.'}</p>
+      <p class="hint" style="font-size:1rem">${AI.on ? `Activé avec Claude ${AI.model.name}${AI.c.auto !== false ? ' · photos transcrites automatiquement' : ''}.` : 'Avec une clé API Anthropic, Claude t’aide à réviser :'}</p>
+      ${AI.on ? '' : `<ul class="aifeat"><li>📷 Transcription des photos de cours</li><li>📌 L’essentiel du chapitre</li><li>✨ Fiches créées depuis le cours</li><li>📖 Mémo rempli automatiquement</li><li>📝 Contrôle blanc et sa correction</li></ul>`}
+      <p class="hint">Tout le reste de l’appli (révisions, jeux, Mémo, sauvegarde) fonctionne sans clé et sans frais.</p>
       <button class="btn block ${AI.on ? '' : 'primary'}" data-act="aiSetup">${AI.on ? 'Réglages' : 'Activer'}</button></div>
     <div class="panel"><h2>Tout effacer</h2><p class="hint">Supprime toutes les années, matières et fiches de ce téléphone.</p>
       <button class="btn bad" data-act="wipe">${I.trash}Tout effacer</button></div>
