@@ -2410,7 +2410,7 @@ ACT.aiSetup = () => {
   const c = AI.c;
   openModal(`<h2>✨ Claude (IA)</h2>
     <p class="hint" style="font-size:.95rem">La clé API sert à toutes les fonctions ✨ de l’appli :</p><ul class="aifeat"><li>📷 Transcription des photos de cours</li><li>📌 L’essentiel du chapitre</li><li>✨ Fiches créées depuis le cours</li><li>📖 Mémo rempli automatiquement</li><li>📝 Contrôle blanc et sa correction</li></ul>
-    <p class="hint" style="font-size:.95rem">Il faut une clé API Anthropic (console.anthropic.com). Elle reste uniquement sur ce téléphone.</p>
+    <p class="hint" style="font-size:.95rem">Il faut une clé API Anthropic (console.anthropic.com), indépendante de tout abonnement Claude : <a href="guide-claude.html">voir le guide pas à pas</a>. Elle reste uniquement sur ce téléphone.</p>
     <label class="field">Clé API<input id="ai-key" type="password" autocomplete="off" placeholder="sk-ant-…" value="${esc(c.key || '')}"></label>
     <div class="field">Modèle<div class="ai-models">${AI_MODELS.map(m => `<label><input type="radio" name="ai-m" value="${m.id}" ${m.id === AI.model.id ? 'checked' : ''}><span>${m.name}<small>${m.note}</small></span></label>`).join('')}</div></div>
     <label class="toggle"><input type="checkbox" id="ai-auto" ${c.auto !== false ? 'checked' : ''}>Transcrire automatiquement les nouvelles photos de cours</label>
@@ -2875,6 +2875,7 @@ function viewBackup() {
       <p class="hint" style="font-size:1rem">${AI.on ? `Activé avec Claude ${AI.model.name}${AI.c.auto !== false ? ' · photos transcrites automatiquement' : ''}.` : 'Avec une clé API Anthropic, Claude t’aide à réviser :'}</p>
       ${AI.on ? '' : `<ul class="aifeat"><li>📷 Transcription des photos de cours</li><li>📌 L’essentiel du chapitre</li><li>✨ Fiches créées depuis le cours</li><li>📖 Mémo rempli automatiquement</li><li>📝 Contrôle blanc et sa correction</li></ul>`}
       <p class="hint">Tout le reste de l’appli (révisions, jeux, Mémo, sauvegarde) fonctionne sans clé et sans frais.</p>
+      <a class="btn block" href="guide-claude.html">📘 Comment obtenir une clé ? (guide pour les parents)</a>
       <details class="price"><summary>💶 Combien ça coûte ? Exemple d’un mois de lycéen</summary>
         <p class="hint">Un mois où l’on utilise tout, avec Claude Sonnet 5.5 (le modèle conseillé) :</p>
         <table>
