@@ -880,7 +880,8 @@ const subjectsOf = yid => S.subjects.filter(s => s.yearId === yid).sort((a, b) =
 // Les sujets sans chapitre viennent d'abord, puis ceux de chaque chapitre, dans l'ordre des chapitres.
 const chaptersOf = sid => byId(S.subjects, sid)?.chapters || [];
 const chapIdx = t => { const i = chaptersOf(t.subjectId).findIndex(c => c.id === t.chapterId); return i < 0 ? -1 : i; };
-const topicsOf = sid => S.topics.filter(t => t.subjectId === sid).sort((a, b) => chapIdx(a) - chapIdx(b) || a.created - b.created);
+// Dans un groupe, l'ordre choisi par l'élève (t.order), sinon l'ordre de création
+const topicsOf = sid => S.topics.filter(t => t.subjectId === sid).sort((a, b) => chapIdx(a) - chapIdx(b) || (a.order ?? a.created) - (b.order ?? b.created) || a.created - b.created);
 const topicsOfChapter = (sid, cid) => topicsOf(sid).filter(t => (chapIdx(t) < 0 ? '' : t.chapterId) === cid);
 const cardsOf = tid => S.cards.filter(c => c.topicId === tid).sort((a, b) => a.created - b.created);
 const topicIdsOfSubject = sid => topicsOf(sid).map(t => t.id);
@@ -1206,17 +1207,29 @@ function topicForm(subjectId, t, chapterId) {
       const name = $('#f-name', d).value.trim(); if (!name) return toast('Donne un nom au sujet');
       const cid = $('#f-chap', d)?.value || '', isNew = !t;
       if (t) t.name = name; else { t = {id: uid(), subjectId, name, created: Date.now()}; S.topics.push(t); }
+      const prev = t.chapterId || '';
       if (cid) t.chapterId = cid; else delete t.chapterId;
+      if (isNew || prev !== cid) { const others = topicsOfChapter(subjectId, cid).filter(x => x !== t); t.order = others.length ? Math.max(...others.map((x, k) => x.order ?? k)) + 1 : 0; if (others.some(x => x.order === undefined)) others.forEach((x, k) => x.order = k), t.order = others.length; }
       save(); closeModal(); if (isNew) go('/t/' + t.id); else render();
     };
     $('#f-ok', d).onclick = ok; $('#f-name', d).onkeydown = e => { if (e.key === 'Enter') ok(); };
     $('#f-name', d).focus();
   });
 }
+// Monter / descendre un sujet parmi ceux de son groupe (même chapitre, ou hors chapitre)
+function moveTopic(t, dir) {
+  const grp = topicsOfChapter(t.subjectId, chapIdx(t) < 0 ? '' : t.chapterId), i = grp.indexOf(t), j = i + dir;
+  if (j < 0 || j >= grp.length) return;
+  [grp[i], grp[j]] = [grp[j], grp[i]];
+  grp.forEach((x, k) => { if (x.order !== k) x.order = k; });
+  save(); render();
+}
 ACT.topicMenu = ({id}) => {
-  const t = byId(S.topics, id);
+  const t = byId(S.topics, id), grp = topicsOfChapter(t.subjectId, chapIdx(t) < 0 ? '' : t.chapterId), i = grp.indexOf(t);
   menu(t.name, [
     {label: chaptersOf(t.subjectId).length ? 'Renommer ou changer de chapitre' : 'Renommer', icon: I.edit, run: () => topicForm(t.subjectId, t)},
+    ...(i > 0 ? [{label: 'Monter', icon: '⬆️ ', run: () => moveTopic(t, -1)}] : []),
+    ...(i >= 0 && i < grp.length - 1 ? [{label: 'Descendre', icon: '⬇️ ', run: () => moveTopic(t, 1)}] : []),
     {label: 'Imprimer ce sujet', icon: I.print, run: () => openPrint([id])},
     {label: 'Importer plusieurs fiches', icon: I.upload, run: () => bulkForm(id)},
     {label: 'Envoyer à un copain', icon: I.upload, run: () => shareForm(t.subjectId, id)},
