@@ -3337,8 +3337,8 @@ const Drive = {
     const rt = this.rt; if (!rt) return !!this.validTok();
     if (this.refreshing) return this.refreshing;
     this.refreshing = (async () => {
-      try { const j = await this.srvCall('/refresh', {refresh_token: rt}); this.setTok(j.access_token, j.expires_in); this.m.needAuth = false; this.pullDue = false; return true; }
-      catch (e) { if (e.code === 401 || e.code === 403) this.setRt(null); return !!this.validTok(); }
+      try { const j = await this.srvCall('/refresh', {refresh_token: rt}); this.setTok(j.access_token, j.expires_in); this.m.needAuth = false; this.pullDue = false; this.srvFailAt = 0; return true; }
+      catch (e) { if (e.code === 401 || e.code === 403) this.setRt(null); else this.srvFailAt = Date.now(); return !!this.validTok(); }
       finally { this.refreshing = null; }
     })();
     return this.refreshing;
@@ -3359,7 +3359,7 @@ const Drive = {
             this.srvCall('/revoke', {token: j.access_token}).catch(() => {});
             this.tok = null; try { localStorage.removeItem(this.KEY + '-tok'); } catch (e) {}
             res('retry');
-          } catch (e) { if (e.srv === 'not_allowed') this.srvDenied = true; else this.srv = false; rej(e); }
+          } catch (e) { if (e.srv === 'not_allowed') this.srvDenied = true; else { this.srv = false; this.srvFailAt = Date.now(); } rej(e); }
         },
         error_callback: e => rej(new Error(e?.type || 'popup'))});
       cc.requestCode();
@@ -3524,7 +3524,7 @@ const Drive = {
   // la fenêtre Google s'ouvre et se ferme seule. Ainsi l'accès ne s'interrompt pas tant qu'on utilise l'appli.
   tokLeft() { this.validTok(); return this.tok ? this.tok.exp - Date.now() : 0; },
   async onTap() {
-    if (this.on && this.rt) { if (this.tokLeft() < 10 * 60e3) this.ensureTok().then(ok => { if (ok && (this.m.dirty || this.pullDue)) this.sync(true); }); return; }
+    if (this.on && this.rt && !(this.srvFailAt && Date.now() - this.srvFailAt < 15 * 60e3)) { if (this.tokLeft() < 10 * 60e3) this.ensureTok().then(ok => { if (ok && (this.m.dirty || this.pullDue)) this.sync(true); }); return; }
     if (!this.on || this.busy || this.renewing || this.tokLeft() > 15 * 60e3) return;
     if (Date.now() - this.lastAsk < 2 * 60e3 || !window.google?.accounts?.oauth2) return;
     this.lastAsk = Date.now(); this.renewing = true;
@@ -3552,7 +3552,7 @@ async function driveToken(upgrade) {
   if (!upgrade && Drive.validTok()) return true;
   if (!upgrade && Drive.rt && await Drive.ensureTok()) return true;
   // Attention : pas d'attente réseau avant d'ouvrir la fenêtre Google, sinon le navigateur la bloque
-  if (Drive.srv !== false && !Drive.srvDenied && window.google?.accounts?.oauth2?.initCodeClient) {
+  if (Drive.srv !== false && !Drive.srvDenied && !(Drive.srvFailAt && Date.now() - Drive.srvFailAt < 15 * 60e3) && window.google?.accounts?.oauth2?.initCodeClient) {
     try {
       const r = await Drive.codeAuth();
       if (r === 'permanent') { toast('🔐 Connexion permanente activée'); return true; }
