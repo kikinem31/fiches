@@ -113,6 +113,21 @@ h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;line-height:1.1
 .week i{width:28px;height:28px;border-radius:50%;background:rgba(255,255,255,.18);display:grid;place-items:center;font-style:normal;font-size:.85rem}
 .week i.on{background:#FFB020;color:#2A1C00}
 .week .today i{box-shadow:0 0 0 2px #fff}
+.week i.frz{background:#BFE9FF;color:#0B4A6E}
+.lvl[data-act]{cursor:pointer}
+.lvl-more{font-size:1.6rem;font-weight:800;opacity:.7;flex:none}
+.xpbar.dark{background:var(--surface2)}
+.trophies{flex:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.trophies>div{background:var(--surface2);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:2px;opacity:.6}
+.trophies>div.got{opacity:1;background:color-mix(in srgb,#FFB020 18%,var(--surface));box-shadow:inset 0 0 0 2px color-mix(in srgb,#FFB020 55%,transparent)}
+.trophies span{font-size:1.6rem;line-height:1.2}
+.trophies b{font-size:.9rem}
+.trophies small{font-size:.75rem;color:var(--muted);line-height:1.25}
+.jokers{display:flex;gap:12px;align-items:center;background:var(--surface2);border-radius:14px;padding:12px}
+.jokers>b{font-size:1.6rem;flex:none}
+.jokers span{font-weight:800;display:flex;flex-direction:column;gap:2px}
+.jokers small{font-weight:600;color:var(--muted);font-size:.82rem}
+.lvlup small{display:block;font-weight:700;opacity:.9}
 .cta{border:0;border-radius:18px;padding:14px 16px;background:#fff;color:#3A1FB8;display:flex;align-items:center;gap:12px;cursor:pointer;text-align:left;font-weight:800;box-shadow:0 6px 16px rgba(30,10,90,.25);width:100%}
 .cta .ic{width:42px;height:42px;border-radius:14px;background:linear-gradient(135deg,#FFB020,#FF5C8A);color:#fff;display:grid;place-items:center;flex:none}
 .cta .ic svg{width:20px;height:20px}
@@ -766,10 +781,14 @@ function normalize(s) {
    Ratée : elle retombe en boîte 0 et revient dès le lendemain. Les fiches jamais vues sont « nouvelles ». */
 const SR_DAYS = [1, 2, 4, 7, 15, 30, 60];
 function addDays(n) { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n); return dayKey(d); }
+// Renvoie l'XP gagnée si la fiche vient d'être « mémorisée » (prochaine révision dans 15 jours ou plus)
+const MEMO_BOX = 4, MEMO_XP = 15;
 function srReview(c, ok) {
-  const st = c.stats = c.stats || {ok: 0, ko: 0};
-  const box = ok ? Math.min((st.box ?? -1) + 1, SR_DAYS.length - 1) : 0;
+  const st = c.stats = c.stats || {ok: 0, ko: 0}, was = st.box ?? -1;
+  const box = ok ? Math.min(was + 1, SR_DAYS.length - 1) : 0;
   st.box = box; st.due = addDays(SR_DAYS[box]);
+  if (box >= MEMO_BOX && was < MEMO_BOX && !st.memo) { st.memo = 1; S.game.xp += MEMO_XP; S.game.memoN = (S.game.memoN || 0) + 1; return MEMO_XP; }
+  return 0;
 }
 const isNew = c => !c.stats || !(c.stats.ok + c.stats.ko);
 const isDue = (c, k = dayKey()) => !isNew(c) && (c.stats.due || '') <= k;
@@ -780,29 +799,47 @@ const whenLabel = n => n <= 0 ? 'aujourd’hui' : n === 1 ? 'demain' : n < 7 ? `
 /* ---------- Jeu : XP, niveaux, série, objectif, maîtrise ---------- */
 function dayKey(t = Date.now()) { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
 const TITLES = ['Curieux', 'Apprenti', 'Studieux', 'Assidu', 'Motivé', 'Brillant', 'Expert', 'As des fiches', 'Maître', 'Virtuose', 'Prodige', 'Légende'];
+const roman = n => [[10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']].reduce((r, [v, l]) => { while (n >= v) { r += l; n -= v; } return r; }, '');
+/* Règles de l'XP : on récompense l'apprentissage, pas le nombre de clics.
+   Fiche à revoir aujourd'hui ou nouvelle, sue du premier coup : 10 XP (+2 par fiche de combo, jusqu'à +10).
+   Fiche révisée en avance (pas encore à revoir) : 4 XP. Fiche ratée puis sue dans la même séance : 5 XP. Erreur : 2 XP.
+   Fiche mémorisée (prochaine révision dans 15 jours ou plus) : +15 XP. Fin de séance : +20, sans faute +30. */
 const G = {
   level(xp = S.game.xp) {
     let lvl = 1, need = 100, base = 0;
     while (xp >= base + need) { base += need; lvl++; need = 100 + 50 * (lvl - 1); }
-    return {lvl, cur: xp - base, need, title: TITLES[Math.min(lvl - 1, TITLES.length - 1)]};
+    return {lvl, cur: xp - base, need, title: lvl <= TITLES.length ? TITLES[lvl - 1] : 'Légende ' + roman(lvl - TITLES.length + 1)};
   },
   todayN() { return S.game.today.d === dayKey() ? S.game.today.n : 0; },
-  streak() {
-    const set = new Set(S.game.days); let n = 0, d = new Date();
-    if (!set.has(dayKey(d))) d.setDate(d.getDate() - 1);
-    while (set.has(dayKey(d))) { n++; d.setDate(d.getDate() - 1); }
-    return n;
+  // Série avec jokers 🧊 : 1 joker gagné tous les 7 jours révisés dans la série (2 au plus).
+  // Un jour oublié utilise un joker automatiquement. Tout est recalculé depuis les jours actifs (rien à synchroniser en plus).
+  run() {
+    const set = new Set(S.game.days), frozen = new Set(), today = dayKey();
+    let n = 0, act = 0, jokers = 0, best = 0;
+    const first = S.game.days.reduce((a, b) => a < b ? a : b, today), d = new Date(first + 'T12:00');
+    for (let k = dayKey(d); k <= today; d.setDate(d.getDate() + 1), k = dayKey(d)) {
+      if (set.has(k)) { n++; act++; if (act % 7 === 0) jokers = Math.min(2, jokers + 1); }
+      else if (k === today) break;
+      else if (n && jokers) { jokers--; frozen.add(k); n++; }
+      else { n = 0; act = 0; jokers = 0; }
+      best = Math.max(best, n);
+    }
+    return {n, frozen, jokers, best};
   },
-  record(ok, combo) {
+  streak() { return this.run().n; },
+  // Valeur d'une réponse, calculée avant que la fiche soit mise à jour
+  kind(c, attempt = 1) { return attempt > 1 ? 'retry' : c && !isNew(c) && !isDue(c) ? 'ahead' : 'due'; },
+  record(ok, combo, kind = 'due') {
     const g = S.game, k = dayKey();
-    const gain = ok ? 10 + Math.min(combo - 1, 5) * 2 : 2;
+    const gain = !ok ? 2 : kind === 'retry' ? 5 : kind === 'ahead' ? 4 : 10 + Math.min(combo - 1, 5) * 2;
     g.xp += gain;
     if (g.today.d !== k) g.today = {d: k, n: 0};
     g.today.n++;
     if (!g.days.includes(k)) { g.days.push(k); if (g.days.length > 400) g.days = g.days.slice(-400); }
-    g.best = Math.max(g.best || 0, this.streak());
+    g.best = Math.max(g.best || 0, this.run().best);
     return gain;
   },
+  memorized: c => (c.stats?.box || 0) >= MEMO_BOX,
   mastered: c => (c.stats?.run || 0) >= 2,
   learning: c => (c.stats?.run || 0) === 1,
   mastery(cards) { return cards.length ? (cards.filter(this.mastered).length + cards.filter(this.learning).length * .5) / cards.length : 0; },
@@ -816,6 +853,30 @@ const G = {
     return out;
   }
 };
+/* ---------- Succès (badges) : calculés depuis les données, la liste des succès déjà annoncés est gardée dans S.game.badges ---------- */
+const BADGES = [
+  {id: 'first', ic: '🎬', name: 'Premier pas', desc: 'Termine ta première séance', ok: () => S.history.length >= 1},
+  {id: 'perfect', ic: '💯', name: 'Sans faute', desc: 'Une séance d’au moins 10 fiches, toutes sues du premier coup', ok: () => S.history.some(h => h.total >= 10 && h.firstOk === h.total)},
+  {id: 'combo10', ic: '⚡', name: 'Combo x10', desc: '10 bonnes réponses d’affilée', ok: () => (S.game.maxCombo || 0) >= 10},
+  {id: 'marathon', ic: '🏃', name: 'Marathon', desc: 'Une séance de 50 fiches ou plus', ok: () => S.history.some(h => h.total >= 50)},
+  {id: 'early', ic: '🌅', name: 'Lève-tôt', desc: 'Une séance terminée avant 8 h', ok: () => S.history.some(h => new Date(h.date).getHours() < 8 && new Date(h.date).getHours() >= 4)},
+  {id: 'week', ic: '🔥', name: 'Semaine de feu', desc: 'Une série de 7 jours', ok: () => (S.game.best || 0) >= 7},
+  {id: 'month', ic: '🌋', name: 'Un mois sans lâcher', desc: 'Une série de 30 jours', ok: () => (S.game.best || 0) >= 30},
+  {id: 'hundred', ic: '👑', name: 'Centenaire', desc: 'Une série de 100 jours', ok: () => (S.game.best || 0) >= 100},
+  {id: 'mem25', ic: '🧠', name: 'Bonne mémoire', desc: '25 fiches mémorisées (à revoir dans 15 jours ou plus)', ok: () => S.cards.filter(G.memorized).length >= 25},
+  {id: 'mem150', ic: '🐘', name: 'Mémoire d’éléphant', desc: '150 fiches mémorisées', ok: () => S.cards.filter(G.memorized).length >= 150},
+  {id: 'allsubj', ic: '🌈', name: 'Touche-à-tout', desc: 'Réviser 4 matières différentes en 7 jours', ok: () => { const since = Date.now() - 7 * 864e5, subs = new Set(); for (const h of S.history) if (h.date >= since) for (const t of h.topicIds || []) { const sid = byId(S.topics, t)?.subjectId; if (sid) subs.add(sid); } return subs.size >= 4; }},
+  {id: 'exam', ic: '🎓', name: 'Prêt pour le contrôle', desc: 'Au moins 15/20 à un contrôle blanc', ok: () => (S.exams || []).some(e => e.note >= 15)},
+];
+// Renvoie les succès obtenus depuis la dernière vérification (la première fois, tout est marqué comme vu sans annonce)
+function newBadges() {
+  const g = S.game, got = BADGES.filter(b => { try { return b.ok(); } catch (e) { return false; } }).map(b => b.id);
+  if (!g.badges) { g.badges = got; return []; }
+  const fresh = got.filter(id => !g.badges.includes(id));
+  if (fresh.length) g.badges.push(...fresh);
+  return fresh.map(id => BADGES.find(b => b.id === id));
+}
+function announceBadges() { const f = newBadges(); if (f.length) { toast(f.map(b => `🏅 Nouveau succès : ${b.ic} ${b.name}`).join(' · ')); save(); } }
 function mbar(cards, label = true) {
   const m = G.mastery(cards), p = Math.round(m * 100);
   return `<div class="mbar"><i style="width:${p}%"></i></div>${label ? `<div class="mlabel"><span>Maîtrise</span><span>${p} %</span></div>` : ''}`;
@@ -1003,7 +1064,8 @@ function viewHome() {
   const ys = yearsSorted();
   const total = S.cards.length;
   const needBackup = total >= 5 && !(Drive.on && Drive.m.last && !Drive.m.needAuth) && (!S.lastBackup || Date.now() - S.lastBackup > 14 * 864e5);
-  const L = G.level(), st = G.streak(), tn = G.todayN(), goal = S.game.goal, gp = Math.min(100, tn / goal * 100);
+  const L = G.level(), RUN = G.run(), st = RUN.n, tn = G.todayN(), goal = S.game.goal, gp = Math.min(100, tn / goal * 100);
+  announceBadges(); const nb = (S.game.badges || []).length, nMem = S.cards.filter(G.memorized).length;
   const doneToday = S.game.days.includes(dayKey());
   const hr = new Date().getHours(), hello = hr < 5 ? 'Encore debout ?' : hr < 12 ? 'Bonjour' : hr < 18 ? 'Salut' : 'Bonsoir';
   const wk = Array.from({length: 7}, (_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); return {k: dayKey(d), l: 'DLMMJVS'[d.getDay()], t: i === 6}; });
@@ -1014,11 +1076,11 @@ function viewHome() {
       ${total ? `<button class="pill ${st ? (doneToday ? 'hot' : '') : 'cold'}" data-act="streakInfo" aria-label="Série de ${st} jours">🔥 ${st}</button>` : ''}</div>
     <div class="hleft">
     ${total ? `<div class="hcard">
-      <div class="lvl"><div class="badge"><div style="text-align:center"><small>Niv.</small>${L.lvl}</div></div>
-        <div class="info"><b>${L.title}</b><div class="xpbar"><i style="width:${L.cur / L.need * 100}%"></i></div><div class="xp">${L.cur} / ${L.need} XP · ${S.game.xp} XP au total</div></div></div>
+      <div class="lvl" data-act="trophies" role="button" tabindex="0"><div class="badge"><div style="text-align:center"><small>Niv.</small>${L.lvl}</div></div>
+        <div class="info"><b>${L.title}</b><div class="xpbar"><i style="width:${L.cur / L.need * 100}%"></i></div><div class="xp">${L.cur} / ${L.need} XP · 🏅 ${nb}/${BADGES.length}${nMem ? ` · 🧠 ${nMem} mémorisée${nMem > 1 ? 's' : ''}` : ''}</div></div><span class="lvl-more">›</span></div>
       <button class="goalrow" data-act="goalSet"><div class="gring ${tn >= goal ? 'done' : ''}" style="--p:${gp}"><span>${tn >= goal ? '✓' : tn + '/' + goal}</span></div>
         <div><b>${tn >= goal ? 'Objectif du jour atteint !' : 'Objectif du jour'}</b><small>${tn >= goal ? 'Bravo, tu peux continuer pour gagner encore de l’XP' : st && !doneToday ? `Révise au moins 1 fiche pour garder ta série de ${plural(st, 'jour', 'jours')} 🔥` : `Encore ${plural(goal - tn, 'fiche', 'fiches')} pour le valider`}</small></div></button>
-      <div class="week">${wk.map(d => `<div class="${d.t ? 'today' : ''}"><i class="${S.game.days.includes(d.k) ? 'on' : ''}">${S.game.days.includes(d.k) ? '🔥' : ''}</i>${d.l}</div>`).join('')}</div>
+      <div class="week">${wk.map(d => { const on = S.game.days.includes(d.k), fz = RUN.frozen.has(d.k); return `<div class="${d.t ? 'today' : ''}"><i class="${on ? 'on' : fz ? 'frz' : ''}" ${fz ? 'title="Joker utilisé"' : ''}>${on ? '🔥' : fz ? '🧊' : ''}</i>${d.l}</div>`; }).join('')}</div>
       ${ch.length ? `<button class="cta" data-act="challenge"><span class="ic">${I.play}</span><span><b>Défi du jour · ${plural(ch.length, 'fiche', 'fiches')}</b><small>${chSub}${cy ? ' · ' + esc(cy.name) : ''}</small></span></button>` : ''}
     </div>` : ''}
     ${installEvt ? `<button class="banner" data-act="install" style="border:0;text-align:left;cursor:pointer;--warn:#6C4DFF">${I.install.replace('<svg', '<svg width="26" height="26"')}<span style="flex:1">Installer l’appli sur l’écran d’accueil</span></button>` : ''}
@@ -1052,10 +1114,30 @@ ACT.goalSet = () => {
     <div class="seg">${[10, 20, 40, 60].map(n => `<button data-n="${n}" aria-pressed="${n === S.game.goal}">${n}</button>`).join('')}</div>
     <button class="btn" data-close>Fermer</button>`, d => $$('.seg button', d).forEach(b => b.onclick = () => { S.game.goal = +b.dataset.n; save(); closeModal(); render(); }));
 };
+ACT.trophies = () => {
+  const L = G.level(), got = (announceBadges(), new Set(S.game.badges || []));
+  openModal(`<h2>Niveau ${L.lvl} · ${L.title}</h2>
+    <div class="xpbar dark" style="margin:0;flex:none"><i style="width:${L.cur / L.need * 100}%"></i></div>
+    <p class="hint" style="margin:0">${L.cur} / ${L.need} XP pour le niveau ${L.lvl + 1} · ${S.game.xp} XP au total</p>
+    <h3 style="margin:8px 0 0">🏅 Succès · ${got.size}/${BADGES.length}</h3>
+    <div class="trophies">${BADGES.map(b => `<div class="${got.has(b.id) ? 'got' : ''}"><span>${got.has(b.id) ? b.ic : '🔒'}</span><b>${b.name}</b><small>${b.desc}</small></div>`).join('')}</div>
+    <details class="price"><summary>⭐ Comment gagner de l’XP ?</summary><table>
+      <tr><td>Fiche à revoir ou nouvelle, sue du 1er coup</td><td>10 XP</td></tr>
+      <tr><td>Bonus de combo (bonnes réponses d’affilée)</td><td>+2 à +10</td></tr>
+      <tr><td>🧠 Fiche mémorisée (à revoir dans 15 jours ou plus)</td><td>+15</td></tr>
+      <tr><td>Séance terminée · sans faute</td><td>+20 · +30</td></tr>
+      <tr><td>Fiche ratée puis sue dans la séance</td><td>5 XP</td></tr>
+      <tr><td>Fiche révisée en avance</td><td>4 XP</td></tr>
+      <tr><td>Erreur (tu as quand même essayé !)</td><td>2 XP</td></tr>
+      <tr><td>Contrôle blanc</td><td>20 + 3 par point</td></tr></table>
+      <p class="hint">Le plus rentable, c’est de réviser chaque jour les fiches du Défi du jour : ce sont celles que tu es en train d’oublier.</p></details>
+    <button class="btn" data-close>Fermer</button>`);
+};
 ACT.streakInfo = () => {
-  const st = G.streak(), done = S.game.days.includes(dayKey());
+  const R = G.run(), st = R.n, done = S.game.days.includes(dayKey());
   openModal(`<div style="text-align:center;font-size:3.4rem;line-height:1">🔥</div><h2 style="text-align:center">${plural(st, 'jour', 'jours')} d’affilée</h2>
     <p class="hint" style="font-size:1rem;text-align:center">${done ? 'Ta série est à jour aujourd’hui. Reviens demain pour la prolonger !' : st ? 'Révise au moins une fiche aujourd’hui pour ne pas perdre ta série.' : 'Révise au moins une fiche par jour pour lancer une série.'}<br>Record : ${plural(Math.max(S.game.best || 0, st), 'jour', 'jours')}.</p>
+    <div class="jokers"><b>${R.jokers ? '🧊'.repeat(R.jokers) : '<i style="opacity:.3;font-style:normal">🧊</i>'}</b><span>${R.jokers ? plural(R.jokers, 'joker', 'jokers') + ' en réserve' : 'Aucun joker pour l’instant'}<small>Tu gagnes un joker tous les 7 jours de série (2 au plus). Si tu oublies un jour, il est utilisé tout seul et ta série continue.</small></span></div>
     ${done ? '' : `<button class="btn primary block" data-act="challenge">${I.play}Lancer le défi du jour</button>`}<button class="btn" data-close>Fermer</button>`);
 };
 ACT.install = async () => { if (!installEvt) return; installEvt.prompt(); try { await installEvt.userChoice; } catch (e) {} installEvt = null; render(); };
@@ -1622,9 +1704,9 @@ ACT.orderPick = ({id}) => {
 ACT.orderCheck = () => {
   const items = ORD.ids.map(i => byId(S.cards, i)).filter(Boolean), right = [...items].sort((a, b) => a.sort - b.sort);
   let combo = 0, all = true;
-  ORD.picks.forEach((id, i) => { const ok = right[i]?.id === id; combo = ok ? combo + 1 : 0; all &&= ok; ORD.xp += G.record(ok, combo); const c = byId(S.cards, id); if (c) { c.stats = c.stats || {ok: 0, ko: 0}; c.stats[ok ? 'ok' : 'ko']++; c.stats.last = Date.now(); c.stats.run = ok ? (c.stats.run || 0) + 1 : 0; srReview(c, ok); } });
+  ORD.picks.forEach((id, i) => { const ok = right[i]?.id === id, c = byId(S.cards, id); combo = ok ? combo + 1 : 0; all &&= ok; ORD.xp += G.record(ok, combo, G.kind(c)); if (c) { c.stats = c.stats || {ok: 0, ko: 0}; c.stats[ok ? 'ok' : 'ko']++; c.stats.last = Date.now(); c.stats.run = ok ? (c.stats.run || 0) + 1 : 0; ORD.xp += srReview(c, ok); } });
   if (all) { ORD.xp += 20; S.game.xp += 20; }
-  ORD.checked = true; save(); viewOrder(); if (all) confetti();
+  ORD.checked = true; save(); viewOrder(); if (all) confetti(); announceBadges();
 };
 ACT.orderQuit = () => { const sid = ORD?.sid; ORD = null; go(sid ? '/d/' + sid : '/'); };
 
@@ -1665,9 +1747,9 @@ ACT.matchR = ({id}) => {
 };
 ACT.matchCheck = () => {
   let combo = 0, all = true;
-  REL.left.forEach(l => { const ok = REL.pairs[l] === l; combo = ok ? combo + 1 : 0; all &&= ok; REL.xp += G.record(ok, combo); const c = byId(S.cards, l); if (c) { c.stats = c.stats || {ok: 0, ko: 0}; c.stats[ok ? 'ok' : 'ko']++; c.stats.last = Date.now(); c.stats.run = ok ? (c.stats.run || 0) + 1 : 0; srReview(c, ok); } });
+  REL.left.forEach(l => { const ok = REL.pairs[l] === l, c = byId(S.cards, l); combo = ok ? combo + 1 : 0; all &&= ok; REL.xp += G.record(ok, combo, G.kind(c)); if (c) { c.stats = c.stats || {ok: 0, ko: 0}; c.stats[ok ? 'ok' : 'ko']++; c.stats.last = Date.now(); c.stats.run = ok ? (c.stats.run || 0) + 1 : 0; REL.xp += srReview(c, ok); } });
   if (all) { REL.xp += 20; S.game.xp += 20; }
-  REL.checked = true; save(); viewMatch(); if (all) confetti();
+  REL.checked = true; save(); viewMatch(); if (all) confetti(); announceBadges();
 };
 ACT.matchQuit = () => { const sid = REL?.sid; REL = null; go(sid ? '/d/' + sid : '/'); };
 
@@ -1983,15 +2065,16 @@ function viewSchemaItem(it) {
 ACT.schemTap = ({id}) => { const it = SES?.queue[0]; if (!it?.g) return; it.st[id] = it.st[id] === 'ok' ? 'ko' : it.st[id] === 'ko' ? 'ok' : 'ok'; viewSchemaItem(it); };
 ACT.schemAll = () => { const it = SES?.queue[0]; if (!it?.g) return; for (const id of it.g) it.st[id] ||= 'ok'; viewSchemaItem(it); };
 ACT.schemDone = () => {
-  const it = SES.queue.shift(), wrong = it.g.filter(id => it.st[id] === 'ko'), ok = !wrong.length;
+  const it = SES.queue.shift(), wrong = it.g.filter(id => it.st[id] === 'ko'), ok = !wrong.length, kind = G.kind(byId(S.cards, it.g[0]), it.attempt);
+  let mem = 0;
   for (const id of it.g) {
     const c = byId(S.cards, id); if (!c) continue; const k = it.st[id] !== 'ko';
     c.stats = c.stats || {ok: 0, ko: 0}; c.stats[k ? 'ok' : 'ko']++; c.stats.last = Date.now(); c.stats.run = k ? (c.stats.run || 0) + 1 : 0;
-    if (it.attempt === 1) { SES.firstRes[id] = k; srReview(c, k); }
+    if (it.attempt === 1) { SES.firstRes[id] = k; const m = srReview(c, k); if (m) { mem += m; SES.memo = (SES.memo || 0) + 1; } }
   }
   SES.combo = ok ? SES.combo + 1 : 0; SES.maxCombo = Math.max(SES.maxCombo, SES.combo);
-  const gain = G.record(ok, SES.combo); SES.xp += gain;
-  if (ok) { xpFly(`+${gain} XP`); SES.done++; if (it.attempt === 1) SES.firstOk++; }
+  const gain = G.record(ok, SES.combo, kind); SES.xp += gain + mem;
+  if (ok) { xpFly(`+${gain + mem} XP${mem ? ' 🧠' : ''}`); SES.done++; if (it.attempt === 1) SES.firstOk++; }
   else { wrong.forEach(id => SES.wrong.add(id)); SES.queue.push({id: wrong[0], g: wrong, attempt: it.attempt + 1}); }
   save();
   if (!SES.queue.length) finishStudy(); else viewStudy();
@@ -2025,12 +2108,14 @@ ACT.speak = () => {
 };
 ACT.answer = ({ok}) => {
   ok = ok === '1';
-  const it = SES.queue.shift(), c = byId(S.cards, it.id);
+  const it = SES.queue.shift(), c = byId(S.cards, it.id), kind = G.kind(c, it.attempt);
   if (c) { c.stats = c.stats || {ok: 0, ko: 0}; c.stats[ok ? 'ok' : 'ko']++; c.stats.last = Date.now(); c.stats.run = ok ? (c.stats.run || 0) + 1 : 0; }
   SES.combo = ok ? SES.combo + 1 : 0; SES.maxCombo = Math.max(SES.maxCombo, SES.combo);
-  const gain = G.record(ok, SES.combo); SES.xp += gain;
-  if (ok) xpFly(`+${gain} XP${SES.combo >= 3 ? ' 🔥' : ''}`);
-  if (it.attempt === 1) { SES.firstRes[it.id] = ok; if (c) srReview(c, ok); }
+  const gain = G.record(ok, SES.combo, kind); SES.xp += gain;
+  let mem = 0;
+  if (it.attempt === 1) { SES.firstRes[it.id] = ok; if (c) mem = srReview(c, ok); }
+  if (mem) { SES.xp += mem; SES.memo = (SES.memo || 0) + 1; }
+  if (ok) xpFly(mem ? `+${gain + mem} XP 🧠` : `+${gain} XP${SES.combo >= 3 ? ' 🔥' : ''}`);
   if (ok) { SES.done++; if (it.attempt === 1) SES.firstOk++; }
   else { SES.wrong.add(it.id); SES.queue.push({id: it.id, attempt: it.attempt + 1}); }
   save();
@@ -2052,6 +2137,8 @@ function finishStudy() {
   for (const [tid, r] of Object.entries(per)) { const t = byId(S.topics, tid); if (t) t.last = {note: r.ok / r.n * 20, date: Date.now(), n: r.n}; }
   S.history.push({date: Date.now(), topicIds: SES.topicIds, total: SES.total, firstOk: SES.firstOk, note, dur});
   if (S.history.length > 500) S.history = S.history.slice(-500);
+  S.game.maxCombo = Math.max(S.game.maxCombo || 0, SES.maxCombo);
+  SES.badges = newBadges();
   save();
   viewResult();
 }
@@ -2069,7 +2156,8 @@ function viewResult() {
     <div class="ring" style="--p:${p};--rc:${rc}"><div><span>${fmtNote(note)}<small>sur 20</small></span></div></div>
     <div class="stars" aria-label="${stars} étoiles sur 3">${'⭐'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>
     <h2>${msg}</h2>
-    <div class="gains"><span class="xpg">+${SES.xp} XP</span>${SES.maxCombo >= 3 ? `<span>🔥 Combo x${SES.maxCombo}</span>` : ''}${SES.bonus >= 50 ? '<span>💯 Sans faute +30</span>' : ''}<span>🔥 Série : ${plural(G.streak(), 'jour', 'jours')}</span></div>
+    <div class="gains"><span class="xpg">+${SES.xp} XP</span>${SES.maxCombo >= 3 ? `<span>🔥 Combo x${SES.maxCombo}</span>` : ''}${SES.bonus >= 50 ? '<span>💯 Sans faute +30</span>' : ''}${SES.memo ? `<span>🧠 ${plural(SES.memo, 'fiche mémorisée', 'fiches mémorisées')}</span>` : ''}<span>🔥 Série : ${plural(G.streak(), 'jour', 'jours')}</span></div>
+    ${SES.badges?.length ? `<div class="lvlup" style="background:linear-gradient(140deg,#13A86E,#18B4D8)">🏅 ${SES.badges.length > 1 ? SES.badges.length + ' nouveaux succès !' : 'Nouveau succès !'}${SES.badges.map(b => `<b>${b.ic} ${b.name}</b>`).join('')}${SES.badges.length === 1 ? `<small>${SES.badges[0].desc}</small>` : ''}</div>` : ''}
     ${lvlUp ? `<div class="lvlup">🎉 Niveau supérieur !<b>Niveau ${L.lvl} · ${L.title}</b></div>` : ''}
     ${goalNow ? `<div class="lvlup" style="background:linear-gradient(140deg,#FFB020,#FF5C8A)">🎯 Objectif du jour atteint !<b>${plural(G.todayN(), 'fiche révisée', 'fiches révisées')} aujourd’hui</b></div>` : ''}
     <div class="stats"><div><b>${SES.total}</b>fiches</div><div><b>${SES.firstOk}</b>du 1er coup</div><div><b>${mins}</b>min</div></div>
@@ -2080,7 +2168,7 @@ function viewResult() {
     ${missed.length ? `<button class="btn tinted big block" data-act="redoMissed">${I.play}Revoir seulement mes erreurs</button>` : ''}
     <div class="row" style="width:100%"><button class="btn" data-act="redoAll">Recommencer</button><button class="btn primary" data-act="endStudy">Terminer</button></div>
   </div></div></div>`;
-  if (note >= 15 || lvlUp || goalNow) confetti();
+  if (note >= 15 || lvlUp || goalNow || SES.badges?.length) confetti();
 }
 ACT.redoMissed = () => { const from = SES.from; startStudy(SES.topicIds, {cardIds: [...SES.wrong], shuffle: true, mixed: SES.mixed}); if (SES) SES.from = from; };
 ACT.redoAll = () => { const from = SES.from; startStudy(SES.topicIds, SES.title === 'Défi du jour' ? {...SES.opts, cardIds: G.challenge().map(c => c.id)} : SES.opts); if (SES) SES.from = from; };
@@ -3305,7 +3393,7 @@ ACT.examSubmit = async () => {
     e.status = 'done'; e.done = Date.now();
     e.xp = 20 + Math.round(e.note * 3); S.game.xp += e.xp;
     const k = dayKey(); if (!S.game.days.includes(k)) S.game.days.push(k);
-    save(); window.scrollTo(0, 0); viewExam(); if (e.note >= 15) confetti();
+    save(); window.scrollTo(0, 0); viewExam(); if (e.note >= 15) confetti(); announceBadges();
   } catch (err) { console.warn(err); e.status = 'draft'; save(); viewExam(); toast(err.msg || AI.errMsg(err)); }
 };
 
@@ -3719,6 +3807,8 @@ function mergeState(L, B, R) {
     xp: gb ? Math.max(0, (gl.xp || 0) + (gr.xp || 0) - (gb.xp || 0)) : Math.max(gl.xp || 0, gr.xp || 0),
     days: [...new Set([...(gl.days || []), ...(gr.days || [])])].sort().slice(-400),
     best: Math.max(gl.best || 0, gr.best || 0),
+    maxCombo: Math.max(gl.maxCombo || 0, gr.maxCombo || 0),
+    badges: gl.badges || gr.badges ? [...new Set([...(gl.badges || []), ...(gr.badges || [])])] : undefined,
     goal: gb && gl.goal === gb.goal ? gr.goal ?? gl.goal : gl.goal ?? gr.goal,
     today: (() => { const a = gl.today || {}, c = gr.today || {}, o = gb?.today || {}; if (a.d !== c.d) return (a.d || '') > (c.d || '') ? a : c; return {d: a.d, n: (a.n || 0) + (c.n || 0) - (o.d === a.d ? o.n || 0 : 0)}; })()};
   out.prefs = B && jsk(L.prefs) === jsk(B.prefs) ? R.prefs || L.prefs : L.prefs;
