@@ -3032,10 +3032,12 @@ const AI = {
   errMsg(e) {
     const st = e?.status, m = String(e?.message || '');
     if (e?.gemini) {
-      if (st === 429 || e.gstatus === 'RESOURCE_EXHAUSTED') return 'Limite de l’offre gratuite Gemini atteinte : réessaie plus tard (elle se recharge chaque jour)';
+      if (st === 429 || e.gstatus === 'RESOURCE_EXHAUSTED') return e.perDay || /per ?day|daily/i.test(m) ? 'Limite du jour de l’offre gratuite Gemini atteinte : réessaie demain, ou choisis un autre modèle Gemini dans Paramètres › IA' : /limit:\s*0\b|free_tier.*limit: 0/i.test(m) ? 'Ce modèle Gemini n’est pas inclus dans l’offre gratuite : choisis-en un autre (Flash) dans Paramètres › IA' : 'Trop de demandes à Gemini en même temps : attends une minute et réessaie';
       if (st === 400 && /api key|API_KEY/i.test(m) || st === 401 || st === 403) return 'Clé Gemini refusée : vérifie-la dans Paramètres › IA';
       if (st === 404) return 'Modèle Gemini introuvable : choisis-en un autre dans Paramètres › IA';
-      if (st >= 500) return 'Service Gemini surchargé, réessaie plus tard';
+      if (st === 503) return 'Gemini est surchargé en ce moment (ta clé n’y est pour rien) : réessaie dans quelques minutes, ou choisis un autre modèle Gemini dans Paramètres › IA';
+      if (st === 504) return 'Gemini a mis trop de temps à répondre : réessaie, ou choisis un modèle Flash dans Paramètres › IA';
+      if (st >= 500) return 'Erreur chez Google (' + st + ') : réessaie dans quelques minutes';
       if (!navigator.onLine || /fetch|network/i.test(m)) return 'Pas de connexion Internet';
       return 'Gemini : demande impossible (' + (st || '') + ' ' + m.slice(0, 60) + ')';
     }
@@ -3091,11 +3093,23 @@ async function geminiCall(p, isPage) {
   const model = AI.model.id;
   const body = {systemInstruction: {parts: [{text: sys}]}, contents: p.messages.map(m => ({role: m.role === 'assistant' ? 'model' : 'user', parts: parts(m.content)})),
     generationConfig: {responseMimeType: 'application/json', maxOutputTokens: Math.min(65536, Math.max(16384, (p.max_tokens || 8000) * 2))}};
-  let res;
-  try { res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {method: 'POST', headers: {'Content-Type': 'application/json', 'x-goog-api-key': AI.c.gkey}, body: JSON.stringify(body)}); }
-  catch (e) { throw Object.assign(new Error('network'), {gemini: true}); }
-  const j = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(j.error?.message || 'http ' + res.status), {status: res.status, gemini: true, gstatus: j.error?.status});
+  // Google renvoie souvent 503 (« surchargé ») aux heures de pointe, ou 429 quand la limite par minute de l'offre gratuite
+  // est atteinte : on réessaie tout seul avant d'abandonner (3 essais de plus pour 5xx, 2 pour la limite par minute).
+  let res, j, told = false;
+  for (let k = 0; ; k++) {
+    try { res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {method: 'POST', headers: {'Content-Type': 'application/json', 'x-goog-api-key': AI.c.gkey}, body: JSON.stringify(body)}); }
+    catch (e) { throw Object.assign(new Error('network'), {gemini: true}); }
+    j = await res.json().catch(() => ({}));
+    if (res.ok) break;
+    const det = j.error?.details || [], quota = det.flatMap(d => d.violations || []).map(v => v.quotaId || '').join(' ');
+    const delay = parseFloat(det.find(d => d.retryDelay)?.retryDelay) || 0, perDay = /PerDay/i.test(quota);
+    let wait = 0;
+    if (res.status >= 500 && k < 3) wait = [4, 10, 25][k];
+    else if (res.status === 429 && !perDay && k < 2) wait = Math.min(65, Math.max(delay, 20) + 1);
+    if (!wait) throw Object.assign(new Error(j.error?.message || 'http ' + res.status), {status: res.status, gemini: true, gstatus: j.error?.status, perDay, quota});
+    if (!told) { told = true; toast(res.status === 429 ? '⏳ Limite par minute de Gemini : nouvel essai dans un instant…' : '⏳ Gemini est surchargé : nouvel essai dans quelques secondes…'); }
+    await new Promise(r => setTimeout(r, wait * 1000));
+  }
   const cand = j.candidates?.[0], fr = cand?.finishReason || (j.promptFeedback?.blockReason ? 'SAFETY' : 'STOP');
   const text = (cand?.content?.parts || []).filter(x => !x.thought).map(x => x.text || '').join('').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
   const um = j.usageMetadata || {};
