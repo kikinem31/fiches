@@ -677,6 +677,21 @@ button.week{border:0;background:none;color:inherit;padding:0;font:inherit;cursor
 .dock-in{max-width:640px;margin:0 auto;display:flex;gap:12px;align-items:center;padding:12px max(16px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
 .dock-in .muted{flex:1}
 .steps{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:6px;font-weight:600}
+.manual .mstep{display:flex;gap:12px;align-items:flex-start;opacity:.55}
+.manual .mstep.cur,.manual .mstep.done{opacity:1}
+.mstep>span{width:30px;height:30px;border-radius:50%;background:var(--surface2);display:grid;place-items:center;font-weight:800;flex:none}
+.mstep.cur>span{background:var(--accent);color:var(--accent-ink)}
+.mstep.done>span{background:var(--good);color:#fff}
+.mstep>div{display:flex;flex-direction:column;gap:6px;flex:1;min-width:0}
+.mstep small{color:var(--muted);font-weight:600;font-size:.88rem}
+.mstep .btn{align-self:flex-start}
+.manual details .toggle{margin-top:8px}
+.sheet.rot{transform:rotate(180deg)}
+.sheet.tst{display:flex;align-items:stretch;justify-content:stretch}
+.tst-in{flex:1;border:3px dashed #999;border-radius:8mm;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:12mm;text-align:center;font-family:var(--f-display)}
+.tst-in span{font-size:18pt;font-weight:800;color:#555}
+.tst-in b{font-size:72pt;line-height:1}
+.tst-in small{font-family:var(--f-body);font-size:13pt;font-weight:700;color:#555}
 .preview{display:flex;flex-direction:column;gap:12px}
 .pv{width:100%;aspect-ratio:210/297;overflow:hidden;background:#fff;border-radius:6px;box-shadow:var(--shadow);position:relative}
 .pv .sheet{transform-origin:0 0;position:absolute;top:0;left:0}
@@ -2372,7 +2387,12 @@ document.addEventListener('click', e => { if (e.detail === 0 && e.target.closest
 function stopListening() { clearTimeout(MIC.timer); MIC.done = true; if (rec) { const r = rec; rec = null; try { r.onend = null; r.abort(); } catch (e) {} } }
 
 /* ---------- Impression recto verso ---------- */
-let PRINT = {per: 8, flip: 'long', color: true};
+let PRINT = {per: 8, flip: 'long', color: true, step: 0};
+/* Recto verso manuel (imprimante sans recto verso automatique) : réglages propres à l'imprimante, gardés sur cet appareil.
+   mode 'manual' : on imprime d'abord tous les rectos, l'élève retourne la pile, puis tous les versos.
+   rot : versos pivotés de 180° (pile remise tête en bas) ; rev : versos en ordre inverse (pile remise dans l'autre ordre). */
+const PDUP = Object.assign({mode: 'auto', rot: false, rev: false}, (() => { try { return JSON.parse(localStorage.getItem('mes-fiches-print')) || {}; } catch (e) { return {}; } })());
+const keepPDUP = () => { try { localStorage.setItem('mes-fiches-print', JSON.stringify(PDUP)); } catch (e) {} };
 function openPrint(ids) { PICK = new Set(ids || []); go('/print'); }
 function buildSheets() {
   const ids = [...PICK].filter(id => byId(S.topics, id));
@@ -2389,24 +2409,29 @@ function buildSheets() {
       <div class="pc-body ${sz(txt)}">${esc(txt)}</div><div class="pc-foot">${side === 'q' ? 'Question' : 'Réponse'} n° ${num}</div></div>`;
   };
   let html = '', start = 0;
-  const g = 'g' + per + (PRINT.color ? '' : ' mono');
+  const g = 'g' + per + (PRINT.color ? '' : ' mono'), fronts = [], backs = [];
+  const manual = PDUP.mode === 'manual', flip = manual ? 'long' : PRINT.flip;
   for (const pg of pages) {
     const front = [], back = new Array(per);
     for (let i = 0; i < per; i++) {
       const r = Math.floor(i / cols), col = i % cols;
       front.push(cell(pg[i], start + i + 1, 'q'));
       // position au verso : miroir horizontal (bord long) ou vertical (bord court)
-      const j = PRINT.flip === 'long' ? r * cols + (cols - 1 - col) : (rows - 1 - r) * cols + col;
+      const j = flip === 'long' ? r * cols + (cols - 1 - col) : (rows - 1 - r) * cols + col;
       back[j] = cell(pg[i], start + i + 1, 'a');
     }
-    html += `<div class="sheet ${g}">${front.join('')}</div><div class="sheet ${g}">${back.join('')}</div>`;
+    fronts.push(`<div class="sheet ${g}">${front.join('')}</div>`);
+    backs.push(`<div class="sheet ${g}${manual && PDUP.rot ? ' rot' : ''}">${back.join('')}</div>`);
+    html += fronts.at(-1) + backs.at(-1);
     start += per;
   }
-  return {html, cards: order.length, sheets: pages.length};
+  return {html, fronts, backs, cards: order.length, sheets: pages.length};
 }
 function viewPrint() {
+  // #print-area n'est rempli qu'au moment d'imprimer (sur Android, l'impression continue après le retour de window.print())
   const b = buildSheets();
-  $('#print-area').innerHTML = b.html;
+  const manual = PDUP.mode === 'manual';
+  if (!manual) $('#print-area').innerHTML = b.html; // pour Ctrl+P depuis cet écran
   app.innerHTML = bar('Imprimer mes fiches', '/') + `
   <div class="wrap">
     <p class="hint" style="font-size:1rem">Choisis les sujets. Les questions s’impriment au recto et les réponses au verso, pile derrière, pour découper des fiches prêtes à l’emploi.</p>
@@ -2415,30 +2440,81 @@ function viewPrint() {
       <div class="field">Taille des fiches<div class="seg">
         <button data-act="pset" data-k="per" data-v="8" aria-pressed="${PRINT.per === 8}">8 par page (petites)</button>
         <button data-act="pset" data-k="per" data-v="4" aria-pressed="${PRINT.per === 4}">4 par page (grandes)</button></div></div>
-      <div class="field">Retournement recto verso<div class="seg">
+      <div class="field">Ton imprimante fait-elle le recto verso toute seule ?<div class="seg">
+        <button data-act="pmode" data-v="auto" aria-pressed="${!manual}">Oui, automatique</button>
+        <button data-act="pmode" data-v="manual" aria-pressed="${manual}">Non, je retourne la pile</button></div></div>
+      ${manual ? '' : `<div class="field">Retournement recto verso<div class="seg">
         <button data-act="pset" data-k="flip" data-v="long" aria-pressed="${PRINT.flip === 'long'}">Bord long (habituel)</button>
-        <button data-act="pset" data-k="flip" data-v="short" aria-pressed="${PRINT.flip === 'short'}">Bord court</button></div></div>
+        <button data-act="pset" data-k="flip" data-v="short" aria-pressed="${PRINT.flip === 'short'}">Bord court</button></div></div>`}
       <label class="toggle"><input type="checkbox" id="p-color" ${PRINT.color ? 'checked' : ''}>Étiquettes de matière en couleur</label>
     </div>
-    <div class="panel"><b>Réglages dans la fenêtre d’impression</b><ol class="steps">
+    ${manual ? manualPanel(b) : `<div class="panel"><b>Réglages dans la fenêtre d’impression</b><ol class="steps">
       <li>Papier <b>A4</b>, orientation <b>portrait</b>.</li>
       <li><b>Recto verso</b> activé, retournement sur le <b>${PRINT.flip === 'long' ? 'bord long' : 'bord court'}</b>.</li>
       <li>Échelle <b>100 %</b> (ou « taille réelle »), pas « ajuster à la page ».</li>
-      <li>Imprimante sans recto verso automatique : imprime les pages impaires, remets la pile dans le bac, puis imprime les pages paires.</li>
-      <li>Découpe le long des pointillés. Le numéro en bas de chaque fiche permet de vérifier que recto et verso correspondent.</li></ol></div>
+      <li>Découpe le long des pointillés. Le numéro en bas de chaque fiche permet de vérifier que recto et verso correspondent.</li></ol></div>`}
     ${b.cards ? `<div class="preview"><span class="pv-lbl">Aperçu de la 1re feuille (recto puis verso)</span><div class="pv" id="pv1"></div><div class="pv" id="pv2"></div>${b.sheets > 1 ? `<span class="pv-lbl">… et ${plural(b.sheets - 1, 'autre feuille', 'autres feuilles')}</span>` : ''}</div>` : ''}` : ''}
   </div>
   ${S.cards.length ? `<div class="dock"><div class="dock-in"><span class="muted">${plural(b.cards, 'fiche', 'fiches')} · ${plural(b.sheets, 'feuille', 'feuilles')}</span>
-    <button class="btn primary" data-act="doPrint" ${b.cards ? '' : 'disabled'}>${I.print}Imprimer</button></div></div>` : ''}`;
+    ${!manual ? `<button class="btn primary" data-act="doPrint" ${b.cards ? '' : 'disabled'}>${I.print}Imprimer</button>`
+      : PRINT.step === 0 ? `<button class="btn primary" data-act="doPrint" data-part="front" ${b.cards ? '' : 'disabled'}>${I.print}1. Les questions</button>`
+      : `<button class="btn primary" data-act="doPrint" data-part="back">${I.print}2. Les réponses</button>`}</div></div>` : ''}`;
   bindPicker(() => refreshPicker(viewPrint));
   const pc = $('#p-color'); if (pc) pc.onchange = () => { PRINT.color = pc.checked; refreshPicker(viewPrint); };
-  const sheets = $$('#print-area .sheet');
-  ['#pv1', '#pv2'].forEach((sel, i) => { const box = $(sel); if (box && sheets[i]) { const cl = sheets[i].cloneNode(true); box.appendChild(cl); fitPreview(box, cl); } });
+  const tmp = document.createElement('div'); tmp.innerHTML = b.fronts[0] ? b.fronts[0] + b.backs[0] : ''; const sheets = [...tmp.children];
+  ['#pv1', '#pv2'].forEach((sel, i) => { const box = $(sel); if (box && sheets[i]) { const cl = sheets[i].cloneNode(true); cl.classList.remove('rot'); box.appendChild(cl); fitPreview(box, cl); } });
 }
 function fitPreview(box, sheet) { const s = box.clientWidth / sheet.offsetWidth; sheet.style.transform = `scale(${s})`; }
 window.addEventListener('resize', () => $$('.pv').forEach(b => { const s = b.querySelector('.sheet'); if (s) fitPreview(b, s); }));
 ACT.pset = ({k, v}) => { PRINT[k] = k === 'per' ? +v : v; refreshPicker(viewPrint); };
-ACT.doPrint = () => { persist(); window.print(); };
+function manualPanel(b) {
+  const st = PRINT.step, n = b.sheets;
+  return `<div class="panel manual"><h2>🔄 Recto verso manuel</h2>
+    <p class="hint">Dans la fenêtre d’impression : papier <b>A4</b>, <b>portrait</b>, échelle <b>100 %</b>, et <b>recto verso désactivé</b>.</p>
+    <div class="mstep ${st === 0 ? 'cur' : 'done'}"><span>${st > 0 ? '✓' : '1'}</span><div><b>Imprime les questions</b><small>${plural(n, 'feuille', 'feuilles')}, une seule face.</small>
+      <button class="btn ${st === 0 ? 'primary' : ''}" data-act="doPrint" data-part="front" ${b.cards ? '' : 'disabled'}>${I.print}Imprimer les questions</button></div></div>
+    <div class="mstep ${st === 1 ? 'cur' : ''}"><span>2</span><div><b>Retourne la pile</b><small>Prends toutes les feuilles sorties, <b>sans changer leur ordre</b>, et remets-les dans le bac pour que l’imprimante écrive sur la <b>face blanche</b>. Le sens dépend de ton imprimante : fais le test ci-dessous la première fois.</small></div></div>
+    <div class="mstep ${st === 1 ? 'cur' : ''}"><span>3</span><div><b>Imprime les réponses</b><small>Elles tombent pile derrière leurs questions.</small>
+      <button class="btn ${st === 1 ? 'primary' : ''}" data-act="doPrint" data-part="back" ${b.cards ? '' : 'disabled'}>${I.print}Imprimer les réponses</button>
+      ${st === 1 ? '<button class="btn ghost" data-act="pstep" data-v="0">Recommencer depuis le début</button>' : ''}</div></div>
+    <details class="price" ${!PDUP.tested || PRINT.testOpen ? 'open' : ''}><summary>🧪 Test avec 2 feuilles (à faire une fois)</summary>
+      <ol class="steps">
+        <li><button class="btn" data-act="doPrint" data-part="testf">Imprimer le test · rectos</button></li>
+        <li>Retourne la pile comme expliqué au 2 et remets-la dans le bac.</li>
+        <li><button class="btn" data-act="doPrint" data-part="testb">Imprimer le test · versos</button></li>
+        <li>Prends la feuille <b>RECTO 1</b> et tourne-la comme une page de livre. Tu dois lire <b>VERSO 1</b>, à l’endroit.</li></ol>
+      <p class="hint"><b>Si ce n’est pas le cas :</b><br>
+        • VERSO imprimé sur la même face que RECTO → remets la pile dans l’autre sens (face imprimée de l’autre côté).<br>
+        • VERSO tête en bas → active « Pivoter les réponses ».<br>
+        • VERSO 2 derrière RECTO 1 → active « Ordre inverse ».<br>Puis refais le test jusqu’à ce que tout soit bon.</p>
+      <label class="toggle"><input type="checkbox" data-pdup="rot" ${PDUP.rot ? 'checked' : ''}>Pivoter les réponses (tête en bas)</label>
+      <label class="toggle"><input type="checkbox" data-pdup="rev" ${PDUP.rev ? 'checked' : ''}>Ordre inverse des réponses</label>
+      <button class="btn ghost" data-act="ptested">${PDUP.tested ? '✓ Test réussi' : 'Le test est bon ✓'}</button>
+    </details></div>`;
+}
+function testSheets() {
+  const sh = (side, n) => `<div class="sheet tst${side === 'VERSO' && PDUP.rot ? ' rot' : ''}"><div class="tst-in"><span>↑ haut de la feuille ↑</span><b>${side} ${n}</b><small>${side === 'RECTO' ? 'Tourne la feuille comme une page de livre : derrière, tu dois lire VERSO ' + n + ', à l’endroit.' : 'Si tu lis ceci à l’endroit derrière RECTO ' + n + ', c’est réglé !'}</small></div></div>`;
+  return {fronts: [sh('RECTO', 1), sh('RECTO', 2)], backs: [sh('VERSO', 1), sh('VERSO', 2)]};
+}
+ACT.pmode = ({v}) => { PDUP.mode = v; keepPDUP(); PRINT.step = 0; refreshPicker(viewPrint); };
+ACT.pstep = ({v}) => { PRINT.step = +v; refreshPicker(viewPrint); };
+ACT.ptested = () => { PDUP.tested = true; keepPDUP(); refreshPicker(viewPrint); toast('👍 Réglages enregistrés pour cet appareil'); };
+ACT.doPrint = ({part}) => {
+  persist();
+  const t = part?.startsWith('test'), b = t ? testSheets() : buildSheets(), isFront = part === 'front' || part === 'testf';
+  let list = !part ? null : isFront ? b.fronts : b.backs;
+  if (part && !isFront && PDUP.rev) list = [...list].reverse();
+  $('#print-area').innerHTML = list ? list.join('') : b.html;
+  if (t) PRINT.testOpen = true;
+  window.print();
+  // étape suivante (seule l'interface change : la zone d'impression reste telle quelle)
+  setTimeout(() => {
+    if (part === 'front') PRINT.step = 1; else if (part === 'back') PRINT.step = 0;
+    if (part) refreshPicker(viewPrint);
+    if (part === 'back') toast('✂️ Il ne reste plus qu’à découper !');
+  }, 300);
+};
+document.addEventListener('change', e => { const k = e.target.dataset?.pdup; if (k) { PDUP[k] = e.target.checked; PRINT.testOpen = true; keepPDUP(); refreshPicker(viewPrint); } });
 
 /* ---------- Cours en photos ----------
    Chaque sujet peut avoir des pages de cours (photos compressées en JPEG ~1600 px).
