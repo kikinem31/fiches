@@ -244,7 +244,10 @@ button.week{border:0;background:none;color:inherit;padding:0;font:inherit;cursor
 .txview .figsw{border:0;background:#f0eefc;color:#5b3fe0;font-weight:800;font-size:.8rem;border-radius:999px;padding:5px 12px;margin-top:6px;cursor:pointer}
 .txview figcaption{font-size:.85rem;color:#666;margin-top:4px}
 .txview mark{padding:0 2px;border-radius:3px}
-.txview .txbusy{background:#f0eefc;color:#5b3fe0;font-weight:800;font-size:.9rem;border-radius:12px;padding:10px 12px;margin-bottom:12px;animation:pulse2 1.6s infinite}
+.txview .txbusy{background:#f0eefc;color:#5b3fe0;font-weight:800;font-size:.9rem;border-radius:12px;padding:10px 12px;margin-bottom:12px;display:flex;gap:10px;align-items:center}
+.txbusy>span{flex:1;display:flex;flex-direction:column;gap:2px}
+.txbusy small{font-weight:700;color:#6b62a8;font-size:.8rem}
+.txbusy .btn{flex:none;padding:8px 12px;font-size:.85rem}
 .txview .src{font-size:.75rem;color:#999;margin-top:24px;text-align:center}
 .ai-models{display:flex;flex-direction:column;gap:8px}
 .ai-models label{display:flex;gap:10px;align-items:flex-start;border:2px solid var(--line);border-radius:14px;padding:10px 12px;cursor:pointer;font-weight:700}
@@ -2875,7 +2878,7 @@ async function drawViewer() {
     ${VW.i < ph.length - 1 && !(p.tx && VWMODE === 'text') ? `<button class="vnav r" data-v="next" aria-label="Page suivante">${I.next}</button>` : ''}
     ${VWEDIT ? `<div class="vfoot vedit"><button class="btn" data-v="fmtB"><b>G</b></button><button class="btn" data-v="fmtU"><u>S</u></button><button class="btn" data-v="fmtH">🖍</button><button class="btn" data-v="editCancel">Annuler</button><button class="btn primary" data-v="editSave">${I.check}Enregistrer</button></div>`
       : p.tx || AI.on || AI.busy.has(p.id) ? `<div class="vfoot">${p.tx && VWMODE === 'text' && VW.i > 0 ? `<button class="vnav2" data-v="prev" aria-label="Page précédente">${I.next}</button>` : ''}${p.tx ? `<div class="seg"><button data-v="mphoto" aria-pressed="${VWMODE !== 'text'}">Photo</button><button data-v="mtext" aria-pressed="${VWMODE === 'text'}">Texte</button></div>`
-      : AI.busy.has(p.id) ? '<button class="btn" disabled>✨ Transcription en cours…</button>' : `<button class="btn primary" data-v="tx">✨ Transcrire cette page</button>`}${p.tx && VWMODE === 'text' && VW.i < ph.length - 1 ? `<button class="vnav2 r" data-v="next" aria-label="Page suivante">${I.next}</button>` : ''}</div>`
+      : AI.busy.has(p.id) ? `<button class="btn" data-txcancel="${p.id}">✨ Transcription en cours… · Annuler</button>` : `<button class="btn primary" data-v="tx">✨ Transcrire cette page</button>`}${p.tx && VWMODE === 'text' && VW.i < ph.length - 1 ? `<button class="vnav2 r" data-v="next" aria-label="Page suivante">${I.next}</button>` : ''}</div>`
       : `<div class="vfoot"><button class="btn" data-v="write">${I.edit}Écrire le texte de cette page</button></div>`}`;
   el.querySelectorAll('[data-v]').forEach(b => { b.onmousedown = e => { if (b.dataset.v.startsWith('fmt')) e.preventDefault(); }; b.onclick = () => viewerAct(b.dataset.v); });
   const box = el.querySelector('.vbox');
@@ -2884,7 +2887,7 @@ async function drawViewer() {
     if (VWEDIT) el.querySelector('[data-v="more"]').hidden = true;
     VW.art = await drawTxView(box, p, VWEDIT);
     if (VWEDIT) { VW.art.focus(); return; }
-    if (AI.busy.has(p.id)) box.querySelector('.txview')?.prepend(Object.assign(document.createElement('div'), {className: 'txbusy', textContent: '✨ Nouvelle transcription en cours… (environ 30 s à 1 min). Le texte ci-dessous est l’ancienne version.'}));
+    if (AI.busy.has(p.id)) { const el = document.createElement('div'); el.className = 'txbusy'; box.querySelector('.txview')?.prepend(el); txBusyLoop(el, p.id, true); }
     return;
   }
   let u = await Photos.url(p.id, 'img');
@@ -2932,6 +2935,23 @@ async function drawViewer() {
   window.onresize = () => VW && fit();
 }
 const txPlain = h => new DOMParser().parseFromString(`<body>${h}</body>`, 'text/html').body.textContent.trim();
+// Bandeau d'une page en cours de transcription : temps écoulé, nouvel essai éventuel, bouton Annuler
+function txBusyLoop(el, id, old) {
+  const tick = () => {
+    if (!el.isConnected || !AI.busy.has(id)) return clearInterval(iv);
+    const cur = AI.cur?.id === id ? AI.cur : null, sec = cur ? Math.round((Date.now() - cur.t0) / 1000) : 0;
+    const wait = AI.queue.findIndex(q => q.id === id);
+    el.innerHTML = `<span>✨ ${cur ? `Transcription en cours… ${Math.floor(sec / 60)} min ${String(sec % 60).padStart(2, '0')} s` : `En attente${wait > 0 ? ` (${plural(wait, 'page avant', 'pages avant')})` : ''}…`}
+      <small>${cur?.note ? esc(cur.note) + ' · ' : ''}${AI.gemini ? 'Avec Gemini, compte souvent 1 à 3 minutes.' : 'Compte en général 30 s à 1 min.'}${old ? ' Le texte ci-dessous est l’ancienne version.' : ''}</small></span>
+      <button class="btn" data-txcancel="${id}">Annuler</button>`;
+  };
+  const iv = setInterval(tick, 1000); tick();
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-txcancel]'); if (b) txCancel(b.dataset.txcancel); });
+function txCancel(id) {
+  if (AI.cur?.id === id) AI.cur.ac.abort('cancel');
+  else { AI.queue = AI.queue.filter(q => q.id !== id); AI.busy.delete(id); refreshTxBadges(); toast('Transcription annulée'); if (VW) drawViewer(); }
+}
 async function viewerAct(a) {
   const t = byId(S.topics, VW.topicId), ph = t.photos, p = ph[VW.i];
   if (a === 'close') { if (VWEDIT && !await confirmBox('Quitter sans enregistrer ?', 'Tes modifications du texte seront perdues.', 'Quitter', true)) return; VWEDIT = false; return closeViewer(); }
@@ -3031,7 +3051,9 @@ const AI = {
   },
   errMsg(e) {
     const st = e?.status, m = String(e?.message || '');
+    if (e?.cancel) return 'Transcription annulée';
     if (e?.gemini) {
+      if (e.timeout) return 'Gemini n’a pas répondu en 4 minutes : réessaie, ou choisis un autre modèle Gemini dans Paramètres › IA';
       if (st === 429 || e.gstatus === 'RESOURCE_EXHAUSTED') return e.perDay || /per ?day|daily/i.test(m) ? 'Limite du jour de l’offre gratuite Gemini atteinte : réessaie demain, ou choisis un autre modèle Gemini dans Paramètres › IA' : /limit:\s*0\b|free_tier.*limit: 0/i.test(m) ? 'Ce modèle Gemini n’est pas inclus dans l’offre gratuite : choisis-en un autre (Flash) dans Paramètres › IA' : 'Trop de demandes à Gemini en même temps : attends une minute et réessaie';
       if (st === 400 && /api key|API_KEY/i.test(m) || st === 401 || st === 403) return 'Clé Gemini refusée : vérifie-la dans Paramètres › IA';
       if (st === 404) return 'Modèle Gemini introuvable : choisis-en un autre dans Paramètres › IA';
@@ -3042,6 +3064,8 @@ const AI = {
       return 'Gemini : demande impossible (' + (st || '') + ' ' + m.slice(0, 60) + ')';
     }
     if (st === 401) return 'Clé API refusée : vérifie-la dans Paramètres › IA';
+    if (/timed? ?out/i.test(m)) return 'Claude n’a pas répondu à temps : réessaie dans un moment';
+    if (/abort/i.test(m)) return 'Transcription annulée';
     if (/credit|billing|balance/i.test(m)) return 'Crédit API épuisé (console.anthropic.com)';
     if (st === 429) return 'Trop de demandes, réessaie dans une minute';
     if (st === 529 || st >= 500) return 'Service Claude surchargé, réessaie plus tard';
@@ -3079,9 +3103,10 @@ async function costOk(title, what, cents, modelId) {
 async function aiCall(params, isPage) {
   if (AI.gemini) return geminiCall(params, isPage);
   const client = await AI.client(), m = AI_MODELS.find(x => x.id === params.model) || AI.model;
+  const opt = {timeout: 300000, ...(isPage && AI.cur ? {signal: AI.cur.ac.signal} : {})};
   const r = m.fallback
-    ? await client.beta.messages.create({...params, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default'})
-    : await client.messages.create(params);
+    ? await client.beta.messages.create({...params, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default'}, opt)
+    : await client.messages.create(params, opt);
   trackUsage(r, isPage);
   return r;
 }
@@ -3095,10 +3120,16 @@ async function geminiCall(p, isPage) {
     generationConfig: {responseMimeType: 'application/json', maxOutputTokens: Math.min(65536, Math.max(16384, (p.max_tokens || 8000) * 2))}};
   // Google renvoie souvent 503 (« surchargé ») aux heures de pointe, ou 429 quand la limite par minute de l'offre gratuite
   // est atteinte : on réessaie tout seul avant d'abandonner (3 essais de plus pour 5xx, 2 pour la limite par minute).
+  // Chaque essai a au plus 4 minutes ; une page peut être annulée (bouton Annuler du bandeau « en cours »).
   let res, j, told = false;
+  const cur = isPage ? AI.cur : null, cancelled = () => Object.assign(new Error('annulé'), {gemini: true, cancel: true});
   for (let k = 0; ; k++) {
-    try { res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {method: 'POST', headers: {'Content-Type': 'application/json', 'x-goog-api-key': AI.c.gkey}, body: JSON.stringify(body)}); }
-    catch (e) { throw Object.assign(new Error('network'), {gemini: true}); }
+    if (cur?.ac.signal.aborted) throw cancelled();
+    const ac = new AbortController(), tm = setTimeout(() => ac.abort('timeout'), 240000), stop = () => ac.abort('cancel');
+    cur?.ac.signal.addEventListener('abort', stop);
+    try { res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {method: 'POST', headers: {'Content-Type': 'application/json', 'x-goog-api-key': AI.c.gkey}, body: JSON.stringify(body), signal: ac.signal}); }
+    catch (e) { if (ac.signal.aborted) throw ac.signal.reason === 'cancel' ? cancelled() : Object.assign(new Error('timeout'), {gemini: true, timeout: true}); throw Object.assign(new Error('network'), {gemini: true}); }
+    finally { clearTimeout(tm); cur?.ac.signal.removeEventListener('abort', stop); }
     j = await res.json().catch(() => ({}));
     if (res.ok) break;
     const det = j.error?.details || [], quota = det.flatMap(d => d.violations || []).map(v => v.quotaId || '').join(' ');
@@ -3107,7 +3138,8 @@ async function geminiCall(p, isPage) {
     if (res.status >= 500 && k < 3) wait = [4, 10, 25][k];
     else if (res.status === 429 && !perDay && k < 2) wait = Math.min(65, Math.max(delay, 20) + 1);
     if (!wait) throw Object.assign(new Error(j.error?.message || 'http ' + res.status), {status: res.status, gemini: true, gstatus: j.error?.status, perDay, quota});
-    if (!told) { told = true; toast(res.status === 429 ? '⏳ Limite par minute de Gemini : nouvel essai dans un instant…' : '⏳ Gemini est surchargé : nouvel essai dans quelques secondes…'); }
+    if (cur) cur.note = `${res.status === 429 ? 'Limite par minute atteinte' : 'Gemini surchargé'} : essai ${k + 2} sur ${res.status === 429 ? 3 : 4}`;
+    if (!told && !cur) { told = true; toast(res.status === 429 ? '⏳ Limite par minute de Gemini : nouvel essai dans un instant…' : '⏳ Gemini est surchargé : nouvel essai dans quelques secondes…'); }
     await new Promise(r => setTimeout(r, wait * 1000));
   }
   const cand = j.candidates?.[0], fr = cand?.finishReason || (j.promptFeedback?.blockReason ? 'SAFETY' : 'STOP');
@@ -3353,14 +3385,21 @@ async function runTx() {
     const {topicId, id, model} = AI.queue.shift(), t = byId(S.topics, topicId), p = t?.photos?.find(x => x.id === id);
     touched.add(topicId);
     if (p) {
+      AI.cur = {id, ac: new AbortController(), t0: Date.now(), note: ''};
+      if (VW && byId(S.topics, topicId)?.photos?.[VW.i]?.id === id) drawViewer();
       try { await transcribe(p, model); done++; save(); }
-      catch (e) { console.warn(e); fail = e.msg || AI.errMsg(e); if (e?.status === 401 || /crédit/i.test(fail)) { AI.queue.forEach(q => AI.busy.delete(q.id)); AI.queue = []; } }
+      catch (e) {
+        console.warn(e);
+        if (AI.cur?.ac.signal.aborted && AI.cur.ac.signal.reason === 'cancel') toast('Transcription annulée');
+        else { fail = e.msg || AI.errMsg(e); if (e?.status === 401 || /crédit/i.test(fail)) { AI.queue.forEach(q => AI.busy.delete(q.id)); AI.queue = []; } }
+      }
+      AI.cur = null;
     }
     AI.busy.delete(id); refreshTxBadges();
     if (VW && VW.topicId === topicId && byId(S.topics, topicId)?.photos?.[VW.i]?.id === id) drawViewer();
   }
   AI.running = false;
-  toast(fail ? fail : `✨ ${plural(done, 'page transcrite', 'pages transcrites')}`);
+  if (fail || done) toast(fail ? fail : `✨ ${plural(done, 'page transcrite', 'pages transcrites')}`);
   if (/^#\/t\//.test(location.hash) && !VW) render();
   if (!fail && done) for (const tid of touched) { const t = byId(S.topics, tid); if (t && (t.photos || []).every(p => p.tx)) checkGaps(tid, true); }
 }
