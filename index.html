@@ -6,6 +6,8 @@
 <title>Mes Fiches</title>
 <meta name="description" content="Fiches de révision question / réponse : archives par année, matière et sujet, révision, reconnaissance vocale et impression recto verso.">
 <meta name="theme-color" content="#6C4DFF">
+<script>/* Thème choisi dans Paramètres › Apparence (appliqué avant l'affichage pour éviter un flash) */
+try { const t = localStorage.getItem('mes-fiches-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -3558,6 +3560,9 @@ function viewBackup() {
         <input type="file" id="imp-file" accept=".json,.txt,application/json,text/plain" hidden>
       </div>
     </div>
+    <div class="panel"><h2>🎨 Apparence</h2>
+      <p class="hint">Thème de l’appli sur cet appareil. « Auto » suit le réglage du téléphone.</p>
+      <div class="seg">${[['auto', '🌗 Auto'], ['light', '☀️ Clair'], ['dark', '🌙 Foncé']].map(([v, l]) => `<button data-act="setTheme" data-v="${v}" aria-pressed="${v === getTheme()}">${l}</button>`).join('')}</div></div>
     <div class="panel"><h2>🤝 Partage entre élèves</h2>
       <p class="hint">Envoie une matière ou un chapitre à un copain (fiches, Mémo, cours transcrits, photos) avec « Envoyer à un copain ». Pour recevoir, importe le fichier reçu ici. Chacun garde sa propre progression, et la clé API n’est jamais partagée : un seul élève transcrit, les autres en profitent sans frais.</p>
       <button class="btn block" data-act="importPack">📥 Importer un paquet reçu</button></div>
@@ -3589,6 +3594,15 @@ function viewBackup() {
   $('#imp-file').onchange = async e => { const f = e.target.files[0]; if (f) importFile(f); e.target.value = ''; };
   Drive.loadLib();
 }
+function getTheme() { try { const t = localStorage.getItem('mes-fiches-theme'); return t === 'light' || t === 'dark' ? t : 'auto'; } catch (e) { return 'auto'; } }
+ACT.setTheme = ({v}, el) => {
+  try { v === 'auto' ? localStorage.removeItem('mes-fiches-theme') : localStorage.setItem('mes-fiches-theme', v); } catch (e) {}
+  if (v === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = v;
+  for (const b of el.parentNode.children) b.setAttribute('aria-pressed', b === el);
+  syncThemeColor();
+};
+// En mode Auto, suivre le téléphone s'il change de thème pendant que l'appli est ouverte
+try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => syncThemeColor()); } catch (e) {}
 function backupFile() {
   const data = JSON.stringify({app: 'mes-fiches', version: 1, exported: new Date().toISOString(), data: S}, null, 1);
   const d = new Date(), name = `mes-fiches-sauvegarde-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.json`;
