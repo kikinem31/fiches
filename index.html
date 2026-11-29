@@ -632,10 +632,9 @@ button.week{border:0;background:none;color:inherit;padding:0;font:inherit;cursor
   .subjectv>.list,.subjectv .chap>.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px}
   .topicv{max-width:900px}
   .topicv.tab-saisie{display:grid;grid-template-columns:minmax(340px,420px) minmax(0,1fr);column-gap:28px;row-gap:16px;align-items:start;max-width:none}
-  .topicv.tab-saisie>.ttabs,.topicv.tab-saisie>.course,.topicv.tab-saisie>.tsec{grid-column:1}
+  .topicv.tab-saisie>.ttabs,.topicv.tab-saisie>.ichips,.topicv.tab-saisie>.course,.topicv.tab-saisie>.tsec{grid-column:1}
   .topicv.tab-saisie>.list{grid-column:2;grid-row:1/span 30}
-  .topicv.tab-infos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
-  .topicv.tab-infos>.ttabs{grid-column:1/-1}
+
   .settings{display:block;columns:2;column-gap:24px}
   .settings>.panel{break-inside:avoid;margin-bottom:24px;display:flex}
   .memov .mlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px}
@@ -679,7 +678,16 @@ button.week{border:0;background:none;color:inherit;padding:0;font:inherit;cursor
 .steps{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:6px;font-weight:600}
 .ttabs{flex:none}
 .ttabs button{font-size:.95rem;padding:10px 4px;position:relative}
-.tdot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--bad);vertical-align:middle;margin-left:2px}
+.ichips{display:flex;flex-wrap:wrap;gap:6px}
+.ichip{border:0;border-radius:999px;padding:7px 12px;font-weight:800;font-size:.85rem;background:var(--surface);color:var(--ink);box-shadow:var(--shadow);cursor:pointer;white-space:nowrap}
+.ichip.ghost{background:transparent;box-shadow:inset 0 0 0 1.5px var(--line);color:var(--muted)}
+.ichip.hot{background:var(--bad);color:#fff}
+.ichip.warn{background:color-mix(in srgb,var(--warn) 25%,var(--surface))}
+.glist{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:8px;flex:none}
+.glist li{display:flex;gap:8px;align-items:flex-start}
+.glist li>div{display:flex;flex-direction:column}
+.glist li small{color:var(--muted);font-weight:600}
+.glist li.miss{background:color-mix(in srgb,var(--warn) 16%,var(--surface));border-radius:10px;padding:6px 8px}
 .tsec h2{font-size:1.1rem;display:flex;align-items:center;gap:8px;margin:0}
 .tsec h2 small{font-size:.85rem;font-weight:800}
 .lnk{border:0;background:none;color:var(--muted);font-weight:800;text-align:left;cursor:pointer;padding:2px 0}
@@ -1523,30 +1531,36 @@ function viewTopic(id) {
   const {t, s} = ctx(id); if (!t) return go('/');
   const cards = cardsOf(id), on = onColor(s.color), ph = t.photos || [], ntx = ph.filter(p => p.tx).length;
   const ch = chaptersOf(s.id).find(c => c.id === t.chapterId);
-  const tab = TOPIC_TAB[id] || (cards.length || ph.length ? 'lire' : 'saisie');
-  const e = evalInfo(t), nGap = gapCount(t), objI = ph.findIndex(isObjPage);
-  const tabs = `<div class="seg ttabs" role="tablist">${[['lire', '📖 Lecture'], ['saisie', '✏️ Saisie'], ['infos', 'ℹ️ Infos']].map(([v, l]) => `<button role="tab" data-act="ttab" data-id="${id}" data-v="${v}" aria-pressed="${tab === v}">${l}${v === 'infos' && e && e.d <= 7 ? ' <i class="tdot"></i>' : ''}</button>`).join('')}</div>`;
-  const nSchem = new Set(cards.filter(c => c.fig).map(c => c.fig.ph + '|' + c.fig.n)).size, nLeg = cards.filter(c => c.fig).length, due = dueOf(cards).length;
+  const tab = TOPIC_TAB[id] || (cards.length || ph.length || t.essentiel ? 'lire' : 'saisie');
+  const e = evalInfo(t), nGap = gapCount(t), objI = ph.findIndex(isObjPage), goals = t.essentiel?.goals || [];
+  const nSchem = new Set(cards.filter(c => c.fig).map(c => c.fig.ph + '|' + c.fig.n)).size, due = dueOf(cards).length;
+  // bandeau d'infos
+  const chips = [
+    e ? `<button class="ichip ${e.d <= 2 ? 'hot' : ''}" data-act="evalSet" data-id="${id}">📅 ${e.d === 0 ? 'Évaluation aujourd’hui' : e.d === 1 ? 'Évaluation demain' : 'Évaluation J-' + e.d}</button>`
+      : `<button class="ichip ghost" data-act="evalSet" data-id="${id}">📅 Date d’évaluation ?</button>`,
+    objI >= 0 ? `<button class="ichip" data-act="topicGoals" data-id="${id}">🎯 ${goals.length ? `${goals.filter(g => g.ok).length}/${goals.length} objectifs` : 'Objectifs'}${goals.some(g => !g.ok) ? ' ⚠️' : ''}</button>` : '',
+    cards.length ? `<button class="ichip" data-act="topicStats" data-id="${id}">📊 ${Math.round(G.mastery(cards) * 100)} %${due ? ` · ${due} à revoir` : ''}</button>` : '',
+    nGap ? `<button class="ichip warn" data-act="gapEdit" data-id="${id}" data-g="${t.gaps[0].id}">⚠️ ${plural(nGap, 'page manquante', 'pages manquantes')}</button>` : '',
+    (t.gapSugg || []).length ? `<button class="ichip warn" data-act="ttab" data-id="${id}" data-v="saisie">🔍 Page manquante ?</button>` : '',
+  ].filter(Boolean).join('');
+  const tabs = `<div class="seg ttabs" role="tablist">${[['lire', '📖 Réviser'], ['saisie', '✏️ Saisie']].map(([v, l]) => `<button role="tab" data-act="ttab" data-id="${id}" data-v="${v}" aria-pressed="${tab === v}">${l}</button>`).join('')}</div>`;
   let body = '';
   if (tab === 'lire') {
     const nothing = !cards.length && !ph.length && !t.essentiel;
-    body = nothing ? `<div class="empty"><div class="art"><i></i><i></i><i>📖</i></div><h2>Rien à lire pour l’instant</h2><p>Ajoute les photos de ton cours et tes fiches dans l’onglet Saisie.</p><button class="btn tinted big" data-act="ttab" data-id="${id}" data-v="saisie">✏️ Aller à la saisie</button></div>` : `
-    ${e && e.d <= 2 ? evalBanner(t) : ''}
+    body = nothing ? `<div class="empty"><div class="art"><i></i><i></i><i>📖</i></div><h2>Rien à réviser pour l’instant</h2><p>Ajoute les photos de ton cours et tes fiches dans le mode Saisie.</p><button class="btn tinted big" data-act="ttab" data-id="${id}" data-v="saisie">✏️ Passer en saisie</button></div>` : `
     ${ph.length || t.essentiel || (AI.on && essOk(t)) ? `<div class="panel tsec"><h2>📖 Lire</h2>
       ${ph.length ? `<button class="btn tinted big block" data-act="readCourse" data-id="${id}">${I.book}${ntx ? 'Lire le cours' : 'Voir le cours'} <small class="muted">· ${plural(ph.length, 'page', 'pages')}</small></button>` : ''}
       ${essBtn(t)}
       ${objBtn(t)}
-      ${nGap ? `<button class="lnk" data-act="ttab" data-id="${id}" data-v="saisie">⚠️ ${plural(nGap, 'page manque', 'pages manquent')} dans ce cours</button>` : ''}
     </div>` : ''}
     ${cards.length ? `<div class="panel tsec"><h2>🧠 Réviser</h2>
-      <div>${mbar(cards, false)}<div class="mlabel"><span>${plural(cards.length, 'fiche', 'fiches')} · ✅ ${cards.filter(G.mastered).length} acquise${cards.filter(G.mastered).length > 1 ? 's' : ''}</span><span>${Math.round(G.mastery(cards) * 100)} %</span></div></div>
       ${due ? `<button class="btn tinted big block" data-act="studyDue" data-id="${id}">${I.play}Réviser les ${plural(due, 'fiche du jour', 'fiches du jour')}</button><button class="btn block" data-act="studyTopic" data-id="${id}">Tout le sujet (${cards.length})</button>`
-        : `<button class="btn tinted big block" data-act="studyTopic" data-id="${id}">${I.play}Réviser ce sujet</button>`}
-      ${nLeg ? `<button class="btn block" data-act="studySchemas" data-id="${id}">🖼️ Réviser les schémas (${plural(nSchem, 'schéma', 'schémas')})</button>` : ''}
+        : `<button class="btn tinted big block" data-act="studyTopic" data-id="${id}">${I.play}Réviser ce sujet (${cards.length})</button>`}
+      ${nSchem ? `<button class="btn block" data-act="studySchemas" data-id="${id}">🖼️ Réviser les schémas (${plural(nSchem, 'schéma', 'schémas')})</button>` : ''}
       ${AI.on ? `<button class="btn block" data-act="examSetup" data-id="${s.id}" data-t="${id}">📝 Contrôle blanc</button>` : ''}
       <label class="toggle"><input type="checkbox" id="opt-shuffle" ${S.prefs.shuffle ? 'checked' : ''}>Mélanger l’ordre des fiches</label>
     </div>` : `<div class="panel tsec"><h2>🧠 Réviser</h2><p class="hint">Pas encore de fiche dans ce sujet.</p><button class="btn block" data-act="ttab" data-id="${id}" data-v="saisie">✏️ Créer des fiches</button></div>`}`;
-  } else if (tab === 'saisie') {
+  } else {
     const canSchem = ph.some(p => p.tx?.figs?.some(f => f.labels?.length || (AI.on && !f.labels && f.w > .02)));
     body = `${photosPanel(t)}
     <div class="panel tsec"><h2>🃏 Fiches${cards.length ? ` <small class="muted">· ${cards.length}</small>` : ''}</h2>
@@ -1554,35 +1568,12 @@ function viewTopic(id) {
         ${AI.on && ntx ? `<button class="chip-btn" data-act="genCards" data-id="${id}">✨ Depuis le cours</button>` : ''}
         ${canSchem ? `<button class="chip-btn" data-act="schemaCards" data-id="${id}">🖼️ Schémas</button>` : ''}
         <button class="chip-btn" data-act="bulk" data-id="${id}">${I.upload}Importer</button></div>
-      ${!cards.length ? '<p class="hint">Écris une question au recto et sa réponse au verso' + (AI.on && ntx ? ', ou laisse l’IA les préparer depuis ton cours.' : '. Tu peux aussi en importer plusieurs d’un coup.') + '</p>' : ''}
+      ${!cards.length ? '<p class="hint">Écris une question au recto et sa réponse au verso' + (AI.on && ntx ? ', ou laisse l’IA les préparer depuis ton cours.' : '. Tu peux aussi en importer plusieurs d’un coup.') + '</p>' : '<p class="hint">Touche une fiche pour la modifier ou la supprimer.</p>'}
     </div>
     ${cards.length ? `<div class="list">${cards.map((c, i) => `<button class="qa" data-act="editCard" data-id="${c.id}"><span class="n">${G.mastered(c) ? '✅' : G.learning(c) ? '🟡' : c.stats?.ko && c.stats.run === 0 ? '🔁' : isMemo(c) ? MEMO[c.kind].icon : c.fig ? '🖼️' : c.warn ? '⚠️' : i + 1}</span><span class="q">${esc(c.q)}</span><span class="a">${esc(c.a)}</span></button>`).join('')}</div>` : ''}`;
-  } else {
-    const k = evalOf(t), mast = cards.filter(G.mastered).length, lrn = cards.filter(G.learning).length, ko = cards.filter(c => c.stats && c.stats.run === 0 && c.stats.ko).length, nw = cards.filter(isNew).length;
-    const nx = cards.filter(c => !isNew(c) && !isDue(c)).map(c => c.stats.due).sort()[0], goals = t.essentiel?.goals || [];
-    body = `
-    <div class="panel tsec"><h2>📅 Évaluation</h2>
-      ${k ? `${evalBanner(t) || `<p>${fmtEval(k)} <span class="muted">(passée)</span></p>`}<button class="btn ghost block" data-act="evalSet" data-id="${id}">Changer la date</button>`
-        : `<p class="hint">Aucune date. Ajoute-la : les jours d’avant, le défi du jour fera réviser ce chapitre en priorité.</p><button class="btn block" data-act="evalSet" data-id="${id}">📅 Ajouter la date de l’évaluation</button>`}
-    </div>
-    <div class="panel tsec"><h2>🎯 Objectifs</h2>
-      ${objI < 0 ? '<p class="hint">Pas de fiche objectifs dans ce cours. Si ton professeur en donne une (« fiche objectifs », « contrat de révision »), prends-la en photo : les fiches, l’essentiel et le contrôle blanc la suivront en priorité.</p>'
-        : `${objBtn(t)}${goals.length ? `<p class="hint">${goals.filter(g => g.ok).length} objectif${goals.filter(g => g.ok).length > 1 ? 's' : ''} sur ${goals.length} couvert${goals.length > 1 ? 's' : ''} par ton cours${goals.some(g => !g.ok) ? ' · ⚠️ ' + plural(goals.filter(g => !g.ok).length, 'point manque', 'points manquent') + ' (voir l’essentiel)' : ''}.</p>` : AI.on ? `<p class="hint">Ouvre l’essentiel et mets-le à jour pour voir ce qui est couvert.</p>` : ''}`}
-    </div>
-    <div class="panel tsec"><h2>📊 Progression</h2>
-      ${cards.length ? `<div>${mbar(cards, false)}<div class="mlabel"><span>Maîtrise</span><span>${Math.round(G.mastery(cards) * 100)} %</span></div></div>
-        <div class="istats"><div><b>${mast}</b>✅ acquises</div><div><b>${lrn}</b>🟡 en cours</div><div><b>${ko}</b>🔁 à revoir</div><div><b>${nw}</b>🆕 jamais vues</div></div>
-        <p class="hint">${t.last ? `Dernière séance : ${fmtNote(t.last.note)}/20 le ${fmtDate(t.last.date)}. ` : 'Pas encore révisé. '}${due ? `📌 ${plural(due, 'fiche à revoir', 'fiches à revoir')} aujourd’hui.` : nx ? `📅 Prochaines fiches à revoir ${whenLabel(daysUntil(nx))}.` : ''}</p>` : '<p class="hint">Pas encore de fiche.</p>'}
-    </div>
-    <div class="panel tsec"><h2>📚 Cours</h2>
-      <p>${ph.length ? `${plural(ph.length, 'page', 'pages')} · ${ntx === ph.length ? 'toutes transcrites' : `${ntx} transcrite${ntx > 1 ? 's' : ''} sur ${ph.length}`}` : 'Pas encore de photo.'}${nGap ? ` · ⚠️ ${plural(nGap, 'page à rattraper', 'pages à rattraper')}` : ''}${nSchem ? ` · 🖼️ ${plural(nSchem, 'schéma', 'schémas')} (${plural(nLeg, 'légende', 'légendes')})` : ''}${t.essentiel ? ' · 📌 essentiel écrit' : ''}</p>
-    </div>
-    <div class="panel tsec"><h2>🤝 Partager et imprimer</h2>
-      <div class="row"><button class="btn" data-act="printTopic" data-id="${id}">${I.print}Imprimer les fiches</button><button class="btn" data-act="shareTopic" data-id="${id}">🤝 Envoyer à un copain</button></div>
-    </div>`;
   }
   app.innerHTML = bar(t.name, '/s/' + s.id, {sub: s.emoji + ' ' + s.name + (ch ? ' › ' + ch.name : ''), color: s.color, actions: `<button class="icon-btn" data-act="topicMenu" data-id="${id}" aria-label="Options">${I.more}</button>`}) + `
-  <div class="wrap topicv tab-${tab}" style="--c:${s.color};--on:${on}">${tabs}${body}</div>
+  <div class="wrap topicv tab-${tab}" style="--c:${s.color};--on:${on}">${tabs}${chips ? `<div class="ichips">${chips}</div>` : ''}${body}</div>
   <input type="file" id="ph-cam" accept="image/*" capture="environment" hidden><input type="file" id="ph-gal" accept="image/*" multiple hidden>
   ${tab === 'saisie' ? `<button class="fab" data-act="newCard" data-id="${id}">${I.plus}Fiche</button>` : ''}`;
   const sh = $('#opt-shuffle'); if (sh) sh.onchange = () => { S.prefs.shuffle = sh.checked; save(); };
@@ -1591,6 +1582,27 @@ function viewTopic(id) {
   $('#ph-cam').addEventListener('cancel', () => { if (SHOOT?.topicId === id) shootEnd(id); });
   if (tab === 'saisie') loadThumbs(t);
 }
+// Détail des pastilles du bandeau
+ACT.topicStats = ({id}) => {
+  const t = byId(S.topics, id), cards = cardsOf(id), due = dueOf(cards).length;
+  const mast = cards.filter(G.mastered).length, lrn = cards.filter(G.learning).length, ko = cards.filter(c => c.stats && c.stats.run === 0 && c.stats.ko).length, nw = cards.filter(isNew).length;
+  const nx = cards.filter(c => !isNew(c) && !isDue(c)).map(c => c.stats.due).sort()[0];
+  openModal(`<h2>📊 Progression</h2><p class="hint" style="margin:0">${esc(t.name)} · ${plural(cards.length, 'fiche', 'fiches')}</p>
+    <div style="flex:none">${mbar(cards, false)}<div class="mlabel"><span>Maîtrise</span><span>${Math.round(G.mastery(cards) * 100)} %</span></div></div>
+    <div class="istats"><div><b>${mast}</b>✅ acquises</div><div><b>${lrn}</b>🟡 en cours</div><div><b>${ko}</b>🔁 à revoir</div><div><b>${nw}</b>🆕 jamais vues</div></div>
+    <p class="hint">${t.last ? `Dernière séance : <b>${fmtNote(t.last.note)}/20</b> le ${fmtDate(t.last.date)}.<br>` : 'Pas encore révisé.<br>'}${due ? `📌 ${plural(due, 'fiche à revoir', 'fiches à revoir')} aujourd’hui.` : nx ? `📅 Prochaines fiches à revoir ${whenLabel(daysUntil(nx))}.` : ''}</p>
+    ${due ? `<button class="btn primary block" data-act="studyDue" data-id="${id}" data-close>${I.play}Réviser les ${plural(due, 'fiche du jour', 'fiches du jour')}</button>` : ''}
+    <button class="btn" data-close>Fermer</button>`);
+};
+ACT.topicGoals = ({id}) => {
+  const t = byId(S.topics, id), goals = t.essentiel?.goals || [], i = (t.photos || []).findIndex(isObjPage);
+  openModal(`<h2>🎯 Ce que je dois savoir faire</h2><p class="hint" style="margin:0">D’après ta fiche objectifs : c’est ce que ton professeur va évaluer.</p>
+    ${goals.length ? `<ul class="glist">${goals.map(g => `<li class="${g.ok ? '' : 'miss'}"><span>${g.ok ? '✅' : '⚠️'}</span><div><b>${esc(g.goal)}</b>${g.how ? `<small>${esc(g.how)}</small>` : ''}</div></li>`).join('')}</ul>`
+      : `<p class="hint">${t.essentiel && AI.on ? 'Mets l’essentiel à jour pour voir, objectif par objectif, ce que ton cours couvre.' : AI.on ? 'Écris l’essentiel du chapitre pour voir, objectif par objectif, ce que ton cours couvre.' : 'Ouvre la fiche objectifs pour la relire.'}</p>`}
+    ${i >= 0 ? `<button class="btn block" id="go-obj">📄 Ouvrir la fiche objectifs</button>` : ''}
+    ${t.essentiel || (AI.on && essOk(t)) ? `<button class="btn block" data-act="essentiel" data-id="${id}" data-close>📌 L’essentiel du chapitre</button>` : ''}
+    <button class="btn" data-close>Fermer</button>`, d => { const b = $('#go-obj', d); if (b) b.onclick = () => { closeModal(); openViewer(id, i); }; });
+};
 ACT.ttab = ({id, v}) => { TOPIC_TAB[id] = v; render(); };
 ACT.printTopic = ({id}) => openPrint([id]);
 ACT.bulk = ({id}) => bulkForm(id);
@@ -2685,8 +2697,9 @@ function essBtn(t) {
   if (!t.essentiel && !(AI.on && essOk(t))) return '';
   return `<button class="essbtn" data-act="essentiel" data-id="${t.id}"><span>📌</span><span><b>L’essentiel du chapitre</b><small>${t.essentiel ? (essStale(t) ? 'Ton cours a changé : à mettre à jour' : 'La page à relire avant le contrôle') : '✨ ' + AI.name + ' résume ton cours en une page'}</small></span>${I.next}</button>`;
 }
-/* Page d'un sujet en trois onglets :
-   📖 Lecture : lire le cours, l'essentiel, réviser.  ✏️ Saisie : photos du cours, pages, fiches.  ℹ️ Infos : évaluation, objectifs, progression, partage. */
+/* Page d'un sujet : deux modes et un bandeau d'infos toujours visible.
+   📖 Réviser (par défaut) : lire le cours, l'essentiel, réviser.  ✏️ Saisie : photos du cours, pages, fiches.
+   Bandeau : évaluation, objectifs, maîtrise, pages manquantes ; chaque pastille ouvre son détail. */
 const TOPIC_TAB = {};
 const gapCount = t => (t.gaps || []).reduce((n, g) => n + g.n, 0);
 // Alertes sur les pages (suggestions de l'IA, pages à rattraper) : affichées dans la saisie
