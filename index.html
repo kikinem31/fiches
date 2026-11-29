@@ -630,12 +630,12 @@ button.week{border:0;background:none;color:inherit;padding:0;font:inherit;cursor
   .home>.empty{grid-column:1/-1}
   .tiles{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
   .subjectv>.list,.subjectv .chap>.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px}
-  .topicv{display:grid;grid-template-columns:minmax(340px,420px) minmax(0,1fr);column-gap:28px;align-items:start}
-  .topicv>.course{grid-column:1;grid-row:1}
-  .topicv>.course+.panel{grid-column:1;grid-row:2}
-  .topicv>.sec-title{display:none}
-  .topicv>.list{grid-column:2;grid-row:1/span 30}
-  .topicv>.empty{grid-column:2;grid-row:1/span 3}
+  .topicv{max-width:900px}
+  .topicv.tab-saisie{display:grid;grid-template-columns:minmax(340px,420px) minmax(0,1fr);column-gap:28px;row-gap:16px;align-items:start;max-width:none}
+  .topicv.tab-saisie>.ttabs,.topicv.tab-saisie>.course,.topicv.tab-saisie>.tsec{grid-column:1}
+  .topicv.tab-saisie>.list{grid-column:2;grid-row:1/span 30}
+  .topicv.tab-infos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+  .topicv.tab-infos>.ttabs{grid-column:1/-1}
   .settings{display:block;columns:2;column-gap:24px}
   .settings>.panel{break-inside:avoid;margin-bottom:24px;display:flex}
   .memov .mlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px}
@@ -677,6 +677,15 @@ button.week{border:0;background:none;color:inherit;padding:0;font:inherit;cursor
 .dock-in{max-width:640px;margin:0 auto;display:flex;gap:12px;align-items:center;padding:12px max(16px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
 .dock-in .muted{flex:1}
 .steps{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:6px;font-weight:600}
+.ttabs{flex:none}
+.ttabs button{font-size:.95rem;padding:10px 4px;position:relative}
+.tdot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--bad);vertical-align:middle;margin-left:2px}
+.tsec h2{font-size:1.1rem;display:flex;align-items:center;gap:8px;margin:0}
+.tsec h2 small{font-size:.85rem;font-weight:800}
+.lnk{border:0;background:none;color:var(--muted);font-weight:800;text-align:left;cursor:pointer;padding:2px 0}
+.istats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.istats>div{background:var(--surface2);border-radius:12px;padding:8px 4px;display:flex;flex-direction:column;align-items:center;font-size:.72rem;font-weight:700;color:var(--muted);text-align:center}
+.istats b{font-family:var(--f-display);font-size:1.3rem;color:var(--ink)}
 .evalban{display:flex;gap:12px;align-items:center;text-align:left;border:0;border-radius:16px;padding:10px 14px;background:color-mix(in srgb,var(--c,var(--accent)) 16%,var(--surface));color:var(--ink);cursor:pointer;width:100%;box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--c,var(--accent)) 45%,transparent)}
 .evalban span:last-child{display:flex;flex-direction:column}
 .evalban small,.evalrow small{color:var(--muted);font-weight:700}
@@ -1512,39 +1521,77 @@ ACT.studyDue = ({id}) => { const d = dueOf(cardsOf(id)); startStudy([id], {cardI
 /* ---------- Sujet : fiches ---------- */
 function viewTopic(id) {
   const {t, s} = ctx(id); if (!t) return go('/');
-  const cards = cardsOf(id), on = onColor(s.color);
+  const cards = cardsOf(id), on = onColor(s.color), ph = t.photos || [], ntx = ph.filter(p => p.tx).length;
   const ch = chaptersOf(s.id).find(c => c.id === t.chapterId);
-  app.innerHTML = bar(t.name, '/s/' + s.id, {sub: s.emoji + ' ' + s.name + (ch ? ' › ' + ch.name : ''), color: s.color, actions: `<button class="icon-btn" data-act="topicMenu" data-id="${id}" aria-label="Options">${I.more}</button>`}) + `
-  <div class="wrap topicv" style="--c:${s.color};--on:${on}">
-    ${evalBanner(t)}
-    ${courseHTML(t)}
-    ${cards.length ? `<div class="panel">
-      <div class="row" style="align-items:center;justify-content:space-between"><b>${plural(cards.length, 'fiche', 'fiches')}</b>${scoreChip(t.last)}</div>
-      <div>${mbar(cards, false)}<div class="mlabel"><span>✅ ${cards.filter(G.mastered).length} acquise${cards.filter(G.mastered).length > 1 ? 's' : ''} · 🟡 ${cards.filter(G.learning).length} en cours · 🔁 ${cards.filter(c => c.stats && c.stats.run === 0 && c.stats.ko).length} à revoir</span><span>${Math.round(G.mastery(cards) * 100)} %</span></div></div>
-      ${(() => { const d = dueOf(cards).length; return d ? `<button class="btn tinted big block" data-act="studyDue" data-id="${id}">${I.play}Réviser les ${plural(d, 'fiche du jour', 'fiches du jour')}</button><button class="btn block" data-act="studyTopic" data-id="${id}">Tout le sujet (${cards.length})</button>` : `<button class="btn tinted big block" data-act="studyTopic" data-id="${id}">${I.play}Réviser ce sujet</button>`; })()}
-      ${(() => { const nx = cards.filter(c => !isNew(c) && !isDue(c)).map(c => c.stats.due).sort()[0]; return !dueOf(cards).length && nx ? `<p class="hint" style="text-align:center">📅 Prochaines fiches à revoir ${whenLabel(daysUntil(nx))}</p>` : ''; })()}
-      ${(() => { const l = cards.filter(c => c.fig), n = new Set(l.map(c => c.fig.ph + '|' + c.fig.n)).size; return l.length ? `<button class="btn block" data-act="studySchemas" data-id="${id}">🖼️ Réviser les schémas (${plural(n, 'schéma', 'schémas')} · ${plural(l.length, 'légende', 'légendes')})</button>` : ''; })()}
+  const tab = TOPIC_TAB[id] || (cards.length || ph.length ? 'lire' : 'saisie');
+  const e = evalInfo(t), nGap = gapCount(t), objI = ph.findIndex(isObjPage);
+  const tabs = `<div class="seg ttabs" role="tablist">${[['lire', '📖 Lecture'], ['saisie', '✏️ Saisie'], ['infos', 'ℹ️ Infos']].map(([v, l]) => `<button role="tab" data-act="ttab" data-id="${id}" data-v="${v}" aria-pressed="${tab === v}">${l}${v === 'infos' && e && e.d <= 7 ? ' <i class="tdot"></i>' : ''}</button>`).join('')}</div>`;
+  const nSchem = new Set(cards.filter(c => c.fig).map(c => c.fig.ph + '|' + c.fig.n)).size, nLeg = cards.filter(c => c.fig).length, due = dueOf(cards).length;
+  let body = '';
+  if (tab === 'lire') {
+    const nothing = !cards.length && !ph.length && !t.essentiel;
+    body = nothing ? `<div class="empty"><div class="art"><i></i><i></i><i>📖</i></div><h2>Rien à lire pour l’instant</h2><p>Ajoute les photos de ton cours et tes fiches dans l’onglet Saisie.</p><button class="btn tinted big" data-act="ttab" data-id="${id}" data-v="saisie">✏️ Aller à la saisie</button></div>` : `
+    ${e && e.d <= 2 ? evalBanner(t) : ''}
+    ${ph.length || t.essentiel || (AI.on && essOk(t)) ? `<div class="panel tsec"><h2>📖 Lire</h2>
+      ${ph.length ? `<button class="btn tinted big block" data-act="readCourse" data-id="${id}">${I.book}${ntx ? 'Lire le cours' : 'Voir le cours'} <small class="muted">· ${plural(ph.length, 'page', 'pages')}</small></button>` : ''}
+      ${essBtn(t)}
+      ${objBtn(t)}
+      ${nGap ? `<button class="lnk" data-act="ttab" data-id="${id}" data-v="saisie">⚠️ ${plural(nGap, 'page manque', 'pages manquent')} dans ce cours</button>` : ''}
+    </div>` : ''}
+    ${cards.length ? `<div class="panel tsec"><h2>🧠 Réviser</h2>
+      <div>${mbar(cards, false)}<div class="mlabel"><span>${plural(cards.length, 'fiche', 'fiches')} · ✅ ${cards.filter(G.mastered).length} acquise${cards.filter(G.mastered).length > 1 ? 's' : ''}</span><span>${Math.round(G.mastery(cards) * 100)} %</span></div></div>
+      ${due ? `<button class="btn tinted big block" data-act="studyDue" data-id="${id}">${I.play}Réviser les ${plural(due, 'fiche du jour', 'fiches du jour')}</button><button class="btn block" data-act="studyTopic" data-id="${id}">Tout le sujet (${cards.length})</button>`
+        : `<button class="btn tinted big block" data-act="studyTopic" data-id="${id}">${I.play}Réviser ce sujet</button>`}
+      ${nLeg ? `<button class="btn block" data-act="studySchemas" data-id="${id}">🖼️ Réviser les schémas (${plural(nSchem, 'schéma', 'schémas')})</button>` : ''}
+      ${AI.on ? `<button class="btn block" data-act="examSetup" data-id="${s.id}" data-t="${id}">📝 Contrôle blanc</button>` : ''}
       <label class="toggle"><input type="checkbox" id="opt-shuffle" ${S.prefs.shuffle ? 'checked' : ''}>Mélanger l’ordre des fiches</label>
-      <div class="row"><button class="btn" data-act="printTopic" data-id="${id}">${I.print}Imprimer</button><button class="btn" data-act="bulk" data-id="${id}">${I.upload}Importer</button></div>
-      <button class="btn block" data-act="shareTopic" data-id="${id}">🤝 Envoyer ce chapitre à un copain</button>
-      ${AI.on ? `<button class="btn block" data-act="examSetup" data-id="${s.id}" data-t="${id}">📝 Contrôle blanc sur ce chapitre</button>` : ''}
+    </div>` : `<div class="panel tsec"><h2>🧠 Réviser</h2><p class="hint">Pas encore de fiche dans ce sujet.</p><button class="btn block" data-act="ttab" data-id="${id}" data-v="saisie">✏️ Créer des fiches</button></div>`}`;
+  } else if (tab === 'saisie') {
+    const canSchem = ph.some(p => p.tx?.figs?.some(f => f.labels?.length || (AI.on && !f.labels && f.w > .02)));
+    body = `${photosPanel(t)}
+    <div class="panel tsec"><h2>🃏 Fiches${cards.length ? ` <small class="muted">· ${cards.length}</small>` : ''}</h2>
+      <div class="cchips"><button class="chip-btn" data-act="newCard" data-id="${id}">${I.plus}Nouvelle fiche</button>
+        ${AI.on && ntx ? `<button class="chip-btn" data-act="genCards" data-id="${id}">✨ Depuis le cours</button>` : ''}
+        ${canSchem ? `<button class="chip-btn" data-act="schemaCards" data-id="${id}">🖼️ Schémas</button>` : ''}
+        <button class="chip-btn" data-act="bulk" data-id="${id}">${I.upload}Importer</button></div>
+      ${!cards.length ? '<p class="hint">Écris une question au recto et sa réponse au verso' + (AI.on && ntx ? ', ou laisse l’IA les préparer depuis ton cours.' : '. Tu peux aussi en importer plusieurs d’un coup.') + '</p>' : ''}
     </div>
-    <div class="sec-title"><h2>Fiches</h2></div>
-    <div class="list">${cards.map((c, i) => `<button class="qa" data-act="editCard" data-id="${c.id}"><span class="n">${G.mastered(c) ? '✅' : G.learning(c) ? '🟡' : c.stats?.ko && c.stats.run === 0 ? '🔁' : isMemo(c) ? MEMO[c.kind].icon : c.fig ? '🖼️' : c.warn ? '⚠️' : i + 1}</span><span class="q">${esc(c.q)}</span><span class="a">${esc(c.a)}</span></button>`).join('')}</div>`
-    : `<div class="empty"><div class="art"><i></i><i></i><i>+</i></div><h2>Aucune fiche pour l’instant</h2>
-      <p>Écris une question au recto et sa réponse au verso. Tu peux aussi en importer plusieurs d’un coup.</p>
-      <button class="btn tinted big" data-act="newCard" data-id="${id}">${I.plus}Créer ma première fiche</button>
-      <button class="btn ghost" data-act="bulk" data-id="${id}">Importer depuis Anki ou un texte</button></div>`}
-  </div>
+    ${cards.length ? `<div class="list">${cards.map((c, i) => `<button class="qa" data-act="editCard" data-id="${c.id}"><span class="n">${G.mastered(c) ? '✅' : G.learning(c) ? '🟡' : c.stats?.ko && c.stats.run === 0 ? '🔁' : isMemo(c) ? MEMO[c.kind].icon : c.fig ? '🖼️' : c.warn ? '⚠️' : i + 1}</span><span class="q">${esc(c.q)}</span><span class="a">${esc(c.a)}</span></button>`).join('')}</div>` : ''}`;
+  } else {
+    const k = evalOf(t), mast = cards.filter(G.mastered).length, lrn = cards.filter(G.learning).length, ko = cards.filter(c => c.stats && c.stats.run === 0 && c.stats.ko).length, nw = cards.filter(isNew).length;
+    const nx = cards.filter(c => !isNew(c) && !isDue(c)).map(c => c.stats.due).sort()[0], goals = t.essentiel?.goals || [];
+    body = `
+    <div class="panel tsec"><h2>📅 Évaluation</h2>
+      ${k ? `${evalBanner(t) || `<p>${fmtEval(k)} <span class="muted">(passée)</span></p>`}<button class="btn ghost block" data-act="evalSet" data-id="${id}">Changer la date</button>`
+        : `<p class="hint">Aucune date. Ajoute-la : les jours d’avant, le défi du jour fera réviser ce chapitre en priorité.</p><button class="btn block" data-act="evalSet" data-id="${id}">📅 Ajouter la date de l’évaluation</button>`}
+    </div>
+    <div class="panel tsec"><h2>🎯 Objectifs</h2>
+      ${objI < 0 ? '<p class="hint">Pas de fiche objectifs dans ce cours. Si ton professeur en donne une (« fiche objectifs », « contrat de révision »), prends-la en photo : les fiches, l’essentiel et le contrôle blanc la suivront en priorité.</p>'
+        : `${objBtn(t)}${goals.length ? `<p class="hint">${goals.filter(g => g.ok).length} objectif${goals.filter(g => g.ok).length > 1 ? 's' : ''} sur ${goals.length} couvert${goals.length > 1 ? 's' : ''} par ton cours${goals.some(g => !g.ok) ? ' · ⚠️ ' + plural(goals.filter(g => !g.ok).length, 'point manque', 'points manquent') + ' (voir l’essentiel)' : ''}.</p>` : AI.on ? `<p class="hint">Ouvre l’essentiel et mets-le à jour pour voir ce qui est couvert.</p>` : ''}`}
+    </div>
+    <div class="panel tsec"><h2>📊 Progression</h2>
+      ${cards.length ? `<div>${mbar(cards, false)}<div class="mlabel"><span>Maîtrise</span><span>${Math.round(G.mastery(cards) * 100)} %</span></div></div>
+        <div class="istats"><div><b>${mast}</b>✅ acquises</div><div><b>${lrn}</b>🟡 en cours</div><div><b>${ko}</b>🔁 à revoir</div><div><b>${nw}</b>🆕 jamais vues</div></div>
+        <p class="hint">${t.last ? `Dernière séance : ${fmtNote(t.last.note)}/20 le ${fmtDate(t.last.date)}. ` : 'Pas encore révisé. '}${due ? `📌 ${plural(due, 'fiche à revoir', 'fiches à revoir')} aujourd’hui.` : nx ? `📅 Prochaines fiches à revoir ${whenLabel(daysUntil(nx))}.` : ''}</p>` : '<p class="hint">Pas encore de fiche.</p>'}
+    </div>
+    <div class="panel tsec"><h2>📚 Cours</h2>
+      <p>${ph.length ? `${plural(ph.length, 'page', 'pages')} · ${ntx === ph.length ? 'toutes transcrites' : `${ntx} transcrite${ntx > 1 ? 's' : ''} sur ${ph.length}`}` : 'Pas encore de photo.'}${nGap ? ` · ⚠️ ${plural(nGap, 'page à rattraper', 'pages à rattraper')}` : ''}${nSchem ? ` · 🖼️ ${plural(nSchem, 'schéma', 'schémas')} (${plural(nLeg, 'légende', 'légendes')})` : ''}${t.essentiel ? ' · 📌 essentiel écrit' : ''}</p>
+    </div>
+    <div class="panel tsec"><h2>🤝 Partager et imprimer</h2>
+      <div class="row"><button class="btn" data-act="printTopic" data-id="${id}">${I.print}Imprimer les fiches</button><button class="btn" data-act="shareTopic" data-id="${id}">🤝 Envoyer à un copain</button></div>
+    </div>`;
+  }
+  app.innerHTML = bar(t.name, '/s/' + s.id, {sub: s.emoji + ' ' + s.name + (ch ? ' › ' + ch.name : ''), color: s.color, actions: `<button class="icon-btn" data-act="topicMenu" data-id="${id}" aria-label="Options">${I.more}</button>`}) + `
+  <div class="wrap topicv tab-${tab}" style="--c:${s.color};--on:${on}">${tabs}${body}</div>
   <input type="file" id="ph-cam" accept="image/*" capture="environment" hidden><input type="file" id="ph-gal" accept="image/*" multiple hidden>
-  ${cards.length ? `<button class="fab" data-act="newCard" data-id="${id}">${I.plus}Fiche</button>` : ''}`;
+  ${tab === 'saisie' ? `<button class="fab" data-act="newCard" data-id="${id}">${I.plus}Fiche</button>` : ''}`;
   const sh = $('#opt-shuffle'); if (sh) sh.onchange = () => { S.prefs.shuffle = sh.checked; save(); };
   for (const sel of ['#ph-cam', '#ph-gal']) $(sel).onchange = e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) addPhotos(id, fs, sel === '#ph-cam'); };
   // Appareil photo fermé sans prendre de photo pendant une série : la série est terminée
   $('#ph-cam').addEventListener('cancel', () => { if (SHOOT?.topicId === id) shootEnd(id); });
-  const cp = $('.cpages'); if (cp) cp.ontoggle = () => { if (cp.open) { COURSE_OPEN.add(id); loadThumbs(t); } else COURSE_OPEN.delete(id); };
-  if (cp?.open) loadThumbs(t);
+  if (tab === 'saisie') loadThumbs(t);
 }
+ACT.ttab = ({id, v}) => { TOPIC_TAB[id] = v; render(); };
 ACT.printTopic = ({id}) => openPrint([id]);
 ACT.bulk = ({id}) => bulkForm(id);
 ACT.newCard = ({id}) => cardForm(id);
@@ -2638,41 +2685,34 @@ function essBtn(t) {
   if (!t.essentiel && !(AI.on && essOk(t))) return '';
   return `<button class="essbtn" data-act="essentiel" data-id="${t.id}"><span>📌</span><span><b>L’essentiel du chapitre</b><small>${t.essentiel ? (essStale(t) ? 'Ton cours a changé : à mettre à jour' : 'La page à relire avant le contrôle') : '✨ ' + AI.name + ' résume ton cours en une page'}</small></span>${I.next}</button>`;
 }
-function courseHTML(t) {
-  const ph = t.photos || [], ntx = ph.filter(p => p.tx).length, rest = ph.length - ntx;
-  const gaps = t.gaps || [], nGap = gaps.reduce((n, g) => n + g.n, 0);
-  const pgOf = id => (t.photos || []).findIndex(p => p.id === id) + 1;
+/* Page d'un sujet en trois onglets :
+   📖 Lecture : lire le cours, l'essentiel, réviser.  ✏️ Saisie : photos du cours, pages, fiches.  ℹ️ Infos : évaluation, objectifs, progression, partage. */
+const TOPIC_TAB = {};
+const gapCount = t => (t.gaps || []).reduce((n, g) => n + g.n, 0);
+// Alertes sur les pages (suggestions de l'IA, pages à rattraper) : affichées dans la saisie
+function gapAlerts(t) {
+  const gaps = t.gaps || [], nGap = gapCount(t), pgOf = id => (t.photos || []).findIndex(p => p.id === id) + 1;
   const sugg = (t.gapSugg || []).filter(g => !g.after || pgOf(g.after)).map(g => `<div class="gapsug"><b>🔍 Il semble manquer ${g.n > 1 ? g.n + ' pages' : 'une page'} ${g.after ? 'après la page ' + pgOf(g.after) : 'au début du cours'}</b><small>${esc(g.reason)} <i>(suggestion de l’IA, elle peut se tromper)</i></small>
     <div class="row"><button class="btn primary" data-act="gapYes" data-id="${t.id}" data-g="${g.id}">📄 Marquer à rattraper</button><button class="btn ghost" data-act="gapNo" data-id="${t.id}" data-g="${g.id}">Non, rien ne manque</button></div></div>`).join('');
-  const gapBanner = sugg + (nGap ? `<button class="gapban" data-act="gapEdit" data-id="${t.id}" data-g="${gaps[0].id}">⚠️ <span><b>Cours incomplet : ${plural(nGap, 'page à rattraper', 'pages à rattraper')}</b><small>${gaps[0].note ? esc(gaps[0].note) : 'Touche pour ajouter les photos quand tu les as.'}</small></span></button>` : '');
+  return sugg + (nGap ? `<button class="gapban" data-act="gapEdit" data-id="${t.id}" data-g="${gaps[0].id}">⚠️ <span><b>Cours incomplet : ${plural(nGap, 'page à rattraper', 'pages à rattraper')}</b><small>${gaps[0].note ? esc(gaps[0].note) : 'Touche pour ajouter les photos quand tu les as.'}</small></span></button>` : '');
+}
+const objBtn = t => { const i = (t.photos || []).findIndex(isObjPage); return i < 0 ? '' : `<button class="objban" data-act="viewPhoto" data-id="${t.id}" data-i="${i}">🎯 <span><b>Fiche objectifs</b><small>Ce que ton professeur va évaluer (page ${i + 1} du cours)</small></span></button>`; };
+// Saisie : les photos du cours
+function photosPanel(t) {
+  const ph = t.photos || [], ntx = ph.filter(p => p.tx).length, rest = ph.length - ntx, gaps = t.gaps || [], ro = REORDER === t.id;
   const gapTile = g => `<button class="thumb gap" data-act="gapEdit" data-id="${t.id}" data-g="${g.id}" aria-label="${plural(g.n, 'page à rattraper', 'pages à rattraper')}"><span>📄</span><b>${g.n > 1 ? g.n + ' pages' : '1 page'}</b><small>à rattraper</small></button>`;
-  if (!ph.length) return `<div class="panel course">
-    <div class="course-h"><h2>${I.book}Cours</h2></div>${gapBanner}
-    <p class="hint">Prends en photo les pages de ton cahier ou de ton manuel pour avoir le cours complet sous la main.</p>
-    <div class="cchips"><button class="chip-btn" data-act="phCam">${I.camera}Photo</button><button class="chip-btn" data-act="phGal">${I.image}Galerie</button><button class="chip-btn" data-act="gapNew" data-id="${t.id}">📄 Page manquante</button></div>${essBtn(t)}</div>`;
-  const ro = REORDER === t.id;
   return `<div class="panel course">
-    <div class="course-h"><h2>${I.book}Cours</h2><span class="muted">${plural(ph.length, 'page', 'pages')}${ntx || AI.on ? ` · ✨ ${ntx === ph.length ? ntx : ntx + '/' + ph.length} transcrite${ntx > 1 ? 's' : ''}` : ''}</span></div>
-    ${gapBanner}
-    ${(() => { const i = ph.findIndex(isObjPage); return i < 0 ? '' : `<button class="objban" data-act="viewPhoto" data-id="${t.id}" data-i="${i}">🎯 <span><b>Fiche objectifs (page ${i + 1})</b><small>Ce que ton professeur va évaluer : les fiches, l’essentiel et le contrôle blanc la suivent en priorité.</small></span></button>`; })()}
-    <button class="btn tinted big block" data-act="readCourse" data-id="${t.id}">${I.book}${ntx ? 'Lire le cours' : 'Voir le cours'}</button>
-    ${essBtn(t)}
-    <div class="cchips">
-      <button class="chip-btn" data-act="phCam">${I.camera}Photo</button>
-      <button class="chip-btn" data-act="phGal">${I.image}Galerie</button>
-      <button class="chip-btn" data-act="gapNew" data-id="${t.id}">📄 Page manquante</button>
-      ${AI.on && ntx ? `<button class="chip-btn" data-act="genCards" data-id="${t.id}">✨ Fiches</button>` : ''}
-      ${ph.some(p => p.tx?.figs?.some(f => f.labels?.length || (AI.on && !f.labels && f.w > .02))) ? `<button class="chip-btn" data-act="schemaCards" data-id="${t.id}">🖼️ Schémas</button>` : ''}
-    </div>
-    <details class="cpages" data-id="${t.id}" ${COURSE_OPEN.has(t.id) || ro ? 'open' : ''}><summary>${I.next}Pages${rest && AI.on ? ` · ${plural(rest, 'à transcrire', 'à transcrire')}` : ''}</summary>
-      ${ro ? '<p class="hint">Utilise les flèches pour changer l’ordre des pages, puis touche « Terminé ».</p>' : ''}
+    <div class="course-h"><h2>${I.camera}Cours en photos</h2>${ph.length ? `<span class="muted">${plural(ph.length, 'page', 'pages')}${ntx || AI.on ? ` · ✨ ${ntx === ph.length ? ntx : ntx + '/' + ph.length} transcrite${ntx > 1 ? 's' : ''}` : ''}</span>` : ''}</div>
+    ${gapAlerts(t)}
+    ${ph.length ? '' : '<p class="hint">Prends en photo les pages de ton cahier ou de ton manuel, dans l’ordre. S’il te manque des pages, marque-les avec « Page manquante ».</p>'}
+    <div class="cchips"><button class="chip-btn" data-act="phCam">${I.camera}Photo</button><button class="chip-btn" data-act="phGal">${I.image}Galerie</button><button class="chip-btn" data-act="gapNew" data-id="${t.id}">📄 Page manquante</button></div>
+    ${ph.length || gaps.length ? `${ro ? '<p class="hint">Utilise les flèches pour changer l’ordre des pages, puis touche « Terminé ».</p>' : ''}
       <div class="strip ${ro ? 'reorder' : ''}">${gaps.filter(g => !g.after || !ph.some(p => p.id === g.after)).map(gapTile).join('')}${ph.map((p, i) => (ro
         ? `<div class="thumb ro" data-ph="${p.id}">${I.image}<span class="pg">${i + 1}</span><div class="roa"><button data-act="phMove" data-id="${t.id}" data-i="${i}" data-d="-1" ${i ? '' : 'disabled'} aria-label="Avant">◀</button><button data-act="phMove" data-id="${t.id}" data-i="${i}" data-d="1" ${i < ph.length - 1 ? '' : 'disabled'} aria-label="Après">▶</button></div></div>`
         : `<button class="thumb" data-act="viewPhoto" data-id="${t.id}" data-i="${i}" data-ph="${p.id}" aria-label="Page ${i + 1}">${I.image}<span class="pg">${i + 1}</span></button>`)
         + gaps.filter(g => g.after === p.id).map(gapTile).join('')).join('')}</div>
-      <div class="row">${ph.length > 1 ? `<button class="btn ${ro ? 'primary' : 'ghost'}" data-act="phReorder" data-id="${t.id}">${ro ? I.check + 'Terminé' : '↔️ Réorganiser'}</button>` : ''}${AI.on && ntx && !ro ? `<button class="btn ghost" data-act="gapCheck" data-id="${t.id}">🔍 Vérifier s’il manque des pages</button>` : ''}</div>
-      ${AI.on && rest ? `<button class="btn ghost block" data-act="txAll" data-id="${t.id}">✨ Transcrire ${rest > 1 ? 'les ' + rest + ' pages restantes' : 'la page restante'}</button>` : ''}
-    </details>
+      ${AI.on && rest ? `<button class="btn tinted block" data-act="txAll" data-id="${t.id}">✨ Transcrire ${rest > 1 ? 'les ' + rest + ' pages restantes' : 'la page restante'}</button>` : ''}
+      <div class="row">${ph.length > 1 ? `<button class="btn ${ro ? 'primary' : 'ghost'}" data-act="phReorder" data-id="${t.id}">${ro ? I.check + 'Terminé' : '↔️ Réorganiser'}</button>` : ''}${AI.on && ntx && !ro ? `<button class="btn ghost" data-act="gapCheck" data-id="${t.id}">🔍 Vérifier s’il manque des pages</button>` : ''}</div>` : ''}
   </div>`;
 }
 async function loadThumbs(t) {
@@ -2693,7 +2733,7 @@ ACT.phGal = () => { INSERT = null; $('#ph-gal')?.click(); };
 /* Pages à rattraper (élève absent) : t.gaps = [{id, after: id de la photo d'avant ou null (début), n, note}].
    Les photos ajoutées depuis un trou s'insèrent à sa place, dans l'ordre, et le trou diminue. */
 let REORDER = null, INSERT = null;
-ACT.phReorder = ({id}) => { REORDER = REORDER === id ? null : id; if (REORDER) COURSE_OPEN.add(id); render(); };
+ACT.phReorder = ({id}) => { REORDER = REORDER === id ? null : id; if (REORDER) TOPIC_TAB[id] = 'saisie'; render(); };
 ACT.phMove = ({id, i, d}) => {
   const t = byId(S.topics, id), ph = t.photos, a = +i, b = a + +d; if (b < 0 || b >= ph.length) return;
   [ph[a], ph[b]] = [ph[b], ph[a]]; t.edited = Date.now(); t.gapSugg = []; save();
@@ -2715,7 +2755,7 @@ ACT.gapNew = ({id}) => {
   openModal(`<h2>📄 Pages à rattraper</h2><p class="hint" style="font-size:1rem">Tu as raté un cours ? Prends en photo ce que tu as, et marque ici les pages qui manquent. Tu les ajouteras à leur place quand tu les auras.</p>
     ${gapForm(t)}<button class="btn primary block" id="g-ok">${I.check}Enregistrer</button><button class="btn ghost block" data-close>Annuler</button>`, d => {
     bindGapSeg(d);
-    $('#g-ok', d).onclick = () => { const g = {id: uid(), created: Date.now()}; readGapForm(d, t, g); (t.gaps ||= []).push(g); t.edited = Date.now(); save(); closeModal(); COURSE_OPEN.add(id); render(); toast('📄 Pages à rattraper notées'); };
+    $('#g-ok', d).onclick = () => { const g = {id: uid(), created: Date.now()}; readGapForm(d, t, g); (t.gaps ||= []).push(g); t.edited = Date.now(); save(); closeModal(); TOPIC_TAB[id] = 'saisie'; render(); toast('📄 Pages à rattraper notées'); };
   });
 };
 ACT.gapEdit = ({id, g: gid}) => {
@@ -2763,7 +2803,7 @@ async function addPhotos(topicId, files, cam) {
   const t = byId(S.topics, topicId); if (!t) return;
   if (!DB.db) return toast('Stockage des photos indisponible sur ce téléphone');
   toast(files.length > 1 ? `Ajout de ${files.length} photos…` : 'Ajout de la photo…');
-  t.photos = t.photos || []; let n = 0; const added = [];
+  t.photos = t.photos || []; let n = 0; const added = []; TOPIC_TAB[topicId] = 'saisie';
   // depuis une page à rattraper : on insère juste après la photo qui précède le trou, et le trou avance
   const ins = INSERT?.topicId === topicId ? INSERT : null;
   for (const f of files) {
@@ -2926,7 +2966,7 @@ async function viewerAct(a) {
       ...(VW.i > 0 ? [{label: 'Déplacer avant', icon: I.back, run: () => moveTo(keep.i - 1)}] : []),
       ...(VW.i < ph.length - 1 ? [{label: 'Déplacer après', icon: I.next, run: () => moveTo(keep.i + 1)}] : []),
       ...(VW.i < ph.length - 1 ? [{label: 'Déplacer à la fin', icon: I.next, run: () => moveTo(ph.length - 1)}] : []),
-      {label: 'Ajouter une page manquante après', icon: I.plus, run: () => { closeViewer(); const g = {id: uid(), created: Date.now(), after: p.id, n: 1, note: ''}; (t.gaps ||= []).push(g); t.edited = Date.now(); save(); COURSE_OPEN.add(t.id); render(); ACT.gapEdit({id: t.id, g: g.id}); }},
+      {label: 'Ajouter une page manquante après', icon: I.plus, run: () => { closeViewer(); const g = {id: uid(), created: Date.now(), after: p.id, n: 1, note: ''}; (t.gaps ||= []).push(g); t.edited = Date.now(); save(); TOPIC_TAB[t.id] = 'saisie'; render(); ACT.gapEdit({id: t.id, g: g.id}); }},
       ...(AI.on && p.tx && !AI.busy.has(p.id) ? [{label: '✨ Retranscrire cette page', icon: I.rotate, run: async () => { if (!await costOk('Retranscrire cette page ?', 'Retranscrire une page', 3.5)) return; VWMODE = 'text'; queueTx(keep.topicId, [p.id]); drawViewer(); }}] : []),
       ...(AI.on && !AI.busy.has(p.id) && !AI.gemini && AI.model.id !== 'claude-opus-5-5' ? [{label: '✨ Retranscrire avec Opus 5.5 (plus précis)', icon: I.rotate, run: async () => { if (!await costOk('Retranscrire avec Opus ?', 'Retranscrire une page', 3.5, 'claude-opus-5-5')) return; VWMODE = 'text'; queueTx(keep.topicId, [p.id], 'claude-opus-5-5'); drawViewer(); }}] : []),
       {label: 'Supprimer cette page', icon: I.trash, danger: true, run: async () => {
@@ -3353,7 +3393,7 @@ ACT.gapYes = ({id, g: gid}) => {
   t.gapSugg = t.gapSugg.filter(x => x !== sg);
   (t.gaps ||= []).push({id: uid(), created: Date.now(), after: sg.after, n: sg.n, note: ''}); t.edited = Date.now();
   t.gapCheck = {...(t.gapCheck || {}), sig: gapSig(t)};
-  save(); COURSE_OPEN.add(id); render(); toast('📄 Pages à rattraper notées');
+  save(); TOPIC_TAB[id] = 'saisie'; render(); toast('📄 Pages à rattraper notées');
 };
 ACT.gapNo = ({id, g: gid}) => {
   const t = byId(S.topics, id), sg = (t.gapSugg || []).find(x => x.id === gid); if (!sg) return;
