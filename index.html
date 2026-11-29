@@ -2457,6 +2457,9 @@ function viewPrint() {
   </div>
   ${S.cards.length ? `<div class="dock"><div class="dock-in"><span class="muted">${plural(b.cards, 'fiche', 'fiches')} · ${plural(b.sheets, 'feuille', 'feuilles')}</span>
     ${!manual ? `<button class="btn primary" data-act="doPrint" ${b.cards ? '' : 'disabled'}>${I.print}Imprimer</button>`
+      : !PDUP.tested ? (PRINT.tstep || 0) === 0 ? `<button class="btn primary" data-act="doPrint" data-part="testf">🧪 Test · rectos</button>`
+        : PRINT.tstep === 1 ? `<button class="btn primary" data-act="doPrint" data-part="testb">🧪 Test · versos</button>`
+        : `<button class="btn primary" data-act="ptested">✓ Le test est bon</button>`
       : PRINT.step === 0 ? `<button class="btn primary" data-act="doPrint" data-part="front" ${b.cards ? '' : 'disabled'}>${I.print}1. Les questions</button>`
       : `<button class="btn primary" data-act="doPrint" data-part="back">${I.print}2. Les réponses</button>`}</div></div>` : ''}`;
   bindPicker(() => refreshPicker(viewPrint));
@@ -2467,30 +2470,35 @@ function viewPrint() {
 function fitPreview(box, sheet) { const s = box.clientWidth / sheet.offsetWidth; sheet.style.transform = `scale(${s})`; }
 window.addEventListener('resize', () => $$('.pv').forEach(b => { const s = b.querySelector('.sheet'); if (s) fitPreview(b, s); }));
 ACT.pset = ({k, v}) => { PRINT[k] = k === 'per' ? +v : v; refreshPicker(viewPrint); };
+// Tant que le test n'est pas validé, seul le test est proposé ; les étapes des fiches se débloquent ensuite
 function manualPanel(b) {
-  const st = PRINT.step, n = b.sheets;
-  return `<div class="panel manual"><h2>🔄 Recto verso manuel</h2>
-    <p class="hint">Dans la fenêtre d’impression : papier <b>A4</b>, <b>portrait</b>, échelle <b>100 %</b>, et <b>recto verso désactivé</b>.</p>
+  const st = PRINT.step, n = b.sheets, ts = PRINT.tstep || 0, ok = PDUP.tested;
+  const test = `
+      <div class="mstep ${ts === 0 ? 'cur' : 'done'}"><span>${ts > 0 ? '✓' : '1'}</span><div><b>Imprime les 2 rectos de test</b><small>Deux feuilles « RECTO 1 » et « RECTO 2 », une seule face.</small>
+        <button class="btn ${ts === 0 ? 'primary' : ''}" data-act="doPrint" data-part="testf">${I.print}Imprimer les rectos de test</button></div></div>
+      <div class="mstep ${ts === 1 ? 'cur' : ''}"><span>2</span><div><b>Retourne la pile</b><small>Prends les 2 feuilles, <b>sans changer leur ordre</b>, et remets-les dans le bac pour que l’imprimante écrive sur la <b>face blanche</b>.</small></div></div>
+      <div class="mstep ${ts === 1 ? 'cur' : ts === 2 ? 'done' : ''}"><span>${ts === 2 ? '✓' : '3'}</span><div><b>Imprime les 2 versos de test</b>
+        <button class="btn ${ts === 1 ? 'primary' : ''}" data-act="doPrint" data-part="testb">${I.print}Imprimer les versos de test</button></div></div>
+      <div class="mstep ${ts === 2 ? 'cur' : ''}"><span>4</span><div><b>Vérifie</b><small>Prends la feuille <b>RECTO 1</b> et tourne-la comme une page de livre : tu dois lire <b>VERSO 1</b>, à l’endroit.</small>
+        <p class="hint"><b>Si ce n’est pas le cas</b>, corrige puis refais le test :<br>
+          • VERSO sur la même face que RECTO → remets la pile dans l’autre sens.<br>
+          • VERSO tête en bas → coche « Pivoter les réponses ».<br>
+          • VERSO 2 derrière RECTO 1 → coche « Ordre inverse ».</p>
+        <label class="toggle"><input type="checkbox" data-pdup="rot" ${PDUP.rot ? 'checked' : ''}>Pivoter les réponses (tête en bas)</label>
+        <label class="toggle"><input type="checkbox" data-pdup="rev" ${PDUP.rev ? 'checked' : ''}>Ordre inverse des réponses</label>
+        ${ok ? '' : `<button class="btn ${ts === 2 ? 'primary' : ''}" data-act="ptested">✓ C’est bon, VERSO 1 est derrière RECTO 1</button>`}
+        ${ts > 0 ? '<button class="btn ghost" data-act="ptstep">Refaire le test depuis le début</button>' : ''}</div></div>`;
+  const hint = '<p class="hint">Dans la fenêtre d’impression : papier <b>A4</b>, <b>portrait</b>, échelle <b>100 %</b>, et <b>recto verso désactivé</b>.</p>';
+  if (!ok) return `<div class="panel manual"><h2>🧪 D’abord, un test avec 2 feuilles</h2>
+    <p class="hint" style="font-size:1rem">Chaque imprimante prend la pile dans un sens différent. Ce petit test (à faire une seule fois) évite de gâcher tes ${plural(n, 'feuille', 'feuilles')} de fiches.</p>${hint}${test}</div>`;
+  return `<div class="panel manual"><h2>🔄 Recto verso manuel</h2>${hint}
     <div class="mstep ${st === 0 ? 'cur' : 'done'}"><span>${st > 0 ? '✓' : '1'}</span><div><b>Imprime les questions</b><small>${plural(n, 'feuille', 'feuilles')}, une seule face.</small>
       <button class="btn ${st === 0 ? 'primary' : ''}" data-act="doPrint" data-part="front" ${b.cards ? '' : 'disabled'}>${I.print}Imprimer les questions</button></div></div>
-    <div class="mstep ${st === 1 ? 'cur' : ''}"><span>2</span><div><b>Retourne la pile</b><small>Prends toutes les feuilles sorties, <b>sans changer leur ordre</b>, et remets-les dans le bac pour que l’imprimante écrive sur la <b>face blanche</b>. Le sens dépend de ton imprimante : fais le test ci-dessous la première fois.</small></div></div>
+    <div class="mstep ${st === 1 ? 'cur' : ''}"><span>2</span><div><b>Retourne la pile</b><small>Comme pour le test : toutes les feuilles, <b>sans changer leur ordre</b>, dans le même sens que pour le test réussi.</small></div></div>
     <div class="mstep ${st === 1 ? 'cur' : ''}"><span>3</span><div><b>Imprime les réponses</b><small>Elles tombent pile derrière leurs questions.</small>
       <button class="btn ${st === 1 ? 'primary' : ''}" data-act="doPrint" data-part="back" ${b.cards ? '' : 'disabled'}>${I.print}Imprimer les réponses</button>
       ${st === 1 ? '<button class="btn ghost" data-act="pstep" data-v="0">Recommencer depuis le début</button>' : ''}</div></div>
-    <details class="price" ${!PDUP.tested || PRINT.testOpen ? 'open' : ''}><summary>🧪 Test avec 2 feuilles (à faire une fois)</summary>
-      <ol class="steps">
-        <li><button class="btn" data-act="doPrint" data-part="testf">Imprimer le test · rectos</button></li>
-        <li>Retourne la pile comme expliqué au 2 et remets-la dans le bac.</li>
-        <li><button class="btn" data-act="doPrint" data-part="testb">Imprimer le test · versos</button></li>
-        <li>Prends la feuille <b>RECTO 1</b> et tourne-la comme une page de livre. Tu dois lire <b>VERSO 1</b>, à l’endroit.</li></ol>
-      <p class="hint"><b>Si ce n’est pas le cas :</b><br>
-        • VERSO imprimé sur la même face que RECTO → remets la pile dans l’autre sens (face imprimée de l’autre côté).<br>
-        • VERSO tête en bas → active « Pivoter les réponses ».<br>
-        • VERSO 2 derrière RECTO 1 → active « Ordre inverse ».<br>Puis refais le test jusqu’à ce que tout soit bon.</p>
-      <label class="toggle"><input type="checkbox" data-pdup="rot" ${PDUP.rot ? 'checked' : ''}>Pivoter les réponses (tête en bas)</label>
-      <label class="toggle"><input type="checkbox" data-pdup="rev" ${PDUP.rev ? 'checked' : ''}>Ordre inverse des réponses</label>
-      <button class="btn ghost" data-act="ptested">${PDUP.tested ? '✓ Test réussi' : 'Le test est bon ✓'}</button>
-    </details></div>`;
+    <details class="price" ${PRINT.testOpen ? 'open' : ''}><summary>🧪 Refaire le test (nouvelle imprimante, verso mal placé…)</summary>${test}</details></div>`;
 }
 function testSheets() {
   const sh = (side, n) => `<div class="sheet tst${side === 'VERSO' && PDUP.rot ? ' rot' : ''}"><div class="tst-in"><span>↑ haut de la feuille ↑</span><b>${side} ${n}</b><small>${side === 'RECTO' ? 'Tourne la feuille comme une page de livre : derrière, tu dois lire VERSO ' + n + ', à l’endroit.' : 'Si tu lis ceci à l’endroit derrière RECTO ' + n + ', c’est réglé !'}</small></div></div>`;
@@ -2498,7 +2506,8 @@ function testSheets() {
 }
 ACT.pmode = ({v}) => { PDUP.mode = v; keepPDUP(); PRINT.step = 0; refreshPicker(viewPrint); };
 ACT.pstep = ({v}) => { PRINT.step = +v; refreshPicker(viewPrint); };
-ACT.ptested = () => { PDUP.tested = true; keepPDUP(); refreshPicker(viewPrint); toast('👍 Réglages enregistrés pour cet appareil'); };
+ACT.ptested = () => { PDUP.tested = true; keepPDUP(); PRINT.testOpen = false; PRINT.tstep = 0; PRINT.step = 0; window.scrollTo(0, 0); refreshPicker(viewPrint); toast('👍 Imprimante réglée : tu peux imprimer tes fiches'); };
+ACT.ptstep = () => { PRINT.tstep = 0; refreshPicker(viewPrint); };
 ACT.doPrint = ({part}) => {
   persist();
   const t = part?.startsWith('test'), b = t ? testSheets() : buildSheets(), isFront = part === 'front' || part === 'testf';
@@ -2510,6 +2519,7 @@ ACT.doPrint = ({part}) => {
   // étape suivante (seule l'interface change : la zone d'impression reste telle quelle)
   setTimeout(() => {
     if (part === 'front') PRINT.step = 1; else if (part === 'back') PRINT.step = 0;
+    else if (part === 'testf') PRINT.tstep = 1; else if (part === 'testb') PRINT.tstep = 2;
     if (part) refreshPicker(viewPrint);
     if (part === 'back') toast('✂️ Il ne reste plus qu’à découper !');
   }, 300);
