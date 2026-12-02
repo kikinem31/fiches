@@ -560,6 +560,9 @@ button.week{border:0;background:none;color:inherit;padding:0;font:inherit;cursor
 .heard q{font-style:italic}
 .helpp{gap:8px;font-size:.95rem;line-height:1.45}
 .helpp p{margin:0}
+.helpp.cite{gap:6px;font-size:.88rem}
+.helpp.cite .btn{align-self:flex-start;padding:6px 12px;font-size:.85rem}
+.prop .pc{display:block;font-size:.8rem;color:var(--muted);margin-top:4px}
 .helpp small{color:var(--muted,#888);font-size:.75rem}
 .verdict{font-weight:800}
 .verdict.ok{color:var(--good)}.verdict.ko{color:var(--bad)}
@@ -2359,10 +2362,14 @@ function drawHelp() {
   const hp = $('#help'); if (!hp) return;
   const it = SES?.queue[0], c = it && byId(S.cards, it.id), h = c?.help;
   if (!SES.flipped || !c || c.fig) { hp.innerHTML = ''; return; }
-  if (h) hp.innerHTML = `<div class="panel helpp"><p><b>💡 Pourquoi :</b> ${esc(h.why)}</p>${h.tip ? `<p><b>🧠 Astuce :</b> ${esc(h.tip)}</p>` : ''}<small>Écrit par ${esc(aiLabel(h.model))} · vérifie avec ton cours en cas de doute</small></div>`;
-  else if (AI.busyHelp === c.id) hp.innerHTML = `<div class="panel helpp"><p class="muted">✨ ${AI.name} prépare une explication et une astuce…</p></div>`;
-  else hp.innerHTML = AI.on && (it.attempt > 1 || c.stats?.ko || SES.verdict === false) ? `<button class="btn ghost wide" data-act="explain">💡 Explique-moi, avec une astuce pour retenir</button>` : '';
+  // Phrase du cours d'où vient la fiche (fiches créées par l'IA), avec un lien vers la page
+  const ci = c.cite, cp = ci?.ph && photoOf(c.topicId, ci.ph);
+  const cite = ci ? `<div class="panel helpp cite"><p>📖 <i>« ${esc(ci.txt)} »</i></p>${cp ? `<button class="btn ghost" data-act="citePage" data-id="${c.topicId}" data-ph="${esc(ci.ph)}">${I.book}Voir la page du cours</button>` : ''}</div>` : '';
+  if (h) hp.innerHTML = cite + `<div class="panel helpp"><p><b>💡 Pourquoi :</b> ${esc(h.why)}</p>${h.tip ? `<p><b>🧠 Astuce :</b> ${esc(h.tip)}</p>` : ''}<small>Écrit par ${esc(aiLabel(h.model))} · vérifie avec ton cours en cas de doute</small></div>`;
+  else if (AI.busyHelp === c.id) hp.innerHTML = cite + `<div class="panel helpp"><p class="muted">✨ ${AI.name} prépare une explication et une astuce…</p></div>`;
+  else hp.innerHTML = cite + (AI.on && (it.attempt > 1 || c.stats?.ko || SES.verdict === false) ? `<button class="btn ghost wide" data-act="explain">💡 Explique-moi, avec une astuce pour retenir</button>` : '');
 }
+ACT.citePage = ({id, ph}) => { const t = byId(S.topics, id), i = (t?.photos || []).findIndex(p => p.id === ph); if (i < 0) return toast('Page introuvable'); VWMODE = t.photos[i].tx ? 'text' : 'photo'; openViewer(id, i); };
 const HELP_SCHEMA = {type: 'object', additionalProperties: false, required: ['why', 'tip'], properties: {why: {type: 'string'}, tip: {type: 'string'}}};
 const HELP_SYSTEM = `Tu aides un élève de lycée qui se trompe sur une fiche de révision (question / réponse). On te donne la fiche et, si possible, son cours.
 - why : 2 à 4 phrases simples qui expliquent pourquoi la réponse est celle-là, en t'appuyant sur son cours. N'ajoute pas de notion qu'il n'a pas vue. Si la réponse de la fiche te semble fausse d'après le cours, dis-le en une phrase.
@@ -3723,7 +3730,7 @@ ACT.aiSetup = () => {
 
 /* ---------- Fiches proposées par Claude à partir du cours transcrit ---------- */
 const CARDS_SCHEMA = {type: 'object', additionalProperties: false, required: ['cards'],
-  properties: {cards: {type: 'array', items: {type: 'object', additionalProperties: false, required: ['q', 'a', 'warn'], properties: {q: {type: 'string'}, a: {type: 'string'}, warn: {type: 'string'}}}},
+  properties: {cards: {type: 'array', items: {type: 'object', additionalProperties: false, required: ['q', 'a', 'warn', 'source', 'page'], properties: {q: {type: 'string'}, a: {type: 'string'}, warn: {type: 'string'}, source: {type: 'string'}, page: {type: 'integer'}}}},
     missing: {type: 'array', items: {type: 'string'}}}};
 CARDS_SCHEMA.required = ['cards', 'missing'];
 const CARDS_SYSTEM = `Tu prépares des fiches de révision question / réponse pour un élève de lycée, à partir de son cours (texte transcrit de ses photos de cahier).
@@ -3743,7 +3750,9 @@ Ce que l'élève doit savoir :
 - Quand elle demande de localiser ou de situer (sur une carte, un planisphère), fais des fiches « Où se situe … ? » avec la réponse du cours (continent, région, position, pays voisins cités).
 - Quand elle demande de citer des chiffres, reprends exactement ceux du cours le plus récent (le bilan ou la trace écrite du professeur plutôt que les documents).
 - missing : les points de la liste à savoir que les pages fournies ne permettent pas de réviser, chacun en une phrase courte qui dit quoi photographier ou apprendre (ex : « Les parties du microscope : la fiche méthode n'est pas dans les photos. »). Vide s'il n'y a pas de liste ou si tout est couvert.
-- warn : chaîne vide, sauf si la fiche corrige une réponse fausse ou approximative du cahier (voir plus bas).` + OBJ_RULES + SCOPE_RULES + CHECK_RULES;
+- warn : chaîne vide, sauf si la fiche corrige une réponse fausse ou approximative du cahier (voir plus bas).
+- source : la phrase du cours d'où vient la réponse, recopiée mot pour mot (un morceau de phrase suffit, 200 caractères au plus), pour que l'élève puisse vérifier. Si la réponse vient de plusieurs endroits, la phrase principale. Chaîne vide si elle ne vient d'aucune phrase précise.
+- page : le numéro de la page du cours (« --- Page N --- ») où se trouve cette phrase, 0 si aucune.` + OBJ_RULES + SCOPE_RULES + CHECK_RULES;
 // Texte lisible (titres, listes, schémas) tiré d'une transcription
 function txToText(p) {
   const out = [], walk = n => {
@@ -3784,7 +3793,8 @@ ACT.genCards = async ({id}) => {
     if (r.stop_reason === 'refusal') throw Object.assign(new Error('refus'), {msg: AI.name + ' n’a pas pu préparer de fiches pour ce cours'});
     if (r.stop_reason === 'max_tokens') throw Object.assign(new Error('long'), {msg: 'Cours trop long : essaie avec moins de pages'});
     const out = JSON.parse(r.content.filter(b => b.type === 'text').map(b => b.text).join(''));
-    const list = (out.cards || []).map(c => ({q: String(c.q || '').trim(), a: String(c.a || '').trim(), warn: realWarn(String(c.warn || '').trim()) ? String(c.warn).trim() : ''})).filter(c => c.q && c.a);
+    const cite = c => { const txt = String(c.source || '').trim().slice(0, 300), p = pages[(c.page | 0) - 1]; return txt ? {txt, ...(p ? {ph: p.id} : {})} : null; };
+    const list = (out.cards || []).map(c => ({q: String(c.q || '').trim(), a: String(c.a || '').trim(), warn: realWarn(String(c.warn || '').trim()) ? String(c.warn).trim() : '', cite: cite(c)})).filter(c => c.q && c.a);
     const miss = (out.missing || []).map(x => String(x).trim()).filter(Boolean).slice(0, 10);
     if (cancelled()) return;
     const nSch = schemaList(t).filter(x => !new Set(cardsOf(id).filter(c => c.fig).map(schemaKey)).has(`${x.fig.ph}|${x.fig.n}|${normTxt(x.l.answer)}`)).length;
@@ -3799,7 +3809,7 @@ function showProposals(topicId, list, miss = [], nSch = 0, nOld = 0) {
     ${nSch ? `<label class="toggle"><input type="checkbox" id="gc-sch" checked>Ajouter aussi ${plural(nSch, 'fiche de schéma à légender', 'fiches de schémas à légender')} 🖼️</label>` : nOld ? `<p class="hint">🖼️ ${plural(nOld, 'page a', 'pages ont')} des schémas transcrits avant les fiches de schémas : touche « 🖼️ Schémas » dans le cours pour en faire des fiches.</p>` : ''}
     <p class="hint">Décoche celles que tu ne veux pas. Touche une question ou une réponse pour la corriger.${list.some(c => c.warn) ? ' ⚠️ = réponse de ton cahier corrigée.' : ''}</p>
     <div class="props" style="--c:${s.color}">${list.map((c, i) => `<div class="prop" data-i="${i}"><input type="checkbox" checked aria-label="Garder cette fiche">
-      <span><span class="pq" contenteditable="plaintext-only" spellcheck="true">${esc(c.q)}</span><span class="pa" contenteditable="plaintext-only" spellcheck="true">${esc(c.a)}</span>${c.warn ? `<span class="pw">⚠️ ${esc(c.warn)}</span>` : ''}</span></div>`).join('')}</div>
+      <span><span class="pq" contenteditable="plaintext-only" spellcheck="true">${esc(c.q)}</span><span class="pa" contenteditable="plaintext-only" spellcheck="true">${esc(c.a)}</span>${c.warn ? `<span class="pw">⚠️ ${esc(c.warn)}</span>` : ''}${c.cite ? `<span class="pc">📖 « ${esc(c.cite.txt)} »</span>` : ''}</span></div>`).join('')}</div>
     <div class="row" style="position:sticky;bottom:0;background:var(--surface);padding-top:8px"><button class="btn" data-close>Annuler</button><button class="btn primary" id="gc-ok">Ajouter ${list.length} fiches</button></div>`, d => {
     const boxes = $$('.prop input', d), ok = $('#gc-ok', d);
     const sch = $('#gc-sch', d);
@@ -3811,8 +3821,8 @@ function showProposals(topicId, list, miss = [], nSch = 0, nOld = 0) {
       $$('.prop', d).forEach(row => {
         if (!row.querySelector('input').checked) return;
         const q = row.querySelector('.pq').textContent.trim(), a = row.querySelector('.pa').textContent.trim();
-        const w = list[+row.dataset.i]?.warn;
-        if (q && a) S.cards.push({id: uid(), topicId, q, a, created: now + n++, stats: {ok: 0, ko: 0}, ...(w ? {warn: w} : {})});
+        const w = list[+row.dataset.i]?.warn, ci = list[+row.dataset.i]?.cite;
+        if (q && a) S.cards.push({id: uid(), topicId, q, a, created: now + n++, stats: {ok: 0, ko: 0}, ...(w ? {warn: w} : {}), ...(ci ? {cite: ci} : {})});
       });
       if (sch?.checked) n += addSchemaCards(topicId);
       save(); closeModal(); render(); toast(`✨ ${plural(n, 'fiche ajoutée', 'fiches ajoutées')}`);
@@ -4187,7 +4197,7 @@ async function buildPack(s, tops, withPhotos) {
     topics: []};
   let nPh = 0;
   for (const t of tops) {
-    const pt = {name: t.name, chapter: chaptersOf(s.id).find(c => c.id === t.chapterId)?.name || '', essentiel: t.essentiel || null, cards: cardsOf(t.id).map(c => { const o = {src: c.src || c.id}; if (c.fig) { const p = photoOf(t.id, c.fig.ph); if (p) o.fig = {...c.fig, ph: p.src || p.id}; } for (const f of CARD_FIELDS) if (c[f] !== undefined) o[f] = c[f]; return o; }), photos: []};
+    const pt = {name: t.name, chapter: chaptersOf(s.id).find(c => c.id === t.chapterId)?.name || '', essentiel: t.essentiel || null, cards: cardsOf(t.id).map(c => { const o = {src: c.src || c.id}; if (c.fig) { const p = photoOf(t.id, c.fig.ph); if (p) o.fig = {...c.fig, ph: p.src || p.id}; } if (c.cite) { const p = c.cite.ph && photoOf(t.id, c.cite.ph); o.cite = {txt: c.cite.txt, ...(p ? {ph: p.src || p.id} : {})}; } for (const f of CARD_FIELDS) if (c[f] !== undefined) o[f] = c[f]; return o; }), photos: []};
     for (const p of t.photos || []) {
       const o = {src: p.src || p.id, w: p.w, h: p.h, tx: p.tx || null};
       if (withPhotos) { const b = await Photos.get(p.id, 'img'); if (b) { o.img = await blobToDataUrl(b); nPh++; } }
@@ -4275,6 +4285,7 @@ async function importPack(pack, yearId) {
       for (const f of CARD_FIELDS) if (pc[f] !== undefined) c[f] = typeof pc[f] === 'string' ? pc[f].slice(0, 5000) : pc[f];
       if (!c.q || !c.a || (c.src && srcs.has(c.src)) || keys.has(cardKey(c))) continue;
       if (c.kind && !MEMO[c.kind]) delete c.kind;
+      if (pc.cite && typeof pc.cite.txt === 'string' && pc.cite.txt.trim()) c.cite = {txt: pc.cite.txt.trim().slice(0, 300), ...(typeof pc.cite.ph === 'string' ? {ph: pc.cite.ph.slice(0, 40)} : {})};
       const fg = pc.fig, nums = a => Array.isArray(a) && a.length === 4 && a.every(v => typeof v === 'number');
       if (fg && typeof fg.ph === 'string' && nums(fg.box) && Array.isArray(fg.lab) && fg.lab.every(nums) && Number.isInteger(fg.i) && fg.lab[fg.i]) c.fig = {ph: fg.ph.slice(0, 40), n: +fg.n || 0, box: fg.box, lab: fg.lab.slice(0, 40), i: fg.i};
       srcs.add(c.src); keys.add(cardKey(c)); S.cards.push(c); nC++;
