@@ -884,18 +884,50 @@ function normalize(s) {
   return s;
 }
 
-/* ---------- Répétition espacée ----------
-   Chaque fiche vue a une « boîte » (0 à 6) et une date de prochaine révision (stats.due, AAAA-MM-JJ).
-   Réussie du premier coup : elle monte d'une boîte et revient plus tard (1, 2, 4, 7, 15, 30 puis 60 jours).
-   Ratée : elle retombe en boîte 0 et revient dès le lendemain. Les fiches jamais vues sont « nouvelles ». */
+/* ---------- Répétition espacée (FSRS) ----------
+   Chaque fiche vue a sa propre « stabilité » (st.s, en jours : le temps au bout duquel l'élève a encore 90 % de chances
+   de s'en souvenir) et sa « difficulté » (st.d, de 1 à 10), calculées avec l'algorithme FSRS (le même qu'Anki), réglages par défaut.
+   Réussie du premier coup : la stabilité augmente, d'autant plus que la fiche est facile et que la révision arrivait tard.
+   Ratée : la stabilité retombe et la fiche revient dès le lendemain. Prochaine révision (st.due) = stabilité, entre 1 et 120 jours.
+   st.box (0 à 6) reste tenu à jour d'après l'intervalle (1, 2, 4, 7, 15, 30, 60 jours) pour les écrans qui s'en servent :
+   une fiche est « mémorisée » quand sa prochaine révision est dans 15 jours ou plus. Si une évaluation est prévue sur le chapitre,
+   la fiche revient au plus tard la veille.
+   Les fiches de l'ancien système (boîte seule) démarrent avec la stabilité de leur boîte. */
 const SR_DAYS = [1, 2, 4, 7, 15, 30, 60];
 function addDays(n) { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n); return dayKey(d); }
+const FSRS_W = [0.40255, 1.18385, 3.173, 15.69105, 7.1949, 0.5345, 1.4604, 0.0046, 1.54575, 0.1192, 1.01925, 1.9395, 0.11, 0.29605, 2.2698, 0.2315, 2.9898, 0.51655, 0.6621];
+const FSRS_MAX = 120, FSRS_DECAY = -0.5, FSRS_FACTOR = 19 / 81;
+const fsrsR = (t, st) => Math.pow(1 + FSRS_FACTOR * t / st, FSRS_DECAY);
+const fsrsD0 = g => Math.min(10, Math.max(1, FSRS_W[4] - Math.exp(FSRS_W[5] * (g - 1)) + 1));
+// g = 3 (sue) ou 1 (ratée) ; renvoie la nouvelle {s, d} à partir de l'ancienne (ou null pour une fiche nouvelle) et du temps écoulé en jours
+function fsrsNext(prev, g, t) {
+  const w = FSRS_W, ok = g >= 3;
+  if (!prev) return {s: w[g - 1], d: fsrsD0(g)};
+  const {s, d} = prev, r = fsrsR(Math.max(0, t), s);
+  const d1 = d + (-w[6] * (g - 3)) * (10 - d) / 9, d2 = Math.min(10, Math.max(1, w[7] * fsrsD0(4) + (1 - w[7]) * d1));
+  const s2 = ok ? s * (Math.exp(w[8]) * (11 - d) * Math.pow(s, -w[9]) * (Math.exp(w[10] * (1 - r)) - 1) + 1)
+    : Math.min(s, w[11] * Math.pow(d, -w[12]) * (Math.pow(s + 1, w[13]) - 1) * Math.exp(w[14] * (1 - r)));
+  return {s: Math.max(0.1, s2), d: d2};
+}
+const boxOf = days => { let b = 0; SR_DAYS.forEach((v, i) => { if (days >= v) b = i; }); return b; };
 // Renvoie l'XP gagnée si la fiche vient d'être « mémorisée » (prochaine révision dans 15 jours ou plus)
 const MEMO_BOX = 4, MEMO_XP = 15;
 function srReview(c, ok) {
-  const st = c.stats = c.stats || {ok: 0, ko: 0}, was = st.box ?? -1;
-  const box = ok ? Math.min(was + 1, SR_DAYS.length - 1) : 0;
-  st.box = box; st.due = addDays(SR_DAYS[box]);
+  const st = c.stats = c.stats || {ok: 0, ko: 0}, was = st.box ?? -1, now = Date.now();
+  let prev = null, t = 0;
+  if (st.s) { prev = {s: st.s, d: st.d || 5}; t = (now - (st.lr || now)) / 864e5; }
+  else if (was >= 0) {
+    // ancienne boîte : stabilité = son intervalle, difficulté d'après les réussites passées, temps écoulé d'après la date prévue
+    const iv = SR_DAYS[was], tot = (st.ok || 0) + (st.ko || 0) || 1;
+    prev = {s: iv, d: Math.min(10, Math.max(1, 3.5 + 5 * (st.ko || 0) / tot))};
+    t = st.due ? Math.max(0, iv - daysUntil(st.due)) : iv;
+  }
+  const n = fsrsNext(prev, ok ? 3 : 1, t), ivl = ok ? Math.min(FSRS_MAX, Math.max(1, Math.round(n.s))) : 1;
+  st.s = +n.s.toFixed(3); st.d = +n.d.toFixed(3); st.lr = now;
+  const box = ok ? boxOf(ivl) : 0;
+  // évaluation prévue sur ce chapitre : la fiche revient au plus tard la veille
+  const ev = c.topicId && evalInfo(byId(S.topics, c.topicId) || {}), due = ev && ev.d >= 2 ? Math.min(ivl, ev.d - 1) : ivl;
+  st.box = box; st.due = addDays(due);
   if (box >= MEMO_BOX && was < MEMO_BOX && !st.memo) { st.memo = 1; G.addXp(MEMO_XP, 'mem'); S.game.memoN = (S.game.memoN || 0) + 1; return MEMO_XP; }
   return 0;
 }
