@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mes Fiches · fiches de révision gratuites pour le collège et le lycée</title>
+<meta name="description" content="Mes Fiches transforme ton cours en fiches question / réponse et te les fait réviser au bon moment. Gratuite, sans pub, sans compte, sur téléphone et ordinateur.">
+<link rel="canonical" href="https://kikinem31.github.io/fiches/decouvrir/">
+<meta name="theme-color" content="#6C4DFF">
+<!-- Aperçu du lien quand on le partage (WhatsApp, Messenger, Instagram, X…) -->
+<meta property="og:type" content="website">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:site_name" content="Mes Fiches">
+<meta property="og:title" content="Mes Fiches · tes fiches de révision, en mieux">
+<meta property="og:description" content="Prends ton cours en photo, l’appli fait les fiches et te les fait réviser au bon moment. Gratuite, sans pub, sans compte.">
+<meta property="og:url" content="https://kikinem31.github.io/fiches/decouvrir/">
+<meta property="og:image" content="https://kikinem31.github.io/fiches/apercu.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Mes Fiches : une fiche de révision sur un téléphone">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../icon-192.png">
+<link rel="apple-touch-icon" href="../icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Nunito:wght@500;700;800&display=swap">
+<style>
+:root{
+  --bg:#F4F2FF; --surface:#FFFFFF; --surface2:#ECE8FF; --ink:#1D1A38; --muted:#6A6690; --line:#DFDAF5;
+  --accent:#6C4DFF; --accent-ink:#FFFFFF; --pink:#FF5C8A; --yellow:#FFCA3A; --good:#13A86E;
+  --shadow:0 1px 2px rgba(40,20,120,.06),0 10px 30px rgba(40,20,120,.10);
+  --f-display:"Bricolage Grotesque",ui-rounded,"Segoe UI",system-ui,sans-serif;
+  --f-body:"Nunito",ui-rounded,"Segoe UI",system-ui,-apple-system,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#110F22; --surface:#1C1934; --surface2:#26224A; --ink:#F1EFFF; --muted:#A39FC8; --line:#2F2A55;
+  --accent:#8C76FF; --good:#2FD08F; --shadow:0 1px 2px rgba(0,0,0,.3),0 10px 30px rgba(0,0,0,.4); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#110F22; --surface:#1C1934; --surface2:#26224A; --ink:#F1EFFF; --muted:#A39FC8; --line:#2F2A55;
+  --accent:#8C76FF; --good:#2FD08F; --shadow:0 1px 2px rgba(0,0,0,.3),0 10px 30px rgba(0,0,0,.4); color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 var(--f-body);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+h1,h2,h3{font-family:var(--f-display);line-height:1.1;margin:0;text-wrap:balance;letter-spacing:-.02em}
+p{margin:0}
+a{color:var(--accent)}
+img{max-width:100%;display:block}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:10px}
+.w{max-width:1080px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-left,0px))}
+section{padding:64px 0}
+.kicker{font-weight:800;color:var(--accent);text-transform:uppercase;letter-spacing:.08em;font-size:.8rem;margin-bottom:10px}
+h2{font-size:clamp(1.8rem,4.5vw,2.6rem);font-weight:800}
+.lead{color:var(--muted);font-size:1.1rem;margin-top:12px;max-width:60ch}
+
+/* Boutons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 22px;border-radius:16px;border:0;font:800 1rem var(--f-body);text-decoration:none;cursor:pointer;background:var(--surface2);color:var(--ink);transition:transform .15s}
+.btn:active{transform:scale(.97)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);box-shadow:0 8px 24px color-mix(in srgb,var(--accent) 40%,transparent)}
+.btn.big{min-height:58px;font-size:1.1rem;padding:0 28px;border-radius:18px}
+.btn.kofi{background:#FF5E5B;color:#fff}
+
+/* Barre du haut */
+.nav{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);padding-top:env(safe-area-inset-top,0px)}
+.nav .w{display:flex;align-items:center;gap:10px;min-height:64px}
+.brand{display:flex;align-items:center;gap:10px;font:800 1.25rem var(--f-display);color:var(--ink);text-decoration:none;flex:1}
+.brand svg{width:38px;height:38px}
+.nav .btn{min-height:42px;padding:0 16px;font-size:.95rem;gap:.3em}
+
+/* Accueil */
+.hero{padding:32px 0 56px;overflow:hidden}
+.hero .w{display:grid;grid-template-columns:1.05fr .95fr;gap:40px;align-items:center}
+.hero h1{font-size:clamp(2.4rem,7vw,4rem);font-weight:800}
+.hero h1 em{font-style:normal;background:linear-gradient(100deg,var(--accent),var(--pink));-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero .lead{font-size:1.2rem}
+.cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
+.pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px;padding:0;list-style:none}
+.pills li{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-weight:800;font-size:.88rem}
+.phones{position:relative;height:560px}
+.phone{position:absolute;width:250px;border-radius:38px;padding:9px;background:#1D1A38;box-shadow:0 30px 60px rgba(40,20,120,.28),inset 0 0 0 2px #3a3560}
+.phone img{border-radius:30px;width:100%;height:auto;aspect-ratio:1/2;object-fit:cover;object-position:top;background:#F4F2FF}
+.phone.p1{left:50%;top:0;transform:translateX(-50%);z-index:2}
+.phone.p2{left:0;top:70px;transform:rotate(-7deg) scale(.86);opacity:.95}
+.phone.p3{right:0;top:70px;transform:rotate(7deg) scale(.86);opacity:.95}
+
+/* Étapes */
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:32px;counter-reset:s}
+.step{background:var(--surface);border-radius:24px;padding:24px;box-shadow:var(--shadow);position:relative}
+.step::before{counter-increment:s;content:counter(s);display:grid;place-items:center;width:44px;height:44px;border-radius:14px;background:var(--c);color:#fff;font:800 1.3rem var(--f-display);margin-bottom:14px}
+.step h3{font-size:1.25rem;margin-bottom:6px}
+.step p{color:var(--muted)}
+
+/* Fonctions */
+.feats{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;margin-top:32px}
+.feat{background:var(--surface);border-radius:20px;padding:20px;border:1px solid var(--line)}
+.feat .ic{font-size:1.8rem;line-height:1;margin-bottom:10px}
+.feat h3{font-size:1.1rem;margin-bottom:4px}
+.feat p{color:var(--muted);font-size:.95rem}
+.ai{display:inline-block;margin-left:4px;font:800 .7rem var(--f-body);background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent);padding:2px 7px;border-radius:999px;vertical-align:middle}
+
+/* Parents */
+.parents{background:var(--surface);border-radius:32px;padding:40px;box-shadow:var(--shadow);display:grid;grid-template-columns:1fr 1fr;gap:32px}
+.checks{list-style:none;padding:0;margin:0;display:grid;gap:14px}
+.checks li{display:flex;gap:12px}
+.checks li::before{content:"✓";flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:color-mix(in srgb,var(--good) 18%,transparent);color:var(--good);font-weight:800}
+.checks b{display:block}
+.checks span{color:var(--muted);font-size:.95rem}
+
+/* Installer */
+.inst{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:28px}
+.inst div{background:var(--surface);border-radius:20px;padding:20px;border:1px solid var(--line)}
+.inst h3{font-size:1.1rem;margin-bottom:8px}
+.inst ol{margin:0;padding-left:20px;color:var(--muted)}
+.inst li{margin:4px 0}
+
+/* Partager et soutenir */
+.love .cta{margin-top:22px}
+.love .lead+.lead{margin-top:12px}
+.love{background:linear-gradient(150deg,#6C4DFF,#9B4DFF 55%,#FF5C8A);color:#fff;border-radius:32px;padding:44px 40px;display:grid;grid-template-columns:1fr auto;gap:32px;align-items:center}
+.love h2{color:#fff}
+.love .lead{color:rgba(255,255,255,.88)}
+.love .btn{background:#fff;color:#4B2FD6}
+.love .btn.kofi{background:#FF5E5B;color:#fff}
+.qr{background:#fff;border-radius:22px;padding:14px;width:190px;text-align:center;color:#1D1A38;font-weight:800;font-size:.85rem}
+.qr img{width:100%;margin-bottom:8px}
+
+/* Questions */
+.faq{margin-top:24px;display:grid;gap:10px;max-width:780px}
+.faq details{background:var(--surface);border-radius:18px;border:1px solid var(--line);padding:0 20px}
+.faq summary{cursor:pointer;font-weight:800;padding:16px 0;list-style:none;display:flex;justify-content:space-between;gap:12px}
+.faq summary::after{content:"+";font:800 1.4rem/1 var(--f-display);color:var(--accent)}
+.faq details[open] summary::after{content:"–"}
+.faq details p{color:var(--muted);padding-bottom:16px}
+
+footer{padding:40px 0 calc(40px + env(safe-area-inset-bottom,0px));color:var(--muted);font-size:.92rem;border-top:1px solid var(--line);margin-top:24px}
+footer .w{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center}
+footer a{color:var(--muted)}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translate(-50%,120px);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:14px;font-weight:800;transition:transform .25s,visibility .25s;z-index:20;visibility:hidden}
+.toast.on{transform:translate(-50%,0);visibility:visible}
+[hidden]{display:none!important}
+
+@media (max-width:860px){
+  .hero .w,.parents,.love{grid-template-columns:1fr}
+  .phones{height:470px;max-width:440px;width:100%;margin:0 auto}
+  .phone{width:210px}
+  .steps,.inst{grid-template-columns:1fr}
+  .parents,.love{padding:28px 22px}
+  .qr{margin:0 auto}
+  section{padding:48px 0}
+}
+@media (max-width:420px){
+  .phones{height:410px}
+  .phone{width:180px;border-radius:32px;padding:7px}
+  .phone img{border-radius:26px}
+  .phone.p2{left:-6px}.phone.p3{right:-6px}
+  .cta .btn{width:100%}
+  .nav .btn span{display:none}
+}
+@media (hover:none){.qr-desk{display:none}}
+</style>
+</head>
+<body>
+
+<header class="nav"><div class="w">
+  <a class="brand" href="./"><svg viewBox="0 0 64 64" aria-hidden="true"><rect x="6" y="12" width="40" height="44" rx="10" fill="#FFCA3A" transform="rotate(-12 26 34)"/><rect x="18" y="8" width="40" height="44" rx="10" fill="#FF5C8A" transform="rotate(8 38 30)"/><rect x="12" y="10" width="40" height="44" rx="10" fill="#6C4DFF"/><text x="32" y="42" text-anchor="middle" font-family="Bricolage Grotesque,system-ui,sans-serif" font-weight="800" font-size="28" fill="#fff">?</text></svg>Mes Fiches</a>
+  <a class="btn primary" href="../">Ouvrir<span>l’appli</span></a>
+</div></header>
+
+<main>
+<section class="hero"><div class="w">
+  <div>
+    <h1>Tes fiches de révision, <em>en mieux.</em></h1>
+    <p class="lead">Mes Fiches transforme ton cours en fiches question / réponse, puis te les fait réviser au bon moment, quelques minutes par jour. Pour le collège et le lycée.</p>
+    <div class="cta">
+      <a class="btn primary big" href="../">Ouvrir Mes Fiches →</a>
+      <a class="btn big" href="#etapes">Comment ça marche ?</a>
+    </div>
+    <ul class="pills"><li>🎁 Gratuite</li><li>🚫 Sans pub</li><li>🔓 Sans compte</li><li>📶 Marche hors ligne</li></ul>
+  </div>
+  <div class="phones" aria-hidden="true">
+    <div class="phone p2"><img src="ecran-subject.webp" alt="" width="600" height="1200" loading="lazy"></div>
+    <div class="phone p3"><img src="ecran-home.webp" alt="" width="600" height="1200" loading="lazy"></div>
+    <div class="phone p1"><img src="ecran-study.webp" alt="" width="600" height="1200"></div>
+  </div>
+</div></section>
+
+<section id="etapes"><div class="w">
+  <p class="kicker">Comment ça marche</p>
+  <h2>Trois étapes, et c’est parti</h2>
+  <div class="steps">
+    <div class="step" style="--c:#6C4DFF"><h3>Range tes cours</h3><p>Une année, des matières, des chapitres. Tout reste bien classé, même d’une année sur l’autre.</p></div>
+    <div class="step" style="--c:#FF5C8A"><h3>Ajoute tes fiches</h3><p>Écris-les toi-même, ou prends ton cours en photo (ou le PDF du prof) : l’intelligence artificielle les écrit pour toi.</p></div>
+    <div class="step" style="--c:#F59E0B"><h3>Révise 10 minutes par jour</h3><p>L’appli choisit les fiches à revoir aujourd’hui. Ce que tu sais revient moins souvent, ce que tu rates revient vite.</p></div>
+  </div>
+</div></section>
+
+<section><div class="w">
+  <p class="kicker">Tout ce qu’il faut</p>
+  <h2>Faite pour retenir, pas juste pour relire</h2>
+  <div class="feats">
+    <div class="feat"><div class="ic">📷</div><h3>Photo du cours → fiches<span class="ai">✨ IA</span></h3><p>Le cours est lu, recopié au propre, et transformé en fiches. Marche aussi avec l’écriture à la main.</p></div>
+    <div class="feat"><div class="ic">🧠</div><h3>Révision au bon moment</h3><p>Chaque fiche revient juste avant que tu l’oublies, avec la même méthode que l’appli Anki (FSRS).</p></div>
+    <div class="feat"><div class="ic">📅</div><h3>Prêt pour le contrôle</h3><p>Indique la date de l’évaluation : toutes les fiches du chapitre repassent avant le jour J.</p></div>
+    <div class="feat"><div class="ic">🎙️</div><h3>Réponds à voix haute</h3><p>Dis ta réponse au téléphone, il vérifie si c’est juste. Les questions peuvent aussi être lues.</p></div>
+    <div class="feat"><div class="ic">📝</div><h3>Contrôle blanc<span class="ai">✨ IA</span></h3><p>Un sujet d’entraînement sur ton chapitre, puis sa correction détaillée.</p></div>
+    <div class="feat"><div class="ic">🔥</div><h3>Séries et niveaux</h3><p>Objectif du jour, série de jours, badges et défi quotidien pour garder le rythme.</p></div>
+    <div class="feat"><div class="ic">🤝</div><h3>Envoie à un copain</h3><p>Partage un chapitre entier en un fichier. Un seul fait les fiches, toute la classe en profite.</p></div>
+    <div class="feat"><div class="ic">🖨️</div><h3>Imprime tes fiches</h3><p>Recto verso, prêtes à découper, pour réviser sans écran.</p></div>
+  </div>
+</div></section>
+
+<section id="parents"><div class="w">
+  <div class="parents">
+    <div>
+      <p class="kicker">Pour les parents</p>
+      <h2>Simple, et respectueuse de votre enfant</h2>
+      <p class="lead">Gratuite et sans publicité, aujourd’hui comme demain. Pensée pour être facile à prendre en main, dès la 6e.</p>
+    </div>
+    <ul class="checks">
+      <li><div><b>Aucun compte à créer</b><span>On ouvre le lien et on commence. Pas d’e-mail, pas de mot de passe.</span></div></li>
+      <li><div><b>Les fiches restent sur le téléphone</b><span>Sauvegarde automatique sur votre propre Google Drive, si vous le souhaitez.</span></div></li>
+      <li><div><b>Ni pub, ni pistage</b><span>Aucune statistique de visite, aucun cookie publicitaire.</span></div></li>
+      <li><div><b>Intelligence artificielle facultative</b><span>Les fonctions ✨ utilisent une clé que vous créez : Gemini (offre gratuite de Google) ou Claude (quelques euros par mois). Tout le reste marche sans. <a href="../guide-gemini.html">Guide Gemini</a> · <a href="../guide-claude.html">Guide Claude</a></span></div></li>
+    </ul>
+  </div>
+</div></section>
+
+<section id="installer"><div class="w">
+  <p class="kicker">Installer</p>
+  <h2>Une icône sur l’écran d’accueil</h2>
+  <p class="lead">Mes Fiches s’ouvre dans le navigateur, sans passer par un magasin d’applis. Installée, elle s’ouvre comme une vraie appli et marche sans internet.</p>
+  <div class="inst">
+    <div><h3>🤖 Android</h3><ol><li>Ouvre <a href="../">Mes Fiches</a> dans Chrome.</li><li>Touche « Installer l’appli » sur l’écran d’accueil de Mes Fiches, ou ⋮ puis « Ajouter à l’écran d’accueil ».</li></ol></div>
+    <div><h3>🍎 iPhone et iPad</h3><ol><li>Ouvre <a href="../">Mes Fiches</a> dans Safari.</li><li>Touche le bouton Partager <span aria-hidden="true">⬆️</span>.</li><li>Choisis « Sur l’écran d’accueil ».</li></ol></div>
+    <div><h3>💻 Ordinateur</h3><ol><li>Ouvre <a href="../">Mes Fiches</a> dans Chrome ou Edge.</li><li>Clique sur l’icône d’installation à droite de la barre d’adresse.</li></ol></div>
+  </div>
+</div></section>
+
+<section id="soutenir"><div class="w">
+  <div class="love">
+    <div>
+      <p class="kicker" style="color:#fff;opacity:.85">Qui fait Mes Fiches ?</p>
+      <h2>Une appli faite maison, puis partagée</h2>
+      <p class="lead">Bonjour ! Derrière Mes Fiches, il n’y a pas d’entreprise : juste moi, un parent. Je l’ai créée pour mon fils, qui ne trouvait pas d’appli de révision à son goût. Elle l’aide tellement que j’ai eu envie de la partager avec tout le monde, gratuitement et sans pub. Je continue à l’améliorer sur mon temps libre.</p>
+      <p class="lead">Si elle vous rend service, tout coup de pouce compte : en parler autour de vous, m’envoyer une idée pour l’améliorer, ou soutenir le projet par un petit don. Merci 💜</p>
+      <div class="cta">
+        <button class="btn big" id="share" type="button">📣 Partager le lien</button>
+        <a class="btn big" id="idea" href="https://github.com/kikinem31/fiches/issues" target="_blank" rel="noopener">💡 Une idée, une remarque ?</a>
+        <a class="btn big kofi" id="don" href="#" target="_blank" rel="noopener" hidden>💜 Soutenir le projet</a>
+      </div>
+      <p class="lead" id="don-note" style="font-size:.92rem" hidden>Les dons sont facultatifs et ne débloquent rien : tout reste gratuit pour tout le monde. Élèves, demandez d’abord à un parent.</p>
+    </div>
+    <div class="qr qr-desk"><img src="qr.svg" alt="QR code vers Mes Fiches" width="160" height="160">Scanne pour l’ouvrir sur ton téléphone</div>
+  </div>
+</div></section>
+
+<section id="questions"><div class="w">
+  <p class="kicker">Questions</p>
+  <h2>Bon à savoir</h2>
+  <div class="faq">
+    <details><summary>C’est vraiment gratuit ?</summary><p>Oui. L’appli est gratuite et sans pub. Seules les fonctions ✨ d’intelligence artificielle passent par un service extérieur : Gemini a une offre gratuite, Claude coûte quelques euros par mois. Ce coût est payé directement à ce service, Mes Fiches ne touche rien dessus.</p></details>
+    <details><summary>Faut-il créer un compte ?</summary><p>Non. Il suffit d’ouvrir le lien. Pour retrouver ses fiches sur un autre appareil, on peut connecter son Google Drive, mais ce n’est pas obligatoire.</p></details>
+    <details><summary>Que se passe-t-il si je change de téléphone ?</summary><p>Avec Google Drive connecté, tes fiches reviennent toutes seules. Sinon, fais une sauvegarde (Paramètres › Télécharger) et restaure-la sur le nouveau téléphone.</p></details>
+    <details><summary>Ça marche sur iPhone et sur ordinateur ?</summary><p>Oui, dans le navigateur : Chrome ou Safari sur téléphone, Chrome, Edge ou Firefox sur ordinateur.</p></details>
+    <details><summary>Et sans internet ?</summary><p>Une fois ouverte une première fois, l’appli marche sans internet pour réviser. Il faut internet pour l’intelligence artificielle et la sauvegarde Drive.</p></details>
+    <details><summary>L’IA peut-elle se tromper ?</summary><p>Oui, parfois. Chaque fiche créée par l’IA montre la phrase du cours d’où vient la réponse, pour vérifier facilement. Les fiches se modifient à tout moment.</p></details>
+  </div>
+</div></section>
+</main>
+
+<footer><div class="w">
+  <span>Mes Fiches · projet personnel, gratuit et sans pub</span>
+  <a href="../">Ouvrir l’appli</a>
+  <a href="../confidentialite.html">Confidentialité</a>
+  <a href="../mentions-legales.html">Mentions légales</a>
+  <a href="affiche.html">Affiche à imprimer</a>
+  <a id="contact" href="https://github.com/kikinem31/fiches/issues" target="_blank" rel="noopener">Contact et suggestions</a>
+</div></footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+// Lien de dons (Ko-fi, Buy Me a Coffee…). Vide = bouton caché. Même valeur que DON_URL dans ../index.html.
+const DON_URL = 'https://ko-fi.com/mesfiches';
+// Formulaire de contact (Tally, Google Forms…). Vide = page GitHub du projet. Même valeur que CONTACT_URL dans ../index.html.
+const CONTACT_URL = 'https://tally.so/r/aOY0ZX';
+const SITE_URL = 'https://kikinem31.github.io/fiches/decouvrir/';
+if (CONTACT_URL) for (const id of ['idea', 'contact']) document.getElementById(id).href = CONTACT_URL;
+if (DON_URL) { const d = document.getElementById('don'); d.href = DON_URL; d.hidden = false; document.getElementById('don-note').hidden = false; }
+function toast(m) { const t = document.getElementById('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2400); }
+document.getElementById('share').onclick = async () => {
+  const data = {title: 'Mes Fiches', text: 'Mes Fiches, une appli gratuite pour faire et réviser ses fiches :', url: SITE_URL};
+  if (navigator.share) { try { await navigator.share(data); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(SITE_URL); toast('🔗 Lien copié, colle-le où tu veux'); }
+  catch (e) { prompt('Copie ce lien :', SITE_URL); }
+};
+</script>
+</body>
+</html>

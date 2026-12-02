@@ -15,3 +15,8 @@ Mise en place (une seule fois) : créer un identifiant OAuth sur https://console
 2. « Écran de consentement OAuth » : type Externe, nom « Mes Fiches », ajouter le droit `.../auth/drive.file`, puis **Publier l'application** (pas de validation Google nécessaire pour ce droit).
 3. Identifiants → Créer → ID client OAuth → Application Web, origine JavaScript autorisée : `https://kikinem31.github.io`.
 4. Copier l'ID client (`xxxx.apps.googleusercontent.com`) dans `GOOGLE_CLIENT_ID` dans `index.html`.
+
+## Présentation, partage et dons
+
+- Page de présentation à partager : https://kikinem31.github.io/fiches/decouvrir/ (aperçu des liens : `apercu.jpg`), affiche A4 avec QR code : `decouvrir/affiche.html`.
+- Lien de dons et formulaire de contact : constantes `DON_URL` et `CONTACT_URL`, dans `index.html` **et** `decouvrir/index.html` (dons : ko-fi.com/mesfiches ; contact : https://tally.so/r/aOY0ZX). Le lien de contact est aussi dans `confidentialite.html` et `mentions-legales.html` (liens `class="contact"`).
