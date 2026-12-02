@@ -19,4 +19,4 @@ Mise en place (une seule fois) : créer un identifiant OAuth sur https://console
 ## Présentation, partage et dons
 
 - Page de présentation à partager : https://kikinem31.github.io/fiches/decouvrir/ (aperçu des liens : `apercu.jpg`), affiche A4 avec QR code : `decouvrir/affiche.html`.
-- Lien de dons et formulaire de contact : constantes `DON_URL` et `CONTACT_URL`, dans `index.html` **et** `decouvrir/index.html` (vides = bouton de dons caché, contact vers les issues GitHub). Le lien de contact est aussi dans `confidentialite.html` et `mentions-legales.html` (liens `class="contact"`).
+- Lien de dons et formulaire de contact : constantes `DON_URL` et `CONTACT_URL`, dans `index.html` **et** `decouvrir/index.html` (dons : ko-fi.com/mesfiches ; contact vide = issues GitHub). Le lien de contact est aussi dans `confidentialite.html` et `mentions-legales.html` (liens `class="contact"`).
