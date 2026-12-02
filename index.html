@@ -6,6 +6,16 @@
 <title>Mes Fiches</title>
 <meta name="description" content="Fiches de révision question / réponse : archives par année, matière et sujet, révision, reconnaissance vocale et impression recto verso.">
 <meta name="theme-color" content="#6C4DFF">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:site_name" content="Mes Fiches">
+<meta property="og:title" content="Mes Fiches · tes fiches de révision, en mieux">
+<meta property="og:description" content="Prends ton cours en photo, l’appli fait les fiches et te les fait réviser au bon moment. Gratuite, sans pub, sans compte.">
+<meta property="og:url" content="https://kikinem31.github.io/fiches/">
+<meta property="og:image" content="https://kikinem31.github.io/fiches/apercu.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <script>/* Thème choisi dans Paramètres › Apparence (appliqué avant l'affichage pour éviter un flash) */
 try { const t = localStorage.getItem('mes-fiches-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}</script>
 <link rel="manifest" href="manifest.webmanifest">
@@ -835,6 +845,11 @@ const I = {
   list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>',
   install: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M12 7v7M9 11l3 3 3-3"/></svg>'
 };
+/* Liens du projet. DON_URL : page de dons (Ko-fi…), vide = bouton caché. CONTACT_URL : formulaire de remarques (Tally…),
+   vide = page GitHub du projet. Mêmes valeurs que dans decouvrir/index.html. */
+const SITE_URL = 'https://kikinem31.github.io/fiches/decouvrir/';
+const DON_URL = '';
+const CONTACT_URL = '';
 const LOGO = '<svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect x="6" y="12" width="40" height="44" rx="10" fill="#FFCA3A" transform="rotate(-12 26 34)"/><rect x="18" y="8" width="40" height="44" rx="10" fill="#FF5C8A" transform="rotate(8 38 30)"/><rect x="12" y="10" width="40" height="44" rx="10" fill="#6C4DFF"/><text x="32" y="42" text-anchor="middle" font-family="Bricolage Grotesque,system-ui,sans-serif" font-weight="800" font-size="28" fill="#fff">?</text></svg>';
 
 const COLORS = ['#FF5C5C','#FF8A3D','#FFC93A','#7BC74D','#19B98A','#18B4D8','#3D7BFF','#6C4DFF','#B04DE8','#FF5C9E','#8D6E63','#5B6478'];
@@ -1255,6 +1270,7 @@ function viewHome() {
     </div>` : ''}
     ${evs.length ? `<div class="evals"><b>📅 Évaluations à venir</b>${evs.map(({t, e}) => { const s = byId(S.subjects, t.subjectId); return `<div class="evalrow" style="--c:${s?.color || '#6C4DFF'}"><a href="#/t/${t.id}"><span class="evd"><b>${e.d === 0 ? 'Auj.' : e.d === 1 ? 'Demain' : 'J-' + e.d}</b></span><span><b>${esc((s?.emoji || '') + ' ' + (s?.name || ''))}</b><small>${esc(t.name)} · ${fmtEval(e.k)}</small></span></a><button class="btn" data-act="evalStudy" data-id="${t.id}">${I.play}Réviser</button></div>`; }).join('')}</div>` : ''}
     ${installEvt ? `<button class="banner" data-act="install" style="border:0;text-align:left;cursor:pointer;--warn:#6C4DFF">${I.install.replace('<svg', '<svg width="26" height="26"')}<span style="flex:1">Installer l’appli sur l’écran d’accueil</span></button>` : ''}
+    ${S.game?.days?.length >= 7 && !S.prefs.shareAsk && !needBackup ? `<div class="banner" style="--warn:#FF5C8A"><span style="flex:1">💜 Mes Fiches t’aide ? Envoie-la à un copain, c’est gratuit pour lui aussi.</span><button class="btn" data-act="shareApp" data-ask="1">Partager</button><button class="icon-btn" data-act="shareAskOff" aria-label="Fermer">✕</button></div>` : ''}
     ${needBackup ? `<div class="banner"><span style="flex:1">${S.lastBackup ? 'Ta dernière sauvegarde date du ' + fmtDate(S.lastBackup) + '.' : 'Tu n’as encore jamais sauvegardé tes fiches.'} Pense à en faire une.</span><a class="btn" href="#/backup">Sauvegarder</a></div>` : ''}
     ${Drive.on && !Drive.validTok() && (Drive.m.needAuth || Drive.pullDue) ? `<div class="banner"><span style="flex:1">🔄 Synchronisation en attente : reconnecte-toi à Google pour récupérer les fiches de tes autres appareils.</span><button class="btn" data-act="driveNow">Reconnecter</button></div>` : ''}
     ${total ? `<div class="chips"><button data-act="mix">${I.mix}Révision mixte</button><a href="#/print">${I.print}Imprimer</a><a href="#/backup">${I.gear}Paramètres</a></div>` : `<div class="chips one"><a href="#/backup">${I.gear}Paramètres</a></div>`}
@@ -4441,6 +4457,11 @@ function viewBackup() {
         <p class="hint">Avec Opus 5.5 (plus précis) : environ le double, ~6 $. Avec Haiku 5.5 : quelques centimes, mais moins fiable sur l’écriture à la main. Avec Gemini (offre gratuite de Google) : 0 €, dans la limite d’un nombre de demandes par jour. Ce sont des estimations : le coût réel dépend de la longueur des cours. Les révisions, les jeux et le reste de l’appli ne coûtent rien.</p>
       </details>
       <button class="btn block ${AI.on ? '' : 'primary'}" data-act="aiSetup">${AI.on ? 'Réglages' : 'Activer'}</button></div>
+    <div class="panel"><h2>💜 Mes Fiches</h2>
+      <p class="hint">Mes Fiches est gratuite, sans pub et sans compte. Elle a été créée par un parent pour son enfant, puis partagée avec tout le monde. Tu peux l’aider à grandir :</p>
+      <div class="row"><button class="btn" data-act="shareApp">📣 Partager l’appli</button><a class="btn" href="${CONTACT_URL || 'https://github.com/kikinem31/fiches/issues'}" target="_blank" rel="noopener">💡 Une idée ?</a></div>
+      ${DON_URL ? `<a class="btn block" href="${DON_URL}" target="_blank" rel="noopener">☕ Soutenir le projet</a><p class="hint">Facultatif, et ça ne débloque rien : tout reste gratuit. Demande d’abord à un parent.</p>` : ''}
+      <p class="hint"><a href="decouvrir/">Présentation</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="mentions-legales.html">Mentions légales</a></p></div>
     ${trashPanel()}
     <div class="panel"><h2>Tout effacer</h2><p class="hint">Supprime toutes les années, matières et fiches de cet appareil.</p>
       <button class="btn bad" data-act="wipe">${I.trash}Tout effacer</button></div>
@@ -4448,6 +4469,13 @@ function viewBackup() {
   $('#imp-file').onchange = async e => { const f = e.target.files[0]; if (f) importFile(f); e.target.value = ''; };
   Drive.loadLib();
 }
+ACT.shareApp = async ({ask}) => {
+  if (ask) { S.prefs.shareAsk = Date.now(); save(); render(); }
+  const data = {title: 'Mes Fiches', text: 'Mes Fiches, une appli gratuite pour faire et réviser ses fiches :', url: SITE_URL};
+  if (navigator.share) { try { await navigator.share(data); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(SITE_URL); toast('🔗 Lien copié, colle-le où tu veux'); } catch (e) { toast(SITE_URL); }
+};
+ACT.shareAskOff = () => { S.prefs.shareAsk = Date.now(); save(); render(); };
 function getTheme() { try { const t = localStorage.getItem('mes-fiches-theme'); return t === 'light' || t === 'dark' ? t : 'auto'; } catch (e) { return 'auto'; } }
 ACT.setTheme = ({v}, el) => {
   try { v === 'auto' ? localStorage.removeItem('mes-fiches-theme') : localStorage.setItem('mes-fiches-theme', v); } catch (e) {}

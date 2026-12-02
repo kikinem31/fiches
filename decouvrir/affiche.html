@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mes Fiches · affiche à imprimer</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=Nunito:wght@700;800&display=swap">
+<style>
+/* Affiche A4 à imprimer (CDI, salle de classe, réunion parents-profs). Ctrl+P / Imprimer. */
+@page{size:A4;margin:0}
+*{box-sizing:border-box}
+html{background:#ddd}
+body{margin:0;font-family:Nunito,system-ui,sans-serif;color:#1D1A38;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.page{width:210mm;height:297mm;margin:16px auto;background:#fff;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 10px 40px rgba(0,0,0,.2)}
+.top{background:linear-gradient(150deg,#6C4DFF,#9B4DFF 55%,#FF5C8A);color:#fff;padding:22mm 18mm 16mm}
+.brand{display:flex;align-items:center;gap:5mm;font:800 13mm "Bricolage Grotesque",sans-serif}
+.brand svg{width:20mm;height:20mm}
+h1{font:800 17mm/1.02 "Bricolage Grotesque",sans-serif;letter-spacing:-.02em;margin:12mm 0 6mm}
+.top p{font-size:6.2mm;margin:0;opacity:.95;line-height:1.35}
+.mid{flex:1;padding:14mm 18mm;display:grid;grid-template-columns:1fr 70mm;gap:12mm;align-items:center}
+ul{list-style:none;padding:0;margin:0;display:grid;gap:6mm;font-size:5.6mm;font-weight:700}
+li{display:flex;gap:4mm;align-items:flex-start}li span{font-size:7mm;line-height:1}
+.qr{text-align:center;font-weight:800;font-size:4.6mm}
+.qr img{width:70mm;height:70mm;display:block;margin-bottom:4mm;border:2mm solid #6C4DFF;border-radius:6mm;padding:2mm}
+.bot{background:#F4F2FF;padding:9mm 18mm;display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:5.4mm}
+.bot b{color:#6C4DFF}
+.pills{display:flex;gap:3mm}.pills span{background:#fff;border-radius:99px;padding:2mm 5mm;font-size:4.4mm}
+.noprint{text-align:center;font:700 15px Nunito,sans-serif;padding:12px}
+@media print{html{background:#fff}.page{margin:0;box-shadow:none}.noprint{display:none}}
+</style>
+</head>
+<body>
+<p class="noprint">Affiche A4 à imprimer · <button onclick="print()">🖨️ Imprimer</button></p>
+<div class="page">
+  <div class="top">
+    <div class="brand"><svg viewBox="0 0 64 64" aria-hidden="true"><rect x="6" y="12" width="40" height="44" rx="10" fill="#FFCA3A" transform="rotate(-12 26 34)"/><rect x="18" y="8" width="40" height="44" rx="10" fill="#FF5C8A" transform="rotate(8 38 30)"/><rect x="12" y="10" width="40" height="44" rx="10" fill="#fff"/><text x="32" y="42" text-anchor="middle" font-family="Bricolage Grotesque,sans-serif" font-weight="800" font-size="28" fill="#6C4DFF">?</text></svg>Mes Fiches</div>
+    <h1>Tes fiches de révision, en mieux.</h1>
+    <p>Une appli gratuite pour faire ses fiches et les réviser au bon moment, quelques minutes par jour.</p>
+  </div>
+  <div class="mid">
+    <ul>
+      <li><span>📷</span>Prends ton cours en photo, l’appli écrit les fiches</li>
+      <li><span>🧠</span>Chaque fiche revient juste avant de l’oublier</li>
+      <li><span>📅</span>Prêt pour le jour du contrôle</li>
+      <li><span>🔥</span>Séries, niveaux et défi du jour</li>
+      <li><span>🤝</span>Partage tes fiches avec ta classe</li>
+    </ul>
+    <div class="qr"><img src="qr.svg" alt="QR code vers Mes Fiches">Scanne avec ton téléphone</div>
+  </div>
+  <div class="bot"><span>kikinem31.github.io/<b>fiches</b></span><div class="pills"><span>Gratuite</span><span>Sans pub</span><span>Sans compte</span></div></div>
+</div>
+</body>
+</html>
