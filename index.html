@@ -2190,16 +2190,111 @@ function sideLangs(c, qa) {
   else L = {q: frScore(qa.q, lang) > 0 ? 'fr-FR' : lang, a: frScore(qa.a, lang) > 0 ? 'fr-FR' : lang};
   return ov ? {...L, ...ov} : L;
 }
-function speakText(text, lang) {
-  try {
-    const u = new SpeechSynthesisUtterance(String(text).replace(/\n+/g, '. ')); u.lang = lang;
-    const vs = speechSynthesis.getVoices(), v = vs.find(x => x.lang.replace('_', '-') === lang) || vs.find(x => x.lang.toLowerCase().startsWith(lang.slice(0, 2)));
-    if (v) u.voice = v;
-    if (lang !== 'fr-FR') u.rate = .9;
-    speechSynthesis.cancel(); speechSynthesis.speak(u);
-  } catch (e) { toast('Lecture à voix haute indisponible'); }
+/* ---------- Voix de lecture (synthèse vocale du téléphone) ----------
+   On choisit la plus belle voix installée pour la langue (voix « naturelles », Google, Siri améliorées…),
+   on nettoie le texte (emojis, puces, formules) et on le lit phrase par phrase : les longues lectures
+   ne se coupent plus en route (Chrome et certains Android s'arrêtent sinon au bout de ~15 s).
+   Voix et vitesse se règlent dans Paramètres › Voix de lecture (mémorisées sur cet appareil). */
+const VOICE = Object.assign({rate: 1, pick: {}}, (() => { try { return JSON.parse(localStorage.getItem('mes-fiches-voice')) || {}; } catch (e) { return {}; } })());
+const keepVOICE = () => { try { localStorage.setItem('mes-fiches-voice', JSON.stringify(VOICE)); } catch (e) {} };
+const ttsVoices = () => { try { return speechSynthesis.getVoices(); } catch (e) { return []; } };
+const vLang = v => (v.lang || '').replace('_', '-').toLowerCase();
+function voiceScore(v, lang) {
+  const n = v.name || '', l = vLang(v), want = lang.toLowerCase();
+  let s = l === want ? 100 : l.startsWith(want.slice(0, 2)) ? 50 : -1000;
+  if (/natural|neural|naturel|online|premium|enhanced|améliorée|amelioree|wavenet|studio/i.test(n)) s += 40;
+  if (/google/i.test(n)) s += 25;
+  if (/siri/i.test(n)) s += 30;
+  if (/amélie|amelie|audrey|aurélie|thomas|marie|denise|henri|vivienne|remy|eloise|julie|paul/i.test(n)) s += 8;
+  if (/compact|espeak|e-speak|pico|robot/i.test(n)) s -= 60;
+  if (/network/i.test(n)) s += 15;            // Android : voix « réseau » de Google, plus naturelles
+  if (v.default && l.startsWith(want.slice(0, 2))) s += 5;
+  return s;
 }
-try { speechSynthesis.getVoices(); } catch (e) {}
+function bestVoice(lang) {
+  const vs = ttsVoices(), key = lang.slice(0, 2), want = VOICE.pick[key];
+  if (want) { const v = vs.find(x => x.voiceURI === want || x.name === want); if (v) return v; }
+  let best = null, bs = -1e9;
+  for (const v of vs) { const s = voiceScore(v, lang); if (s > bs) { bs = s; best = v; } }
+  return bs > -1000 ? best : null;
+}
+// Texte écrit → texte qui se lit bien à voix haute
+function speakable(text, lang) {
+  let t = String(text ?? '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+  t = t.replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}️‍]/gu, ' ')
+    .replace(/^\s*(?:[-•*·▪►✓✔→]|\d+[.)])\s+/gm, '')
+    .replace(/[*_#`~|]{1,3}(?=\S)|(?<=\S)[*_#`~|]{1,3}/g, ' ');
+  if (lang.startsWith('fr')) {
+    t = t.replace(/\^\s*2\b|²/g, ' au carré').replace(/\^\s*3\b|³/g, ' au cube').replace(/\^\s*\(?(-?\w+)\)?/g, ' puissance $1')
+      .replace(/\s*(?:⇒|=>|->|→)\s*/g, ', donc ').replace(/\s*(?:⇔|<=>)\s*/g, ', équivaut à ').replace(/\s*≈\s*/g, ' environ égal à ')
+      .replace(/\s*≠\s*/g, ' différent de ').replace(/\s*≤\s*/g, ' inférieur ou égal à ').replace(/\s*≥\s*/g, ' supérieur ou égal à ')
+      .replace(/(\S)\s+\/\s+(\S)/g, '$1 sur $2').replace(/\bex\s*\.\s*:?/gi, 'par exemple').replace(/\bcf\.\s*/gi, 'voir ')
+      .replace(/\bav\.\s*J\.?-?C\.?/g, 'avant Jésus-Christ').replace(/\bap\.\s*J\.?-?C\.?/g, 'après Jésus-Christ')
+      .replace(/\bJ\.-C\./g, 'Jésus-Christ').replace(/(\d)\s*°C\b/g, '$1 degrés Celsius');
+  } else t = t.replace(/\s*(?:→|->|=>)\s*/g, ', ');
+  t = t.replace(/\s*\n+\s*/g, '. ').replace(/\s*\(\s*\)\s*/g, ' ').replace(/\s{2,}/g, ' ').replace(/([.!?…:;])\s*\.+/g, '$1').trim();
+  return t;
+}
+// Découpe en phrases, puis en morceaux de 220 caractères au plus (coupés aux virgules si besoin)
+function ttsChunks(text) {
+  const out = [], max = 220;
+  for (const s of text.split(/(?<=[.!?…]+)\s+/) || []) {
+    let x = s.trim(); if (!x) continue;
+    while (x.length > max) {
+      let cut = Math.max(x.lastIndexOf(', ', max), x.lastIndexOf(' – ', max));
+      if (cut < 60) cut = x.lastIndexOf(' ', max); if (cut < 60) cut = max;
+      out.push(x.slice(0, cut + 1).trim()); x = x.slice(cut + 1).trim();
+    }
+    if (x) out.push(x);
+  }
+  return out;
+}
+let TTS_KEEP = null;
+// Lit une liste de textes à la suite (chaque texte : sa propre langue si [texte, langue]).
+function speakSeq(items, lang = 'fr-FR') {
+  try {
+    speechSynthesis.cancel(); clearInterval(TTS_KEEP);
+    const vcache = {};
+    for (const it of items) {
+      const [txt, lg] = Array.isArray(it) ? it : [it, lang];
+      const v = vcache[lg] !== undefined ? vcache[lg] : (vcache[lg] = bestVoice(lg));
+      for (const ch of ttsChunks(speakable(txt, lg))) {
+        const u = new SpeechSynthesisUtterance(ch); u.lang = v?.lang?.replace('_', '-') || lg; if (v) u.voice = v;
+        u.rate = Math.min(2, Math.max(.5, (VOICE.rate || 1) * (lg.startsWith('fr') ? 1 : .9))); u.pitch = 1;
+        speechSynthesis.speak(u);
+      }
+    }
+    // Chrome sur ordinateur s'arrête tout seul après ~15 s de lecture continue : petite relance régulière
+    if (!/android|iphone|ipad/i.test(navigator.userAgent)) TTS_KEEP = setInterval(() => {
+      if (!speechSynthesis.speaking) return clearInterval(TTS_KEEP);
+      if (!speechSynthesis.paused) { speechSynthesis.pause(); speechSynthesis.resume(); }
+    }, 10000);
+    return true;
+  } catch (e) { toast('Lecture à voix haute indisponible'); return false; }
+}
+function speakText(text, lang) { speakSeq([[text, lang]], lang); }
+try { speechSynthesis.getVoices(); speechSynthesis.addEventListener?.('voiceschanged', () => { const s = $('#voice-sel'); if (s) s.innerHTML = voiceOptions(); }); } catch (e) {}
+function voiceOptions() {
+  const vs = ttsVoices().filter(v => vLang(v).startsWith('fr')).sort((a, b) => voiceScore(b, 'fr-FR') - voiceScore(a, 'fr-FR'));
+  const auto = bestVoice('fr-FR'), cur = VOICE.pick.fr;
+  if (!vs.length) return '<option value="">Voix du téléphone</option>';
+  return `<option value="" ${cur ? '' : 'selected'}>✨ Automatique${auto && !cur ? ' · ' + esc(auto.name) : ''}</option>` +
+    vs.map(v => `<option value="${esc(v.voiceURI || v.name)}" ${cur && (cur === v.voiceURI || cur === v.name) ? 'selected' : ''}>${esc(v.name.replace(/^Microsoft |^Google /, ''))}${vLang(v) !== 'fr-fr' ? ' (' + esc(v.lang) + ')' : ''}${v.localService === false ? ' · en ligne' : ''}</option>`).join('');
+}
+const VOICE_RATES = [[.8, '🐢 Lente'], [1, 'Normale'], [1.2, '🐇 Rapide']];
+function voicePanel() {
+  if (!('speechSynthesis' in window)) return '';
+  const r = VOICE.rate || 1, near = VOICE_RATES.reduce((a, b) => Math.abs(b[0] - r) < Math.abs(a[0] - r) ? b : a)[0];
+  return `<div class="panel"><h2>🔊 Voix de lecture</h2>
+    <p class="hint">La voix qui lit les fiches et l’essentiel. « Automatique » prend la plus naturelle installée sur cet appareil.</p>
+    <label class="field">Voix<select id="voice-sel">${voiceOptions()}</select></label>
+    <div class="seg">${VOICE_RATES.map(([v, l]) => `<button data-act="setRate" data-v="${v}" aria-pressed="${v === near}">${l}</button>`).join('')}</div>
+    <button class="btn block" data-act="voiceTest" style="margin-top:10px">${I.speaker}Écouter un essai</button>
+    ${/android/i.test(navigator.userAgent) ? '<p class="hint">Voix trop robotique ? Sur Android : Paramètres du téléphone › Accessibilité › Synthèse vocale › moteur « Services vocaux Google » › Installer les données vocales › Français : télécharge une voix de haute qualité.</p>' : /iphone|ipad|mac/i.test(navigator.userAgent) ? '<p class="hint">Pour une voix plus naturelle sur iPhone : Réglages › Accessibilité › Contenu énoncé › Voix › Français : télécharge une voix « améliorée » ou « premium », puis relance l’appli.</p>' : ''}</div>`;
+}
+ACT.setRate = ({v}, el) => { VOICE.rate = +v; keepVOICE(); for (const b of el.parentNode.children) b.setAttribute('aria-pressed', b === el); ACT.voiceTest(); };
+ACT.voiceTest = () => speakText('Bonjour ! Voici la voix qui lira tes fiches. La photosynthèse transforme la lumière en énergie : c’est ce qui fait pousser les plantes.', 'fr-FR');
+document.addEventListener('change', e => { if (e.target.id !== 'voice-sel') return; if (e.target.value) VOICE.pick.fr = e.target.value; else delete VOICE.pick.fr; keepVOICE(); ACT.voiceTest(); });
 // Toucher le drapeau change la langue de ce côté pour cette fiche (mémorisé)
 ACT.flipLang = ({side}, el, ev) => {
   ev?.stopPropagation();
@@ -4220,12 +4315,7 @@ function viewEssentiel(id) {
     ${AI.on ? `<button class="btn ghost block" data-act="essRedo" data-id="${id}">✨ Réécrire cette page</button>` : ''}
   </div>`;
 }
-// Écouter l'essentiel : la voix du téléphone lit la page, morceau par morceau (une longue phrase unique se coupe sur certains Android)
-function speakAll(list, lang = 'fr-FR') {
-  speechSynthesis.cancel();
-  const vs = speechSynthesis.getVoices(), v = vs.find(x => x.lang.replace('_', '-') === lang) || vs.find(x => x.lang.toLowerCase().startsWith(lang.slice(0, 2)));
-  for (const txt of list) { const u = new SpeechSynthesisUtterance(String(txt).replace(/\n+/g, '. ')); u.lang = lang; if (v) u.voice = v; speechSynthesis.speak(u); }
-}
+// Écouter l'essentiel : lu phrase par phrase avec la voix choisie (voir speakSeq)
 ACT.essListen = ({id}) => {
   try {
     if (speechSynthesis.speaking || speechSynthesis.pending) { speechSynthesis.cancel(); return toast('Lecture arrêtée'); }
@@ -4234,7 +4324,7 @@ ACT.essListen = ({id}) => {
     if (e.goals?.length) parts.push('Ce que je dois savoir faire.', ...e.goals.map(g => g.goal));
     for (const x of e.sections) parts.push(x.title + '.', ...x.items);
     if (e.traps.length) parts.push('Pièges à éviter.', ...e.traps);
-    speakAll(parts.filter(Boolean));
+    speakSeq(parts.filter(Boolean));
     toast('🔊 Lecture de l’essentiel · touche encore 🔊 pour arrêter');
   } catch (err) { toast('Lecture à voix haute indisponible'); }
 };
@@ -4433,6 +4523,7 @@ function viewBackup() {
     <div class="panel"><h2>🎨 Apparence</h2>
       <p class="hint">Thème de l’appli sur cet appareil. « Auto » suit le réglage du téléphone.</p>
       <div class="seg">${[['auto', '🌗 Auto'], ['light', '☀️ Clair'], ['dark', '🌙 Foncé']].map(([v, l]) => `<button data-act="setTheme" data-v="${v}" aria-pressed="${v === getTheme()}">${l}</button>`).join('')}</div></div>
+    ${voicePanel()}
     <div class="panel"><h2>🤝 Partage entre élèves</h2>
       <p class="hint">Envoie une matière ou un chapitre à un copain (fiches, Mémo, cours transcrits, photos) avec « Envoyer à un copain ». Pour recevoir, importe le fichier reçu ici. Chacun garde sa propre progression, et la clé API n’est jamais partagée : un seul élève transcrit, les autres en profitent sans frais.</p>
       <button class="btn block" data-act="importPack">📥 Importer un paquet reçu</button></div>
