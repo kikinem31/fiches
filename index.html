@@ -1181,7 +1181,7 @@ function go(path) { if (location.hash === '#' + path) render(); else location.ha
 window.addEventListener('hashchange', () => { closeModal(); render(); });
 function render() {
   stopListening();
-  try { speechSynthesis.cancel(); } catch (e) {}
+  ttsStop();
   const [, a, b] = (location.hash.slice(1) || '/').split('/');
   window.scrollTo(0, 0);
   ({y: viewYear, s: viewSubject, t: viewTopic, d: viewFrise, order: viewOrder, match: viewMatch, exam: viewExam, e: viewEssentiel, mix: viewMix, print: viewPrint, study: viewStudy, backup: viewBackup}[a] || viewHome)(b);
@@ -2256,7 +2256,7 @@ function ttsChunks(text) {
 }
 let TTS_KEEP = null;
 // Lit une liste de textes à la suite (chaque texte : sa propre langue si [texte, langue]).
-function speakSeq(items, lang = 'fr-FR') {
+function deviceSpeak(items, lang = 'fr-FR') {
   try {
     speechSynthesis.cancel(); clearInterval(TTS_KEEP);
     const vcache = {};
@@ -2277,7 +2277,143 @@ function speakSeq(items, lang = 'fr-FR') {
     return true;
   } catch (e) { toast('Lecture à voix haute indisponible'); return false; }
 }
+function speakSeq(items, lang = 'fr-FR') { if (aiVoiceOn()) aiSpeak(items, lang); else { ttsStop(); deviceSpeak(items, lang); } }
 function speakText(text, lang) { speakSeq([[text, lang]], lang); }
+/* ---------- Voix IA (Gemini) : une voix humaine, bien plus naturelle que celle du téléphone ----------
+   Avec une clé Gemini (celle de l'IA, ou une clé gratuite ajoutée juste pour la voix, même si l'IA est Claude :
+   l'API de Claude ne sait pas parler). Le son est gardé sur l'appareil : une fiche déjà lue se relit sans
+   nouvelle demande. Si Gemini ne répond pas (limite du jour, pas d'Internet…), la voix du téléphone prend le relais. */
+const GVOICES = [['Sulafat', 'Chaleureuse'], ['Achird', 'Amicale'], ['Vindemiatrix', 'Douce'], ['Kore', 'Posée'], ['Charon', 'Grave'], ['Puck', 'Enjouée']];
+const aiVoiceKey = () => AI.c.vkey || AI.c.gkey || '';
+const aiVoiceOn = () => VOICE.ai !== false && !!(aiVoiceKey() || AI.c.ckey) && navigator.onLine !== false;
+/* Google Cloud (voix Chirp 3 HD, les mêmes voix que Gemini) : fiable, 1 million de caractères gratuits par mois chez Google.
+   Pour ne jamais payer par accident, l'appli compte les caractères envoyés et s'arrête à CLOUD_LIMIT par mois sur cet
+   appareil (bien en dessous du million, même avec plusieurs appareils) ; les sons déjà faits sont relus sans rien envoyer. */
+const CLOUD_LIMIT = 300000;
+const cloudUsed = () => VOICE.cloud?.m === monthKey() ? VOICE.cloud.n : 0;
+const cloudOk = n => !!AI.c.ckey && cloudUsed() + n <= CLOUD_LIMIT;
+async function cloudAudio(text, lang) {
+  const voice = VOICE.gvoice || GVOICES[0][0], lc = /^[a-z]{2}-[A-Z]{2}$/.test(lang) ? lang : 'fr-FR';
+  const res = await fetch('https://texttospeech.googleapis.com/v1/text:synthesize?key=' + encodeURIComponent(AI.c.ckey), {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({input: {text}, voice: {languageCode: lc, name: `${lc}-Chirp3-HD-${voice}`}, audioConfig: {audioEncoding: 'MP3'}})});
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok || !j.audioContent) throw Object.assign(new Error(j.error?.message || 'http ' + res.status), {status: res.status, cloud: true});
+  VOICE.cloud = {m: monthKey(), n: cloudUsed() + text.length}; keepVOICE();
+  return new Blob([Uint8Array.from(atob(j.audioContent), c => c.charCodeAt(0))], {type: 'audio/mpeg'});
+}
+const TTSA = {audio: null, run: 0, busy: false, models: null};
+const ttsBusy = () => TTSA.busy || (() => { try { return speechSynthesis.speaking || speechSynthesis.pending; } catch (e) { return false; } })();
+function ttsStop() {
+  TTSA.run++; TTSA.busy = false;
+  if (TTSA.audio) { try { TTSA.audio.pause(); } catch (e) {} TTSA.audio = null; }
+  try { speechSynthesis.cancel(); } catch (e) {} clearInterval(TTS_KEEP);
+}
+// Modèles de voix proposés par Google pour cette clé : les plus récents d'abord (Flash, pas Pro : Pro n'a pas d'offre gratuite)
+async function ttsModels() {
+  const k = aiVoiceKey();
+  if (TTSA.models?.k === k) return TTSA.models.list;
+  let list = [];
+  try {
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000', {headers: {'x-goog-api-key': k}});
+    const j = await res.json();
+    list = (j.models || []).map(m => m.name.replace(/^models\//, '')).filter(id => /tts/i.test(id) && !/pro/i.test(id));
+    const ver = id => +((/gemini-(\d+(?:\.\d+)?)/.exec(id) || [0, 0])[1]);
+    list.sort((a, b) => (/lite/.test(a) - /lite/.test(b)) || ver(b) - ver(a));
+  } catch (e) {}
+  if (!list.length) list = ['gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts'];
+  if (VOICE.gmodel && list.includes(VOICE.gmodel)) list = [VOICE.gmodel, ...list.filter(x => x !== VOICE.gmodel)];
+  TTSA.models = {k, list};
+  return list;
+}
+// PCM 16 bits mono → fichier WAV lisible par le téléphone
+function pcmToWav(b64, rate) {
+  const pcm = Uint8Array.from(atob(b64), c => c.charCodeAt(0)), buf = new ArrayBuffer(44 + pcm.length), d = new DataView(buf);
+  const w = (o, s) => [...s].forEach((c, i) => d.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); d.setUint32(4, 36 + pcm.length, true); w(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true);
+  d.setUint32(24, rate, true); d.setUint32(28, rate * 2, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); w(36, 'data'); d.setUint32(40, pcm.length, true);
+  new Uint8Array(buf, 44).set(pcm);
+  return new Blob([buf], {type: 'audio/wav'});
+}
+async function ttsHash(s) { const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(h)].slice(0, 12).map(b => b.toString(16).padStart(2, '0')).join(''); }
+const TTS_CACHE = 'mes-fiches-voix';
+// Un morceau de texte → son (depuis le cache de l'appareil, sinon demandé à Gemini)
+async function ttsAudio(text, lang = 'fr-FR') {
+  const voice = VOICE.gvoice || GVOICES[0][0], url = location.origin + '/__voix/' + await ttsHash(voice + '|' + text);
+  let cache = null; try { cache = await caches.open(TTS_CACHE); const hit = await cache.match(url); if (hit) return await hit.blob(); } catch (e) {}
+  let last = null;
+  if (cloudOk(text.length)) {
+    try { const blob = await cloudAudio(text, lang); try { await cache?.put(url, new Response(blob)); } catch (e) {} return blob; }
+    catch (e) { console.warn('Google Cloud', e); last = e; if (!aiVoiceKey()) throw e; }
+  } else if (AI.c.ckey && !aiVoiceKey()) throw Object.assign(new Error('limite'), {cloudLimit: true});
+  if (aiVoiceKey()) for (const model of await ttsModels()) for (let k = 0; k < 2; k++) {
+    if (k) await new Promise(r => setTimeout(r, 2500));   // Google surchargé : un nouvel essai avant de passer au modèle suivant
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {method: 'POST', headers: {'Content-Type': 'application/json', 'x-goog-api-key': aiVoiceKey()},
+      body: JSON.stringify({contents: [{parts: [{text}]}], generationConfig: {responseModalities: ['AUDIO'], speechConfig: {voiceConfig: {prebuiltVoiceConfig: {voiceName: voice}}}}})});
+    const j = await res.json().catch(() => ({}));
+    const part = (j.candidates?.[0]?.content?.parts || []).find(p => p.inlineData?.data);
+    if (res.ok && part) {
+      if (VOICE.gmodel !== model) { VOICE.gmodel = model; keepVOICE(); }
+      const mt = part.inlineData.mimeType || '', rate = +(/rate=(\d+)/.exec(mt) || [0, 24000])[1];
+      const blob = /wav|mpeg|mp3|ogg/i.test(mt) ? new Blob([Uint8Array.from(atob(part.inlineData.data), c => c.charCodeAt(0))], {type: mt}) : pcmToWav(part.inlineData.data, rate);
+      try { await cache?.put(url, new Response(blob)); } catch (e) {}
+      try { const sp = aiSpend(); sp.calls++; AI.c.spend = sp; AI.keep(); } catch (e) {}
+      return blob;
+    }
+    last = Object.assign(new Error(j.error?.message || 'http ' + res.status), {status: res.status, gemini: true, gstatus: j.error?.status});
+    if ([400, 401, 403].includes(res.status) && /api.?key/i.test(last.message)) throw last;  // clé refusée : inutile d'essayer un autre modèle
+    if (res.status < 500) break;
+  }
+  throw last || new Error('tts');
+}
+// Morceaux pour la voix IA : des paragraphes entiers (moins de demandes, intonation plus naturelle)
+function aiChunks(items, lang) {
+  const out = []; let cur = '', cl = lang;
+  for (const it of items) {
+    const [txt, lg] = Array.isArray(it) ? it : [it, lang], s = speakable(txt, lg); if (!s) continue;
+    if (cur && lg !== cl) { out.push({t: cur, l: cl}); cur = ''; }
+    cl = lg;
+    const parts = s.length > 900 ? ttsChunks(s) : [s];
+    for (const p of parts) { const add = /[.!?…:;]$/.test(p) ? p : p + '.'; if (cur && (cur + ' ' + add).length > 900) { out.push({t: cur, l: cl}); cur = add; } else cur = cur ? cur + ' ' + add : add; }
+  }
+  if (cur) out.push({t: cur, l: cl});
+  return out;
+}
+async function aiSpeak(items, lang) {
+  ttsStop(); const run = TTSA.run; TTSA.busy = true;
+  const chunks = aiChunks(items, lang);
+  let next = chunks.length ? ttsAudio(chunks[0].t, chunks[0].l) : null, i = 0;
+  try {
+    for (; i < chunks.length; i++) {
+      const blob = await next; if (run !== TTSA.run) return;
+      next = i + 1 < chunks.length ? ttsAudio(chunks[i + 1].t, chunks[i + 1].l) : null; next?.catch(() => {});   // le morceau suivant se prépare pendant la lecture
+      const a = new Audio(URL.createObjectURL(blob)); a.playbackRate = VOICE.rate || 1; a.preservesPitch = true; TTSA.audio = a;
+      await new Promise((ok, ko) => { a.onended = ok; a.onerror = ko; a.play().catch(ko); });
+      URL.revokeObjectURL(a.src); if (run !== TTSA.run) return;
+    }
+  } catch (e) {
+    if (run !== TTSA.run) return;
+    console.warn('voix IA', e);
+    toast(e?.cloudLimit ? '🔊 Limite gratuite du mois atteinte : voix du téléphone jusqu’au mois prochain' : e?.cloud ? '🔊 Voix Google Cloud indisponible (' + (e.status === 403 ? 'clé refusée ou facturation non activée' : e.status || 'pas de connexion') + ') : voix du téléphone en attendant' : e?.status === 429 ? '🔊 Limite du jour de la voix Gemini atteinte : voix du téléphone en attendant' : e?.gemini ? '🔊 Voix Gemini indisponible : ' + AI.errMsg(e).replace(/ : (choisis|vérifie).*/, '') + '. Voix du téléphone en attendant' : '🔊 Voix Gemini indisponible : voix du téléphone en attendant');
+    TTSA.busy = false; deviceSpeak(chunks.slice(i).map(c => [c.t, c.l]), lang); return;
+  } finally { if (run === TTSA.run) { TTSA.busy = false; TTSA.audio = null; } }
+}
+ACT.voiceAi = ({v}, el) => { VOICE.ai = v === '1'; keepVOICE(); for (const b of el.parentNode.children) b.setAttribute('aria-pressed', b === el); render(); setTimeout(ACT.voiceTest, 50); };
+ACT.gvoice = ({v}, el) => { VOICE.gvoice = v; keepVOICE(); for (const b of el.parentNode.children) b.setAttribute('aria-pressed', b === el); ACT.voiceTest(); };
+ACT.saveVoiceKey = async () => {
+  const k = ($('#voice-key')?.value || '').trim(); if (!k) return toast('Colle d’abord ta clé Gemini');
+  try { await geminiModels(k); } catch (e) { return toast(AI.errMsg(e)); }
+  AI.c.vkey = k; AI.keep(); VOICE.ai = true; keepVOICE(); TTSA.models = null; toast('✨ Voix Gemini activée'); render(); setTimeout(ACT.voiceTest, 50);
+};
+ACT.saveCloudKey = async () => {
+  const k = ($('#cloud-key')?.value || '').trim(); if (!k) return toast('Colle d’abord ta clé Google Cloud');
+  const prev = AI.c.ckey; AI.c.ckey = k;
+  try { await cloudAudio('Bonjour !', 'fr-FR'); }
+  catch (e) { AI.c.ckey = prev; return toast(e.status === 403 ? 'Clé refusée : active l’API Text-to-Speech et la facturation (voir le guide)' : e.status === 400 ? 'Clé Google Cloud non valide' : 'Google Cloud ne répond pas : vérifie la connexion'); }
+  AI.keep(); VOICE.ai = true; keepVOICE(); toast('☁️ Voix Google Cloud activée'); render(); setTimeout(ACT.voiceTest, 50);
+};
+ACT.delCloudKey = () => { delete AI.c.ckey; AI.keep(); render(); toast('Clé Google Cloud retirée'); };
+ACT.delVoiceKey = () => { delete AI.c.vkey; AI.keep(); TTSA.models = null; render(); toast('Clé de la voix retirée'); };
+ACT.clearVoiceCache = async () => { try { await caches.delete(TTS_CACHE); } catch (e) {} toast('Sons enregistrés effacés'); };
 try { speechSynthesis.getVoices(); speechSynthesis.addEventListener?.('voiceschanged', () => { const s = $('#voice-sel'); if (s) s.innerHTML = voiceOptions(); }); } catch (e) {}
 function voiceOptions() {
   const vs = ttsVoices().filter(v => vLang(v).startsWith('fr')).sort((a, b) => voiceScore(b, 'fr-FR') - voiceScore(a, 'fr-FR'));
@@ -2288,14 +2424,31 @@ function voiceOptions() {
 }
 const VOICE_RATES = [[.8, '🐢 Lente'], [1, 'Normale'], [1.2, '🐇 Rapide']];
 function voicePanel() {
-  if (!('speechSynthesis' in window)) return '';
+  const dev = 'speechSynthesis' in window, ck = !!AI.c.ckey, k = aiVoiceKey() || ck, ai = VOICE.ai !== false && !!k, gv = VOICE.gvoice || GVOICES[0][0];
   const r = VOICE.rate || 1, near = VOICE_RATES.reduce((a, b) => Math.abs(b[0] - r) < Math.abs(a[0] - r) ? b : a)[0];
+  const devTip = /android/i.test(navigator.userAgent) ? '<p class="hint">Voix du téléphone trop robotique ? Paramètres du téléphone › Accessibilité › Synthèse vocale › « Services vocaux Google » › Installer les données vocales › Français : télécharge la voix de haute qualité.</p>' : /iphone|ipad|mac/i.test(navigator.userAgent) ? '<p class="hint">Pour une voix du téléphone plus naturelle : Réglages › Accessibilité › Contenu énoncé › Voix › Français : télécharge une voix « améliorée » ou « premium », puis relance l’appli.</p>' : '';
   return `<div class="panel"><h2>🔊 Voix de lecture</h2>
-    <p class="hint">La voix qui lit les fiches et l’essentiel. « Automatique » prend la plus naturelle installée sur cet appareil.</p>
-    <label class="field">Voix<select id="voice-sel">${voiceOptions()}</select></label>
-    <div class="seg">${VOICE_RATES.map(([v, l]) => `<button data-act="setRate" data-v="${v}" aria-pressed="${v === near}">${l}</button>`).join('')}</div>
+    <p class="hint">La voix qui lit les fiches et l’essentiel.</p>
+    ${k ? `<div class="seg"><button data-act="voiceAi" data-v="1" aria-pressed="${ai}">✨ Voix IA</button><button data-act="voiceAi" data-v="0" aria-pressed="${!ai}">📱 Voix du téléphone</button></div>` : ''}
+    ${ai ? `<p class="hint" style="margin-top:10px">Une voix humaine, très naturelle${ck ? ', par Google Cloud' + (aiVoiceKey() ? ' (Gemini en secours)' : '') : ', par Gemini'}. Chaque texte est demandé une fois puis gardé sur l’appareil. Sans Internet ou à la limite, la voix du téléphone prend le relais.</p>
+      <div class="seg" style="flex-wrap:wrap">${GVOICES.map(([v, l]) => `<button data-act="gvoice" data-v="${v}" aria-pressed="${v === gv}" style="flex:1 0 30%">${l}</button>`).join('')}</div>`
+    : dev ? `<label class="field" style="margin-top:10px">Voix du téléphone<select id="voice-sel">${voiceOptions()}</select></label>` : ''}
+    <div class="seg" style="margin-top:10px">${VOICE_RATES.map(([v, l]) => `<button data-act="setRate" data-v="${v}" aria-pressed="${v === near}">${l}</button>`).join('')}</div>
     <button class="btn block" data-act="voiceTest" style="margin-top:10px">${I.speaker}Écouter un essai</button>
-    ${/android/i.test(navigator.userAgent) ? '<p class="hint">Voix trop robotique ? Sur Android : Paramètres du téléphone › Accessibilité › Synthèse vocale › moteur « Services vocaux Google » › Installer les données vocales › Français : télécharge une voix de haute qualité.</p>' : /iphone|ipad|mac/i.test(navigator.userAgent) ? '<p class="hint">Pour une voix plus naturelle sur iPhone : Réglages › Accessibilité › Contenu énoncé › Voix › Français : télécharge une voix « améliorée » ou « premium », puis relance l’appli.</p>' : ''}</div>`;
+    ${ai ? '' : devTip}
+    ${!k ? `<div class="sub" style="margin-top:14px"><h3>✨ Une voix bien plus naturelle, gratuite</h3>
+      <p class="hint">Avec une clé Gemini (Google, gratuite), les fiches sont lues par une voix IA presque humaine.${AI.on && !AI.gemini ? ' L’IA Claude ne sait pas parler : cette clé sert seulement à la voix, Claude reste utilisé pour tout le reste.' : ''} <a href="guide-gemini.html">Obtenir une clé gratuite</a> (2 minutes).</p>
+      <p class="hint">⚠️ Sur l’offre gratuite, Google peut utiliser les textes envoyés pour améliorer ses produits. Seul le texte des fiches lues est envoyé.</p>
+      <label class="field">Clé Gemini<input id="voice-key" type="password" autocomplete="off" placeholder="AIza…"></label>
+      <button class="btn tinted block" data-act="saveVoiceKey">✨ Activer la voix Gemini</button></div>` : ''}
+    <div class="sub" style="margin-top:14px"><h3>☁️ Voix Google Cloud · la plus fiable</h3>
+      ${ck ? `<p class="hint">Activée. Ce mois-ci : <b>${cloudUsed().toLocaleString('fr-FR')}</b> caractères sur ${CLOUD_LIMIT.toLocaleString('fr-FR')} autorisés par l’appli sur cet appareil (Google en offre 1 million gratuits par mois). À la limite, l’appli s’arrête toute seule : tu ne peux pas payer par accident.</p>
+        <div class="mbar"><i style="width:${Math.min(100, cloudUsed() / CLOUD_LIMIT * 100)}%"></i></div>
+        <button class="btn ghost block" data-act="delCloudKey" style="margin-top:10px">Retirer la clé Google Cloud</button>`
+      : `<p class="hint">Les mêmes voix naturelles, sans limite du jour ni surcharge. 1 million de caractères gratuits par mois (des milliers de fiches) ; il faut enregistrer une carte bancaire chez Google, mais l’appli s’arrête d’elle-même à ${CLOUD_LIMIT.toLocaleString('fr-FR')} caractères par mois. <a href="guide-voix.html">Guide pas à pas</a></p>
+        <label class="field">Clé Google Cloud<input id="cloud-key" type="password" autocomplete="off" placeholder="AIza…"></label>
+        <button class="btn block" data-act="saveCloudKey">☁️ Activer la voix Google Cloud</button>`}</div>
+    ${AI.c.vkey ? `<div class="row" style="margin-top:10px"><button class="btn ghost" data-act="clearVoiceCache">Effacer les sons gardés</button><button class="btn ghost" data-act="delVoiceKey">Retirer la clé de la voix</button></div>` : k ? `<button class="btn ghost block" data-act="clearVoiceCache" style="margin-top:10px">Effacer les sons gardés</button>` : ''}</div>`;
 }
 ACT.setRate = ({v}, el) => { VOICE.rate = +v; keepVOICE(); for (const b of el.parentNode.children) b.setAttribute('aria-pressed', b === el); ACT.voiceTest(); };
 ACT.voiceTest = () => speakText('Bonjour ! Voici la voix qui lira tes fiches. La photosynthèse transforme la lumière en énergie : c’est ce qui fait pousser les plantes.', 'fr-FR');
@@ -4440,7 +4593,7 @@ function viewEssentiel(id) {
 // Écouter l'essentiel : lu phrase par phrase avec la voix choisie (voir speakSeq)
 ACT.essListen = ({id}) => {
   try {
-    if (speechSynthesis.speaking || speechSynthesis.pending) { speechSynthesis.cancel(); return toast('Lecture arrêtée'); }
+    if (ttsBusy()) { ttsStop(); return toast('Lecture arrêtée'); }
     const t = byId(S.topics, id), e = t?.essentiel; if (!e) return;
     const parts = ['L’essentiel : ' + t.name + '.', e.summary];
     if (e.goals?.length) parts.push('Ce que je dois savoir faire.', ...e.goals.map(g => g.goal));

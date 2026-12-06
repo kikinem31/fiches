@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mes Fiches – Voix Google Cloud : la clé pas à pas</title>
+<meta name="description" content="Guide pour les parents : activer la voix Google Cloud (1 million de caractères gratuits par mois) dans Mes Fiches, sans risque de payer par accident.">
+<meta name="theme-color" content="#1A73E8">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Nunito:wght@500;700;800&display=swap">
+<style>
+:root{--bg:#F2F6FF;--surface:#fff;--surface2:#E6EEFF;--ink:#1D1A38;--muted:#5F6B8A;--line:#DCE4F5;--accent:#1A73E8;--good:#13A86E;--warn:#FFB020;
+  --f-d:"Bricolage Grotesque",system-ui,sans-serif;--f-b:"Nunito",system-ui,-apple-system,sans-serif}
+@media (prefers-color-scheme:dark){:root{--bg:#0F1424;--surface:#1A2036;--surface2:#232B47;--ink:#EEF2FF;--muted:#A3AECB;--line:#2C3555;--accent:#6EA8FE;--good:#2FD08F;--warn:#FFC24D}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--f-b)}
+main{max-width:680px;margin:0 auto;padding:20px 16px 56px;display:flex;flex-direction:column;gap:18px}
+h1,h2,h3{font-family:var(--f-d);line-height:1.15;margin:0}
+h1{font-size:1.9rem}h2{font-size:1.3rem}p{margin:0}
+a{color:var(--accent);font-weight:800}
+.hero{background:linear-gradient(140deg,#1A73E8,#4F8DF5 55%,#A142F4 130%);color:#fff;border-radius:24px;padding:22px 20px;display:flex;flex-direction:column;gap:10px}
+.hero p{font-weight:700;opacity:.95}
+.card{background:var(--surface);border-radius:20px;padding:18px;box-shadow:0 1px 2px rgba(20,40,120,.06),0 6px 20px rgba(20,40,120,.08);display:flex;flex-direction:column;gap:10px}
+.warn{border-left:6px solid var(--warn)}
+.good{border-left:6px solid var(--good)}
+ul{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:6px}
+ol.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px;counter-reset:s}
+ol.steps>li{counter-increment:s;background:var(--surface);border-radius:20px;padding:16px 16px 16px 62px;position:relative;box-shadow:0 1px 2px rgba(20,40,120,.06),0 6px 20px rgba(20,40,120,.08)}
+ol.steps>li::before{content:counter(s);position:absolute;left:16px;top:16px;width:32px;height:32px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font-family:var(--f-d);font-weight:800}
+ol.steps h3{font-size:1.08rem;margin-bottom:4px}
+.tip{background:color-mix(in srgb,var(--good) 12%,var(--surface));border-radius:12px;padding:8px 12px;font-weight:700;font-size:.9rem;margin-top:8px}
+.alert{background:color-mix(in srgb,var(--warn) 20%,var(--surface));border-radius:12px;padding:8px 12px;font-weight:700;font-size:.9rem;margin-top:8px}
+code{background:var(--surface2);border-radius:6px;padding:1px 6px;font-size:.92em}
+details{background:var(--bg);border-radius:12px;padding:10px 12px}
+summary{cursor:pointer;font-weight:800}
+details p{margin-top:6px}
+.muted{color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+  <div class="hero">
+    <h1>La voix Google Cloud, pas à pas</h1>
+    <p>Une voix presque humaine pour lire les fiches, fiable tous les jours. Google offre 1 million de caractères par mois (des milliers de fiches). Comptez environ 10 minutes, sur un ordinateur de préférence.</p>
+  </div>
+
+  <section class="card good">
+    <h2>🛡️ Pourquoi vous ne paierez pas par accident</h2>
+    <ul>
+      <li><b>L’appli se limite elle-même</b> à 300 000 caractères par mois et par appareil, bien en dessous du million gratuit (même avec trois appareils). À la limite, elle repasse à la voix du téléphone jusqu’au mois suivant. Le compteur est visible dans Paramètres › 🔊 Voix de lecture.</li>
+      <li><b>Chaque texte n’est envoyé qu’une fois</b> : le son est gardé sur l’appareil et relu ensuite sans rien envoyer.</li>
+      <li><b>La clé est verrouillée</b> (étape 5) : elle ne marche que pour la voix et que depuis Mes Fiches. Volée, elle ne servirait à rien ailleurs.</li>
+      <li><b>Une alerte par e-mail</b> (étape 6) vous prévient au premier centime, au cas où.</li>
+    </ul>
+    <p class="muted">Google demande une carte bancaire pour activer ce service, même pour la partie gratuite : c’est sa règle, pas celle de l’appli.</p>
+  </section>
+
+  <h2>Les étapes</h2>
+  <ol class="steps">
+    <li>
+      <h3>Ouvrir la console Google Cloud</h3>
+      <p>Allez sur <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">console.cloud.google.com</a> et connectez-vous avec votre compte Google. Acceptez les conditions si Google le demande.</p>
+    </li>
+    <li>
+      <h3>Créer un projet</h3>
+      <p>En haut, cliquez sur le sélecteur de projet, puis <b>Nouveau projet</b>. Nommez-le par exemple <code>mes-fiches-voix</code>, puis <b>Créer</b>. Vérifiez qu’il est bien sélectionné en haut de la page.</p>
+    </li>
+    <li>
+      <h3>Activer la facturation</h3>
+      <p>Menu ☰ › <b>Facturation</b> › associez un compte de facturation (ajout de la carte bancaire). Google peut proposer un essai gratuit à l’ouverture.</p>
+    </li>
+    <li>
+      <h3>Activer l’API de la voix</h3>
+      <p>Ouvrez <a href="https://console.cloud.google.com/apis/library/texttospeech.googleapis.com" target="_blank" rel="noopener">Cloud Text-to-Speech API</a> et cliquez sur <b>Activer</b>.</p>
+    </li>
+    <li>
+      <h3>Créer et verrouiller la clé</h3>
+      <p>Menu ☰ › <b>API et services › Identifiants</b> › <b>Créer des identifiants › Clé API</b>. Puis ouvrez la clé (Modifier) :</p>
+      <ul>
+        <li><b>Restrictions relatives aux applications</b> : « Sites Web », ajoutez <code>https://kikinem31.github.io/*</code> ;</li>
+        <li><b>Restrictions relatives aux API</b> : « Restreindre la clé », cochez seulement <b>Cloud Text-to-Speech API</b> ;</li>
+        <li><b>Enregistrer</b>, puis copiez la clé (elle commence par <code>AIza</code>).</li>
+      </ul>
+    </li>
+    <li>
+      <h3>Mettre une alerte de budget</h3>
+      <p>Menu ☰ › <b>Facturation › Budgets et alertes › Créer un budget</b> : montant <b>1 €</b>, alertes à 50 % et 100 %. Vous recevez un e-mail dès le moindre centime.</p>
+      <div class="alert">Une alerte prévient mais ne bloque pas : c’est le compteur de l’appli (300 000 caractères par mois et par appareil) qui empêche de dépasser la partie gratuite.</div>
+    </li>
+    <li>
+      <h3>La mettre dans Mes Fiches</h3>
+      <p>Sur le téléphone de l’élève : <b>Paramètres › 🔊 Voix de lecture › ☁️ Voix Google Cloud</b>, collez la clé, puis <b>Activer</b>. Un essai est lu tout de suite. Supprimez ensuite le message qui contenait la clé.</p>
+    </li>
+  </ol>
+
+  <section class="card">
+    <h2>Questions fréquentes</h2>
+    <details><summary>Et si l’appli dit « clé refusée ou facturation non activée » ?</summary>
+      <p>Vérifiez les étapes 3 et 4 (facturation et API activées), puis la restriction « Sites Web » de l’étape 5 (l’adresse doit être exactement <code>https://kikinem31.github.io/*</code>). Les changements peuvent mettre quelques minutes à s’appliquer.</p></details>
+    <details><summary>Que se passe-t-il à la limite du mois ?</summary>
+      <p>L’appli repasse toute seule à la voix Gemini si une clé Gemini est enregistrée, sinon à la voix du téléphone, jusqu’au 1er du mois suivant. Les fiches déjà lues gardent la belle voix, car leur son est enregistré sur l’appareil.</p></details>
+    <details><summary>Quelles données sont envoyées ?</summary>
+      <p>Seulement le texte lu à voix haute (question, réponse ou essentiel), à Google, pour en faire le son. Rien d’autre : ni nom, ni photos, ni progression.</p></details>
+    <details><summary>Comment tout arrêter ?</summary>
+      <p>Dans l’appli : « Retirer la clé Google Cloud ». Chez Google : supprimez la clé dans API et services › Identifiants, ou fermez le projet.</p></details>
+  </section>
+
+  <p class="muted" style="text-align:center">Les noms des pages de la console Google Cloud peuvent changer légèrement avec le temps. Tarifs : <a href="https://cloud.google.com/text-to-speech/pricing" target="_blank" rel="noopener">cloud.google.com/text-to-speech/pricing</a></p>
+  <p style="text-align:center"><a href="./">← Retour à Mes Fiches</a></p>
+</main>
+</body>
+</html>
