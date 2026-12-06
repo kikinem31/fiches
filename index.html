@@ -353,6 +353,12 @@ button.week{border:0;background:none;color:inherit;padding:0;font:inherit;cursor
 .exambtn b{display:block;font-family:var(--f-display);font-size:1.1rem}
 .exambtn small{color:var(--muted);font-weight:700}
 .exambtn>svg{width:20px;height:20px;color:var(--muted)}
+.gamesbox{width:100%;box-sizing:border-box;text-align:left;border-radius:20px;padding:14px 16px;background:var(--surface);box-shadow:var(--shadow);display:flex;flex-direction:column;gap:10px}
+.gamesbox .gh{display:flex;align-items:center;gap:14px}
+.gamesbox .ic{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;font-size:1.5rem;background:color-mix(in srgb,var(--c) 18%,var(--surface));flex:none}
+.gamesbox .gh b{display:block;font-family:var(--f-display);font-size:1.1rem}
+.gamesbox .gh small{color:var(--muted);font-weight:700}
+.gamesbox .chip-btn{white-space:normal}
 .exch{display:flex;flex-direction:column;background:var(--bg);border-radius:14px;padding:4px 6px;max-height:34vh;overflow:auto}
 .expast{display:flex;flex-direction:column;gap:6px}
 .expast button{display:flex;justify-content:space-between;gap:10px;border:0;background:var(--bg);border-radius:12px;padding:10px 12px;font-weight:700;cursor:pointer;text-align:left}
@@ -1478,6 +1484,7 @@ function viewSubject(id) {
   app.innerHTML = bar(s.emoji + ' ' + s.name, '/y/' + s.yearId, {sub: y.name + (y.label ? ' · ' + y.label : ''), color: s.color, actions: `<button class="icon-btn" data-act="subjectMenu" data-id="${id}" aria-label="Options">${I.more}</button>`}) + `
   <div class="wrap subjectv" style="--c:${s.color};--on:${on}">
     <a class="mixtop frisebtn" href="#/d/${id}">${I.book}<span><b>Mémo</b><small>${esc(memoSummary(id))}</small></span></a>
+    ${gamesBox(id)}
     ${AI.on && countSubject(id) ? (() => { const ex = examsOf(id), dr = ex.find(e => e.status === 'draft'), last = ex.find(e => e.status === 'done');
       return `<button class="exambtn" data-act="examSetup" data-id="${id}"><span class="ic">📝</span><span><b>Contrôle blanc</b><small>${dr ? 'Un contrôle est en cours : reprends-le' : last ? `Dernier : ${fmtNote(last.note)}/20 le ${fmtDate(last.created)}` : 'Un sujet sur 20 préparé et corrigé par ' + AI.name}</small></span>${I.next}</button>`; })() : ''}
     ${(() => { const loose = topicsOfChapter(id, ''); return loose.length ? `<div class="list">${loose.map(topicRow).join('')}</div>` : ''; })()}
@@ -1526,6 +1533,7 @@ ACT.chapterMenu = ({id, c}) => {
   menu(ch.name, [
     {label: 'Renommer', icon: I.edit, run: () => chapterForm(id, ch)},
     ...(n ? [{label: 'Réviser tout le chapitre', icon: I.mix, run: () => openMix(tids)}, {label: 'Imprimer le chapitre', icon: I.print, run: () => openPrint(tids)}] : []),
+    ...gamesOf(id, c).map(g => ({label: g.label, icon: g.icon + ' ', run: () => ACT[g.act]({id, k: g.k, c})})),
     ...(i > 0 ? [{label: 'Monter', icon: '⬆️ ', run: () => { const l = [...s.chapters]; [l[i - 1], l[i]] = [l[i], l[i - 1]]; setChapters(l); }}] : []),
     ...(i < s.chapters.length - 1 ? [{label: 'Descendre', icon: '⬇️ ', run: () => { const l = [...s.chapters]; [l[i + 1], l[i]] = [l[i], l[i + 1]]; setChapters(l); }}] : []),
     {label: 'Supprimer le chapitre (garder les leçons)', icon: I.trash, run: async () => {
@@ -1623,6 +1631,7 @@ function viewTopic(id) {
         : `<button class="btn tinted big block" data-act="studyTopic" data-id="${id}">${I.play}Réviser ce sujet (${cards.length})</button>`}
       ${nSchem ? `<button class="btn block" data-act="studySchemas" data-id="${id}">🖼️ Réviser les schémas (${plural(nSchem, 'schéma', 'schémas')})</button>` : ''}
       ${AI.on ? `<button class="btn block" data-act="examSetup" data-id="${s.id}" data-t="${id}">📝 Contrôle blanc</button>` : ''}
+      ${(() => { const b = gameBtns(s.id, [id]); return b ? `<div class="cchips games">${b}</div>` : ''; })()}
       <label class="toggle"><input type="checkbox" id="opt-shuffle" ${S.prefs.shuffle ? 'checked' : ''}>Mélanger l’ordre des fiches</label>
     </div>` : `<div class="panel tsec"><h2>🧠 Réviser</h2><p class="hint">Pas encore de fiche dans ce sujet.</p><button class="btn block" data-act="ttab" data-id="${id}" data-v="saisie">✏️ Créer des fiches</button></div>`}`;
   } else {
@@ -1893,7 +1902,7 @@ function viewFrise(sid) {
     ${tops.length > 1 ? `<div class="ffilter"><button data-act="friseF" data-t="" aria-pressed="${!FRISE.topic}">Tous les chapitres</button>${tops.map(t => `<button data-act="friseF" data-t="${t.id}" aria-pressed="${FRISE.topic === t.id}">${esc(t.name)} · ${allK.filter(c => c.topicId === t.id).length}</button>`).join('')}</div>` : ''}
     ${kind === 'def' && allK.length > 6 ? `<input class="msearch" id="m-q" type="search" placeholder="Chercher un mot…" value="${esc(FRISE.q)}">` : ''}
     ${allK.length ? `<div class="cchips"><button class="chip-btn" data-act="friseStudy" data-id="${sid}">${I.play}Réviser</button>${kind === 'date'
-      ? `<button class="chip-btn" data-act="orderGame" data-id="${sid}" ${memoList(sid).length < 3 ? 'disabled' : ''}>${I.sort}Remettre dans l’ordre</button>`
+      ? `<button class="chip-btn" data-act="orderGame" data-id="${sid}" data-k="date" ${memoList(sid).length < 3 ? 'disabled' : ''}>${I.sort}Remettre dans l’ordre</button>`
       : `<button class="chip-btn" data-act="matchGame" data-id="${sid}" ${memoList(sid).length < 3 ? 'disabled' : ''}>🔗 Relie</button>`}</div>` : ''}
     <div class="cchips">${AI.on ? `<button class="chip-btn" data-act="findDates" data-id="${sid}">✨ Remplir le mémo</button>` : ''}<button class="chip-btn" data-act="newMemo" data-id="${sid}">${I.plus}Ajouter</button>${!kind || kind === 'def' ? `<button class="chip-btn" data-act="lexImport" data-id="${sid}">${I.upload}Importer une liste</button>` : ''}</div>
     ${!kind ? `<div class="empty"><div class="art"><i></i><i></i><i>📝</i></div><h2>Mémo vide pour l’instant</h2>
@@ -1953,13 +1962,40 @@ ACT.printFrise = ({id}) => {
 };
 window.addEventListener('afterprint', () => { if ($('#print-area .frise-print')) $('#print-area').innerHTML = ''; });
 
+/* Mini-jeux du mémo, aussi proposés sur la page de la matière et dans le menu d'un chapitre.
+   gamePool : éléments du mémo d'un type, dans la partie demandée (scope) :
+   scope : undefined = filtre du mémo, '' = toute la matière, 'id' = un chapitre, ['id', …] = des leçons précises. */
+const GAMES = {date: {act: 'orderGame', icon: '⏳', label: 'Remettre les dates dans l’ordre'}, def: {act: 'matchGame', icon: '🔗', label: 'Relier les mots à leur définition'},
+  formula: {act: 'matchGame', icon: '🔗', label: 'Relier les formules à leur nom'}, theorem: {act: 'matchGame', icon: '🔗', label: 'Relier les théorèmes à leur énoncé'}};
+function gamePool(sid, kind, scope) {
+  if (scope === undefined) return memoList(sid, kind);
+  const all = memoOf(sid, kind); if (!scope) return all;
+  const tids = new Set(Array.isArray(scope) ? scope : topicsOfChapter(sid, scope).map(t => t.id)); return all.filter(x => tids.has(x.topicId));
+}
+function gamesOf(sid, scope) {
+  return MEMO_KINDS.map(k => {
+    const p = gamePool(sid, k, scope || ''), n = new Set(p.map(x => k === 'date' ? x.sort : memoTitle(x))).size;
+    return n >= 3 ? {k, n, ...GAMES[k]} : null;
+  }).filter(Boolean);
+}
+// Boutons des jeux pour une matière : toute la matière (tids absent) ou seulement quelques leçons
+const gameBtns = (sid, tids) => gamesOf(sid, tids).map(g => `<button class="chip-btn" data-act="${g.act}" data-id="${sid}" data-k="${g.k}" ${tids ? `data-t="${tids.join(',')}"` : 'data-c=""'}>${g.icon} ${g.label}</button>`).join('');
+function gamesBox(sid, tids, title, sub) {
+  const b = gameBtns(sid, tids); if (!b) return '';
+  return `<div class="gamesbox"><div class="gh"><span class="ic">🎲</span><span><b>${title || 'Jeux'}</b><small>${sub || 'Petits défis avec le mémo de la matière'}</small></span></div><div class="cchips">${b}</div></div>`;
+}
+// Partie demandée par un bouton (data-t : leçons, data-c : chapitre ou '' pour la matière), sinon celle de la partie qu'on rejoue
+const gameScope = (t, c, again, prev) => t ? t.split(',') : c !== undefined ? c : again ? prev?.scope : undefined;
+const gameBack = () => (location.hash || '#/').slice(1);
+
 /* Mini-jeu : remettre 5 événements dans l'ordre chronologique */
 let ORD = null;
-ACT.orderGame = ({id}) => {
-  const pool = shuffle(memoList(id, 'date').slice()), pick = [];
+ACT.orderGame = ({id, c, t, again}) => {
+  const back = again && ORD?.back || gameBack(), scope = gameScope(t, c, again, ORD);
+  const pool = shuffle(gamePool(id, 'date', scope).slice()), pick = [];
   for (const c of pool) { if (!pick.some(x => x.sort === c.sort)) pick.push(c); if (pick.length === 5) break; }
   if (pick.length < 3) return toast('Il faut au moins 3 dates différentes');
-  ORD = {sid: id, ids: shuffle(pick.map(c => c.id)), picks: [], checked: false, xp: 0};
+  ORD = {sid: id, scope, back, ids: shuffle(pick.map(x => x.id)), picks: [], checked: false, xp: 0};
   go('/order');
 };
 function viewOrder() {
@@ -1973,7 +2009,7 @@ function viewOrder() {
     <p class="hint" style="font-size:1rem">${ORD.checked ? (nOk === items.length ? '🎉 Parfait, tout est dans le bon ordre !' : `${nOk} sur ${items.length} à la bonne place. Voici les dates :`) : 'Touche les événements <b>du plus ancien au plus récent</b>. Touche à nouveau le dernier choisi pour l’annuler.'}</p>
     <div class="order">${(ORD.checked ? right : items).map(c => { const n = ORD.picks.indexOf(c.id); const cls = ORD.checked ? (okAt(c.id) ? 'ok' : 'ko') : n >= 0 ? 'on' : '';
       return `<button class="ord ${cls}" data-act="orderPick" data-id="${c.id}" ${ORD.checked ? 'disabled' : ''}><span class="num">${ORD.checked ? (okAt(c.id) ? '✓' : '✗') : n >= 0 ? n + 1 : ''}</span><span class="ev">${esc(c.event)}${ORD.checked ? `<b>${esc(c.date)}</b>` : ''}</span></button>`; }).join('')}</div>
-    ${ORD.checked ? `<div class="gains"><span class="xpg">+${ORD.xp} XP</span></div><div class="row"><button class="btn" data-act="orderQuit">Terminer</button><button class="btn primary" data-act="orderGame" data-id="${ORD.sid}">Rejouer</button></div>`
+    ${ORD.checked ? `<div class="gains"><span class="xpg">+${ORD.xp} XP</span></div><div class="row"><button class="btn" data-act="orderQuit">Terminer</button><button class="btn primary" data-act="orderGame" data-id="${ORD.sid}" data-again="1">Rejouer</button></div>`
       : `<button class="btn primary big block" data-act="orderCheck" ${ORD.picks.length === items.length ? '' : 'disabled'}>${I.check}Vérifier</button>`}
   </div></div>`;
 }
@@ -1990,15 +2026,16 @@ ACT.orderCheck = () => {
   if (all) { ORD.xp += 20; G.addXp(20); }
   ORD.checked = true; save(); viewOrder(); if (all) confetti(); announceBadges();
 };
-ACT.orderQuit = () => { const sid = ORD?.sid; ORD = null; go(sid ? '/d/' + sid : '/'); };
+ACT.orderQuit = () => { const b = ORD?.back, sid = ORD?.sid; ORD = null; go(b || (sid ? '/d/' + sid : '/')); };
 
 /* Mini-jeu : relier 4 mots (ou noms) à leur définition (formule, énoncé) */
 let REL = null;
-ACT.matchGame = ({id}) => {
-  const pool = shuffle(memoList(id).slice()), pick = [];
+ACT.matchGame = ({id, k, c, t, again}) => {
+  const back = again && REL?.back || gameBack(), kind = k || (again && REL?.kind) || FRISE.tab, scope = gameScope(t, c, again, REL);
+  const pool = shuffle(gamePool(id, kind, scope).slice()), pick = [];
   for (const c of pool) { if (!pick.some(x => memoBody(x) === memoBody(c) || memoTitle(x) === memoTitle(c))) pick.push(c); if (pick.length === 4) break; }
   if (pick.length < 3) return toast('Il faut au moins 3 éléments différents');
-  REL = {sid: id, kind: FRISE.tab, left: shuffle(pick.map(c => c.id)), right: shuffle(pick.map(c => c.id)), pairs: {}, sel: null, checked: false, xp: 0};
+  REL = {sid: id, kind, scope, back, left: shuffle(pick.map(c => c.id)), right: shuffle(pick.map(c => c.id)), pairs: {}, sel: null, checked: false, xp: 0};
   go('/match');
 };
 function viewMatch() {
@@ -2017,7 +2054,7 @@ function viewMatch() {
       <div class="mcol">${REL.right.map(r => { const l = leftOf(r), k = l ? colorOf(l) : -1;
         return `<button class="mt right ${k >= 0 ? 'pr' + k : ''}" data-act="matchR" data-id="${r}" ${REL.checked ? 'disabled' : ''}>${REL.kind === 'formula' ? fmtFormula(get(r).formula) : esc(memoBody(get(r)))}${REL.checked && REL.pairs[r] !== r ? `<small>→ ${esc(memoTitle(get(r)))}</small>` : ''}</button>`; }).join('')}</div>
     </div>
-    ${REL.checked ? `<div class="gains"><span class="xpg">+${REL.xp} XP</span></div><div class="row"><button class="btn" data-act="matchQuit">Terminer</button><button class="btn primary" data-act="matchGame" data-id="${REL.sid}">Rejouer</button></div>`
+    ${REL.checked ? `<div class="gains"><span class="xpg">+${REL.xp} XP</span></div><div class="row"><button class="btn" data-act="matchQuit">Terminer</button><button class="btn primary" data-act="matchGame" data-id="${REL.sid}" data-again="1">Rejouer</button></div>`
       : `<button class="btn primary big block" data-act="matchCheck" ${paired.length === REL.left.length ? '' : 'disabled'}>${I.check}Vérifier</button>`}
   </div></div>`;
 }
@@ -2033,7 +2070,7 @@ ACT.matchCheck = () => {
   if (all) { REL.xp += 20; G.addXp(20); }
   REL.checked = true; save(); viewMatch(); if (all) confetti(); announceBadges();
 };
-ACT.matchQuit = () => { const sid = REL?.sid; REL = null; go(sid ? '/d/' + sid : '/'); };
+ACT.matchQuit = () => { const b = REL?.back, sid = REL?.sid; REL = null; go(b || (sid ? '/d/' + sid : '/')); };
 
 /* Claude remplit le mémo à partir des cours transcrits et des fiches de la matière */
 const MEMO_SCHEMA = {type: 'object', additionalProperties: false, required: ['items'], properties: {items: {type: 'array', items: {type: 'object', additionalProperties: false,
@@ -2603,6 +2640,8 @@ function viewResult() {
       return order.length ? `<div class="next panel"><b>📅 Prochaines révisions</b>${order.map(l => `<div><span>${l}</span><b>${plural(g[l], 'fiche', 'fiches')}</b></div>`).join('')}<small>Les fiches ratées reviennent demain, celles que tu sais reviennent de plus en plus tard.</small></div>` : ''; })()}
     ${missed.length ? `<div class="missed panel"><b>À retravailler (${missed.length})</b>${missed.map(c => `<div><b>${esc(c.q)}</b><br><span class="muted">${esc(c.a)}</span></div>`).join('')}</div>` : ''}
     ${missed.length ? `<button class="btn tinted big block" data-act="redoMissed">${I.play}Revoir seulement mes erreurs</button>` : ''}
+    ${(() => { const by = {}; for (const tid of SES.topicIds) { const t = byId(S.topics, tid); if (t) (by[t.subjectId] ||= []).push(tid); }
+      return Object.entries(by).map(([sid, tids]) => gamesBox(sid, tids, 'Un petit jeu pour finir ?', esc(byId(S.subjects, sid)?.name || '') + ' · avec le mémo de ' + (tids.length > 1 ? 'ces leçons' : 'cette leçon'))).join(''); })()}
     <div class="row" style="width:100%"><button class="btn" data-act="redoAll">Recommencer</button><button class="btn primary" data-act="endStudy">Terminer</button></div>
   </div></div></div>`;
   if (note >= 15 || lvlUp || goalNow || SES.badges?.length) confetti();
