@@ -603,6 +603,11 @@ button.week{border:0;background:none;color:inherit;padding:0;font:inherit;cursor
 .sdot{position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:#3949AB;border:2px solid #fff;pointer-events:none}.sdot.ok{background:#2E7D32}.sdot.ko{background:#C62828}
 .smask.ask.ko{background:#C62828;color:#fff}
 .smask.shown{background:rgba(255,255,255,.92);color:#555;font-size:clamp(.55rem,2.4vw,.8rem);font-weight:700;display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:visible}
+.smask.chip{transform:translate(-50%,-50%);padding:2px 6px;line-height:1.15;font-size:clamp(.6rem,2.7vw,.85rem);z-index:2;white-space:nowrap}
+.smask.shown.chip{z-index:1}
+.slist{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 0;padding:0;list-style:none}
+.slist button{border:0;border-radius:10px;padding:6px 10px;font:inherit;font-weight:800;color:#fff;background:#3949AB;cursor:pointer}
+.slist button.ok{background:#2E7D32}.slist button.ko{background:#C62828}.slist b{opacity:.75;margin-right:6px}
 .schemp{gap:8px}
 .schemp .warn{font-size:.85rem;font-weight:700;background:color-mix(in srgb,var(--warn) 18%,var(--surface));color:#8a3b00;border-radius:12px;padding:8px 10px}
 .sarrow{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
@@ -2627,14 +2632,19 @@ function viewSchemaItem(it) {
   if (!p) { SES.queue.shift(); return SES.queue.length ? viewStudy() : finishStudy(); }
   const others = cardsOf(c0.topicId).filter(c => c.fig && c.fig.ph === f.ph && c.fig.n === f.n);
   it.st = it.st || {};
-  const [bx, by, bw, bh] = f.box, ar = (bw * (p.w || 1200)) / (bh * (p.h || 1600)), pad = .002, pct = v => (v * 100).toFixed(3) + '%';
-  let num = 0;
+  // pad : le cadre lu par l'IA est souvent un peu juste, le mot imprimé dépassait autour du cache
+  const [bx, by, bw, bh] = f.box, ar = (bw * (p.w || 1200)) / (bh * (p.h || 1600)), pad = .006, pct = v => (v * 100).toFixed(3) + '%';
+  let num = 0; const nums = {};
   const masks = f.lab.map(([x, y, w, h], i) => {
     const pos = `left:${pct((x - pad - bx) / bw)};top:${pct((y - pad - by) / bh)};width:${pct((w + 2 * pad) / bw)};height:${pct((h + 2 * pad) / bh)}`;
+    // réponse visible : une étiquette à la taille du mot, centrée sur la légende (au moins aussi grande que le cache)
+    const chip = `left:${pct((x + w / 2 - bx) / bw)};top:${pct((y + h / 2 - by) / bh)};min-width:${pct((w + 2 * pad) / bw)};min-height:${pct((h + 2 * pad) / bh)}`;
     const ask = cs.find(c => c.fig.i === i), known = others.find(c => c.fig.i === i);
-    if (ask) { const st = it.st[ask.id] || ''; num++; return `<button class="smask ask ${st}" data-act="schemTap" data-id="${ask.id}" style="${pos}">${st ? esc(ask.a) : num}</button>`; }
-    return known ? `<span class="smask shown" style="${pos}">${esc(known.a)}</span>` : `<span class="smask" style="${pos}"></span>`;
+    if (ask) { const st = it.st[ask.id] || ''; nums[ask.id] = ++num; return st ? `<span class="smask ask chip ${st}" style="${pos}" aria-hidden="true"></span><button class="smask ask chip ${st}" data-act="schemTap" data-id="${ask.id}" style="${chip}">${esc(ask.a)}</button>` : `<button class="smask ask" data-act="schemTap" data-id="${ask.id}" style="${pos}">${num}</button>`; }
+    return known ? `<span class="smask" style="${pos}"></span><span class="smask shown chip" style="${chip}">${esc(known.a)}</span>` : `<span class="smask" style="${pos}"></span>`;
   }).join('');
+  // les réponses vues, aussi en liste sous le schéma : lisibles même si des étiquettes se chevauchent sur un petit écran
+  const list = cs.filter(c => it.st[c.id]).sort((a, b) => nums[a.id] - nums[b.id]).map(c => `<li><button class="${it.st[c.id]}" data-act="schemTap" data-id="${c.id}"><b>${nums[c.id]}</b>${esc(c.a)}</button></li>`).join('');
   const n = cs.length, seen = cs.filter(c => it.st[c.id]).length, bad = cs.filter(c => it.st[c.id] === 'ko').length, pct2 = SES.done / SES.total * 100;
   const warns = cs.filter(c => c.warn && it.st[c.id]);
   // traits vers ce que désigne chaque case (utile quand le trait du cahier est pâle ou gommé)
@@ -2652,6 +2662,7 @@ function viewSchemaItem(it) {
       <div class="panel schemp"><b>🖼️ ${esc(c0.q.replace(/ : quel est le nom de la légende indiquée \?$/, ''))}</b>
         <p class="hint">${it.attempt > 1 ? 'Les légendes à revoir. ' : ''}Dis le nom de chaque case numérotée, puis touche-la pour vérifier. Si tu ne savais pas, touche-la encore : elle devient rouge.</p>
         <div class="schem big" data-ph="${esc(p.id)}" style="aspect-ratio:${ar.toFixed(4)};max-width:calc(62vh * ${ar.toFixed(4)})"><img alt="" style="left:${pct(-bx / bw)};top:${pct(-by / bh)};width:${pct(1 / bw)};height:${pct(1 / bh)}">${lines ? `<svg class="sarrow grp" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>${dots}` : ''}${masks}</div>
+        ${list ? `<ol class="slist">${list}</ol>` : ''}
         ${warns.map(c => `<div class="warn">⚠️ ${esc(c.a)} : ${esc(c.warn)}</div>`).join('')}
       </div>
       <div class="controls">${seen < n ? `<button class="btn tinted big wide" data-act="schemAll">${I.eye}Tout montrer (${n - seen})</button>`
@@ -3870,11 +3881,12 @@ ACT.studySchemas = ({id}) => { const l = cardsOf(id).filter(c => c.fig); startSt
 // Schéma de la photo avec ses légendes cachées ; la légende demandée est en couleur (révélée au verso)
 function schemHTML(c, reveal) {
   const f = c.fig, p = photoOf(c.topicId, f.ph); if (!p) return '';
-  const [bx, by, bw, bh] = f.box, ar = (bw * (p.w || 1200)) / (bh * (p.h || 1600)), pad = .002;
+  const [bx, by, bw, bh] = f.box, ar = (bw * (p.w || 1200)) / (bh * (p.h || 1600)), pad = .006;
   const pct = v => (v * 100).toFixed(3) + '%';
   const masks = f.lab.map(([x, y, w, h], i) => {
     const l = (x - pad - bx) / bw, tp = (y - pad - by) / bh, ww = (w + 2 * pad) / bw, hh = (h + 2 * pad) / bh, on = i === f.i;
-    return `<span class="smask${on ? ' on' : ''}${on && reveal ? ' rev' : ''}" style="left:${pct(l)};top:${pct(tp)};width:${pct(ww)};height:${pct(hh)}">${on ? (reveal ? esc(c.a) : '?') : ''}</span>`;
+    const box = `<span class="smask${on ? ' on' : ''}${on && reveal ? ' rev' : ''}" style="left:${pct(l)};top:${pct(tp)};width:${pct(ww)};height:${pct(hh)}">${on && !reveal ? '?' : ''}</span>`;
+    return box + (on && reveal ? `<span class="smask on rev chip" style="left:${pct((x + w / 2 - bx) / bw)};top:${pct((y + h / 2 - by) / bh)};min-width:${pct(ww)};min-height:${pct(hh)}">${esc(c.a)}</span>` : '');
   }).join('');
   // trait : du bord de la légende le plus proche jusqu'au point désigné
   let arrow = '';
