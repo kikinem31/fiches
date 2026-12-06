@@ -2654,11 +2654,11 @@ function viewSchemaItem(it) {
   const warns = cs.filter(c => c.warn && it.st[c.id]);
   // traits vers ce que désigne chaque case (utile quand le trait du cahier est pâle ou gommé)
   const X = v => ((v - bx) / bw * 100).toFixed(2), Y = v => ((v - by) / bh * 100).toFixed(2);
-  const lines = cs.filter(c => c.fig.tip).map(c => {
+  const lines = cs.filter(c => c.fig.tip && tipFar(f.lab[c.fig.i], c.fig.tip)).map(c => {
     const [x, y, w, h] = f.lab[c.fig.i], [tx, ty] = c.fig.tip, sx = tx < x ? x : tx > x + w ? x + w : x + w / 2, sy = ty < y ? y + h / 2 : ty > y + h ? y + h : y + h / 2, st = it.st[c.id] || '';
     return `<line class="${st}" x1="${X(sx)}" y1="${Y(sy)}" x2="${X(tx)}" y2="${Y(ty)}" vector-effect="non-scaling-stroke"/>`;
   }).join('');
-  const dots = cs.filter(c => c.fig.tip).map(c => `<span class="sdot ${it.st[c.id] || ''}" style="left:${X(c.fig.tip[0])}%;top:${Y(c.fig.tip[1])}%"></span>`).join('');
+  const dots = cs.filter(c => c.fig.tip && tipFar(f.lab[c.fig.i], c.fig.tip)).map(c => `<span class="sdot ${it.st[c.id] || ''}" style="left:${X(c.fig.tip[0])}%;top:${Y(c.fig.tip[1])}%"></span>`).join('');
   app.innerHTML = `<div class="study" style="--c:${s.color};--on:${on}">
     ${bar(SES.title || (SES.mixed ? 'Révision mixte' : t.name), null, {sub: s.emoji + ' ' + s.name, actions: `<button class="icon-btn" data-act="quitStudy" aria-label="Arrêter">${I.x}</button>`})}
     <div class="wrap">
@@ -3889,6 +3889,9 @@ ACT.schemaCards = ({id}) => {
 };
 ACT.studySchemas = ({id}) => { const l = cardsOf(id).filter(c => c.fig); startStudy([id], {cardIds: l.map(c => c.id), shuffle: true, title: '🖼️ Schémas à légender'}); };
 // Schéma de la photo avec ses légendes cachées ; la légende demandée est en couleur (révélée au verso)
+/* Trait et point seulement si la pointe est en dehors du mot : sur une carte, la « pointe » tombe souvent au milieu
+   du nom lui-même, et le point cachait le mot une fois la case révélée. */
+const tipFar = ([x, y, w, h], [tx, ty], m = .01) => tx < x - m || tx > x + w + m || ty < y - m || ty > y + h + m;
 function schemHTML(c, reveal) {
   const f = c.fig, p = photoOf(c.topicId, f.ph); if (!p) return '';
   const [bx, by, bw, bh] = f.box, ar = (bw * (p.w || 1200)) / (bh * (p.h || 1600)), pad = .002;
@@ -3899,7 +3902,7 @@ function schemHTML(c, reveal) {
   }).join('');
   // trait : du bord de la légende le plus proche jusqu'au point désigné
   let arrow = '';
-  if (f.tip) {
+  if (f.tip && tipFar(f.lab[f.i], f.tip)) {
     const [x, y, w, h] = f.lab[f.i], X = v => ((v - bx) / bw * 100).toFixed(2), Y = v => ((v - by) / bh * 100).toFixed(2);
     const [tx, ty] = f.tip, sx = tx < x ? x : tx > x + w ? x + w : x + w / 2, sy = ty < y ? y + h / 2 : ty > y + h ? y + h : y + h / 2;
     arrow = `<svg class="sarrow${reveal ? ' rev' : ''}" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="${X(sx)}" y1="${Y(sy)}" x2="${X(tx)}" y2="${Y(ty)}" vector-effect="non-scaling-stroke"/></svg><span class="stip${reveal ? ' rev' : ''}" style="left:${X(tx)}%;top:${Y(ty)}%"></span>`;
