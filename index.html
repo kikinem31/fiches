@@ -4568,7 +4568,16 @@ function courseFor(t, head = i => `--- Page ${i + 1} ---`) {
   return i ? out.join('\n\n') : '';
 }
 const essSig = t => `${(t.photos || []).filter(p => p.tx).map(p => p.id + p.tx.date + (p.tx.edited || '')).join(',')}|${cardsOf(t.id).length}${(t.gaps || []).length ? '|g' + t.gaps.reduce((n, g) => n + g.n, 0) : ''}`;
-const essStale = t => t.essentiel && t.essentiel.sig !== essSig(t);
+/* « Ton cours a changé » : seulement si les pages du cours ont changé (photo ajoutée, retirée, retranscrite ou corrigée,
+   page manquante signalée). Ajouter ou supprimer des fiches (schémas, images, mémo…) ne compte plus, sauf pour un
+   chapitre sans aucune page transcrite, dont l'essentiel vient des fiches. Le format de sig ne change pas
+   (« pages|nombre de fiches|gN ») pour rester lisible par les versions précédentes. */
+const essParts = sig => { const [ph = '', n = ''] = String(sig || '').split('|'); return {ph, n, g: (String(sig || '').match(/\|g(\d+)/) || [])[1] || ''}; };
+const essStale = t => {
+  if (!t.essentiel) return false;
+  const a = essParts(t.essentiel.sig), b = essParts(essSig(t));
+  return a.ph !== b.ph || a.g !== b.g || (!b.ph && a.n !== b.n);
+};
 const essOk = t => (t.photos || []).some(p => p.tx) || cardsOf(t.id).length > 0;
 ACT.essentiel = ({id}) => { const t = byId(S.topics, id); if (t.essentiel) go('/e/' + id); else makeEssentiel(id); };
 async function makeEssentiel(id) {
