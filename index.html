@@ -1645,8 +1645,8 @@ function viewTopic(id) {
     <div class="panel tsec"><h2>🃏 Fiches${cards.length ? ` <small class="muted">· ${cards.length}</small>` : ''}</h2>
       <div class="cchips"><button class="chip-btn" data-act="newCard" data-id="${id}">${I.plus}Nouvelle fiche</button>
         ${AI.on && ntx ? `<button class="chip-btn" data-act="genCards" data-id="${id}">✨ Depuis le cours</button>` : ''}
-        ${canSchem ? `<button class="chip-btn" data-act="schemaCards" data-id="${id}">🖼️ Schémas</button>` : ''}
-        ${(AI.on && needPics(t).length) || newPics(t).length ? `<button class="chip-btn" data-act="picCards" data-id="${id}">🔎 Images</button>` : ''}
+        ${!AI.on && canSchem ? `<button class="chip-btn" data-act="schemaCards" data-id="${id}">🖼️ Schémas</button>` : ''}
+        ${!AI.on && newPics(t).length ? `<button class="chip-btn" data-act="picCards" data-id="${id}">🔎 Images</button>` : ''}
         <button class="chip-btn" data-act="bulk" data-id="${id}">${I.upload}Importer</button></div>
       ${!cards.length ? '<p class="hint">Écris une question au recto et sa réponse au verso' + (AI.on && ntx ? ', ou laisse l’IA les préparer depuis ton cours.' : '. Tu peux aussi en importer plusieurs d’un coup.') + '</p>' : '<p class="hint">Touche une fiche pour la modifier ou la supprimer.</p>'}
     </div>
@@ -4271,7 +4271,9 @@ function courseParts(t) {
 ACT.genCards = async ({id}) => {
   const t = byId(S.topics, id), {s} = ctx(id), pages = (t.photos || []).filter(p => p.tx);
   if (!pages.length) return toast('Transcris d’abord une page du cours');
-  if (!await costOk('Créer des fiches ?', `Préparer toutes les fiches à partir de ${plural(pages.length, 'page transcrite', 'pages transcrites')}`, 0.5 + 0.8 * pages.length)) return;
+  // Tout d'un coup : les pages transcrites avant les légendes ou les images à reconnaître sont relues d'abord
+  const relab = needLabels(t), repic = needPics(t), extra = [relab.length ? `relire les schémas de ${plural(relab.length, 'page', 'pages')}` : '', repic.length ? `chercher les images de ${plural(repic.length, 'page', 'pages')}` : ''].filter(Boolean);
+  if (!await costOk('Créer des fiches ?', `Préparer toutes les fiches (questions, schémas à légender, images à reconnaître) à partir de ${plural(pages.length, 'page transcrite', 'pages transcrites')}${extra.length ? ', et ' + extra.join(' et ') : ''}`, 0.5 + 0.8 * pages.length + 2 * relab.length + 1.5 * repic.length)) return;
   const missing = t.photos.length - pages.length, parts = courseParts(t);
   openModal(`<h2>✨ Fiches depuis le cours</h2><div id="gc-body" class="empty" style="padding:18px 0"><div class="art"><i></i><i></i><i>✨</i></div>
     <p>${AI.name} lit ${plural(pages.length, 'page transcrite', 'pages transcrites')} et prépare toutes les fiches… (environ 30 s${parts.length > 1 ? ' par partie' : ''})${missing ? `<br><small>${plural(missing, 'page n’est', 'pages ne sont')} pas encore transcrite${missing > 1 ? 's' : ''} : elle${missing > 1 ? 's' : ''} ne ser${missing > 1 ? 'ont' : 'a'} pas utilisée${missing > 1 ? 's' : ''}.</small>` : ''}</p>
@@ -4279,12 +4281,16 @@ ACT.genCards = async ({id}) => {
     <button class="btn ghost" data-close>Annuler</button>`);
   const cancelled = () => !$('#gc-body');
   try {
+    const say = txt => { let el = $('#gc-part'); if (!el && $('#gc-body')) { el = Object.assign(document.createElement('p'), {className: 'hint', id: 'gc-part'}); $('#gc-body').appendChild(el); } if (el) el.textContent = txt; };
+    for (const [k, p] of relab.entries()) { if (cancelled()) return; say(`Schémas : page ${k + 1} / ${relab.length}`); try { await readLabels(p); save(); } catch (e) { console.warn(e); } }
+    for (const [k, p] of repic.entries()) { if (cancelled()) return; say(`Images à reconnaître : page ${k + 1} / ${repic.length}`); try { await readPictures(p); save(); } catch (e) { console.warn(e); } }
+    if (relab.length || repic.length) say(parts.length > 1 ? `Partie 1 / ${parts.length}` : 'Fiches…');
     const lvl = ctx(t.id).y?.label, have = cardsOf(id).map(c => c.q), list = [], miss = [];
     const olds = cardsOf(id).filter(c => !c.fig && !c.pic).map(c => dupWords(c.q + ' ' + c.a));  // pour repérer les fiches proposées qui redisent une fiche existante
     const cite = c => { const txt = String(c.source || '').trim().slice(0, 300), p = pages[(c.page | 0) - 1]; return txt ? {txt, ...(p ? {ph: p.id} : {})} : null; };
     for (let i = 0; i < parts.length; i++) {
       if (cancelled()) return;
-      const el = $('#gc-part'); if (el) el.textContent = `Partie ${i + 1} / ${parts.length}${list.length ? ' · ' + plural(list.length, 'fiche', 'fiches') + ' déjà prêtes' : ''}`;
+      const el = parts.length > 1 && $('#gc-part'); if (el) el.textContent = `Partie ${i + 1} / ${parts.length}${list.length ? ' · ' + plural(list.length, 'fiche', 'fiches') + ' déjà prêtes' : ''}`;
       const P = parts[i], last = i === parts.length - 1, multi = parts.length > 1;
       const known = [...have, ...list.map(c => c.q)].map(q => '- ' + q.replace(/\n/g, ' ')).join('\n') || '(aucune)';
       const note = !multi ? '' : `\n\nCe cours est long : tu reçois les pages ${P.pages[0]} à ${P.pages[P.pages.length - 1]} (partie ${i + 1} sur ${parts.length}). Fais toutes les fiches de ces pages ; les autres parties sont traitées à part.${P.obj ? ' La fiche objectifs du chapitre est jointe pour savoir ce qui est prioritaire : ne fais pas de fiche sur un point qu’elle cite si ces pages n’en parlent pas.' : ''}`
@@ -4306,8 +4312,8 @@ ACT.genCards = async ({id}) => {
     if (cancelled()) return;
     const nSch = schemaList(t).filter(x => !new Set(cardsOf(id).filter(c => c.fig).map(schemaKey)).has(`${x.fig.ph}|${x.fig.n}|${normTxt(x.l.answer)}`)).length;
     const nPic = newPics(t).length;
-    if (!list.length && !nSch && !nPic) { closeModal(); return toast(needPics(t).length ? 'Aucune nouvelle fiche : touche « 🔎 Images » pour chercher les images à reconnaître' : 'Aucune nouvelle fiche proposée'); }
-    showProposals(id, list, miss, nSch, needLabels(t).length, nPic, needPics(t).length);
+    if (!list.length && !nSch && !nPic) { closeModal(); return toast('Aucune nouvelle fiche : ce cours est déjà entièrement en fiches'); }
+    showProposals(id, list, miss, nSch, 0, nPic, 0);
   } catch (e) { console.warn(e); if (!cancelled()) closeModal(); toast(e.msg || AI.errMsg(e)); }
 };
 function showProposals(topicId, list, miss = [], nSch = 0, nOld = 0, nPic = 0, nOldPic = 0) {
