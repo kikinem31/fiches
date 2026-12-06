@@ -355,6 +355,8 @@ button.week{border:0;background:none;color:inherit;padding:0;font:inherit;cursor
 .exambtn>svg{width:20px;height:20px;color:var(--muted)}
 .exch{display:flex;flex-direction:column;background:var(--bg);border-radius:14px;padding:4px 6px;max-height:34vh;overflow:auto}
 .expast{display:flex;flex-direction:column;gap:6px}
+.exhist{margin:12px 0}.exhist h2{font-size:1.05rem;margin:0 0 8px}.exhist details{margin-top:6px}.exhist summary{cursor:pointer;font-weight:700;color:var(--muted);padding:6px 2px}.exhist details .expast{margin-top:6px}
+.expast button small{color:var(--muted);font-weight:600}
 .expast button{display:flex;justify-content:space-between;gap:10px;border:0;background:var(--bg);border-radius:12px;padding:10px 12px;font-weight:700;cursor:pointer;text-align:left}
 .expast button b{font-family:var(--f-display);flex:none}
 .exq{gap:10px}
@@ -1480,6 +1482,7 @@ function viewSubject(id) {
     <a class="mixtop frisebtn" href="#/d/${id}">${I.book}<span><b>Mémo</b><small>${esc(memoSummary(id))}</small></span></a>
     ${AI.on && countSubject(id) ? (() => { const ex = examsOf(id), dr = ex.find(e => e.status === 'draft'), last = ex.find(e => e.status === 'done');
       return `<button class="exambtn" data-act="examSetup" data-id="${id}"><span class="ic">📝</span><span><b>Contrôle blanc</b><small>${dr ? 'Un contrôle est en cours : reprends-le' : last ? `Dernier : ${fmtNote(last.note)}/20 le ${fmtDate(last.created)}` : 'Un sujet sur 20 préparé et corrigé par ' + AI.name}</small></span>${I.next}</button>`; })() : ''}
+    ${examHistory(id)}
     ${(() => { const loose = topicsOfChapter(id, ''); return loose.length ? `<div class="list">${loose.map(topicRow).join('')}</div>` : ''; })()}
     ${chaptersOf(id).map(c => { const ct = topicsOfChapter(id, c.id), n = ct.reduce((k, t) => k + countTopic(t.id), 0); return `<section class="chap">
       <div class="chead"><h2>${esc(c.name)}<small>${plural(ct.length, 'leçon', 'leçons')} · ${plural(n, 'fiche', 'fiches')}</small></h2>
@@ -4173,6 +4176,15 @@ function nearDup(seen, text, min) {
   if (w.size && seen.some(v => { let n = 0; for (const x of w) if (v.has(x)) n++; return n / (w.size + v.size - n) >= min; })) return true;
   seen.push(w); return false;
 }
+/* Mes contrôles : les copies passées de la matière, toujours visibles sur la page de la matière (même sans IA),
+   pour relire le sujet, ses réponses et la correction. Les 3 derniers sont affichés, les autres sous « Voir tout ». */
+function examHistory(sid) {
+  const ex = examsOf(sid); if (!ex.length) return '';
+  const row = e => `<button data-act="examOpen" data-id="${e.id}"><span>${fmtDate(e.created)} · ${esc(e.title)}${e.status === 'done' ? '' : ' <small>(en cours)</small>'}</span><b>${e.status === 'done' ? fmtNote(e.note) + '/20' : '…'}</b></button>`;
+  return `<div class="panel exhist"><h2>📝 Mes contrôles</h2><div class="expast">${ex.slice(0, 3).map(row).join('')}</div>
+    ${ex.length > 3 ? `<details><summary>Voir ${ex.length === 4 ? "l’autre contrôle" : `les ${ex.length - 3} autres`}</summary><div class="expast">${ex.slice(3).map(row).join('')}</div></details>` : ''}</div>`;
+}
+ACT.examOpen = ({id}) => { const e = byId(S.exams || [], id); if (!e) return; EXAM = e; go('/exam'); };
 const examsOf = sid => (S.exams || []).filter(e => e.subjectId === sid).sort((a, b) => b.created - a.created);
 ACT.examSetup = ({id, t}) => {
   const s = byId(S.subjects, id), tops = topicsOf(id).filter(tp => countTopic(tp.id) || (tp.photos || []).some(p => p.tx));
@@ -4224,7 +4236,7 @@ async function makeExam(sid, topicIds, len) {
     S.exams = S.exams || [];
     EXAM = {id: uid(), subjectId: sid, topicIds, title: String(out.title || 'Contrôle blanc').trim(), len, created: Date.now(), status: 'draft', questions: qs, answers: {}, started: Date.now()};
     S.exams.push(EXAM);
-    const mine = examsOf(sid); if (mine.length > 20) S.exams = S.exams.filter(e => !mine.slice(20).includes(e));
+    const mine = examsOf(sid); if (mine.length > 50) S.exams = S.exams.filter(e => !mine.slice(50).includes(e));
     save(); closeModal(); go('/exam');
   } catch (e) { console.warn(e); if (!cancelled()) closeModal(); toast(e.msg || AI.errMsg(e)); }
 }
