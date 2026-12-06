@@ -361,7 +361,7 @@ button.week{border:0;background:none;color:inherit;padding:0;font:inherit;cursor
 .gamesbox .chip-btn{white-space:normal}
 .exch{display:flex;flex-direction:column;background:var(--bg);border-radius:14px;padding:4px 6px;max-height:34vh;overflow:auto}
 .expast{display:flex;flex-direction:column;gap:6px}
-.exhist{margin:12px 0}.exhist h2{font-size:1.05rem;margin:0 0 8px}.exhist details{margin-top:6px}.exhist summary{cursor:pointer;font-weight:700;color:var(--muted);padding:6px 2px}.exhist details .expast{margin-top:6px}
+.exmore summary{cursor:pointer;font-weight:700;color:var(--muted);padding:8px 2px}
 .expast button small{color:var(--muted);font-weight:600}
 .expast button{display:flex;justify-content:space-between;gap:10px;border:0;background:var(--bg);border-radius:12px;padding:10px 12px;font-weight:700;cursor:pointer;text-align:left}
 .expast button b{font-family:var(--f-display);flex:none}
@@ -1489,9 +1489,8 @@ function viewSubject(id) {
   <div class="wrap subjectv" style="--c:${s.color};--on:${on}">
     <a class="mixtop frisebtn" href="#/d/${id}">${I.book}<span><b>Mémo</b><small>${esc(memoSummary(id))}</small></span></a>
     ${gamesBox(id)}
-    ${AI.on && countSubject(id) ? (() => { const ex = examsOf(id), dr = ex.find(e => e.status === 'draft'), last = ex.find(e => e.status === 'done');
+    ${(AI.on && countSubject(id)) || examsOf(id).length ? (() => { const ex = examsOf(id), dr = ex.find(e => e.status === 'draft'), last = ex.find(e => e.status === 'done');
       return `<button class="exambtn" data-act="examSetup" data-id="${id}"><span class="ic">📝</span><span><b>Contrôle blanc</b><small>${dr ? 'Un contrôle est en cours : reprends-le' : last ? `Dernier : ${fmtNote(last.note)}/20 le ${fmtDate(last.created)}` : 'Un sujet sur 20 préparé et corrigé par ' + AI.name}</small></span>${I.next}</button>`; })() : ''}
-    ${examHistory(id)}
     ${(() => { const loose = topicsOfChapter(id, ''); return loose.length ? `<div class="list">${loose.map(topicRow).join('')}</div>` : ''; })()}
     ${chaptersOf(id).map(c => { const ct = topicsOfChapter(id, c.id), n = ct.reduce((k, t) => k + countTopic(t.id), 0); return `<section class="chap">
       <div class="chead"><h2>${esc(c.name)}<small>${plural(ct.length, 'leçon', 'leçons')} · ${plural(n, 'fiche', 'fiches')}</small></h2>
@@ -4398,36 +4397,29 @@ function nearDup(seen, text, min) {
   if (isNear(seen, w, min)) return true;
   seen.push(w); return false;
 }
-/* Mes contrôles : les copies passées de la matière, toujours visibles sur la page de la matière (même sans IA),
-   pour relire le sujet, ses réponses et la correction. Les 3 derniers sont affichés, les autres sous « Voir tout ». */
-function examHistory(sid) {
-  const ex = examsOf(sid); if (!ex.length) return '';
-  const row = e => `<button data-act="examOpen" data-id="${e.id}"><span>${fmtDate(e.created)} · ${esc(e.title)}${e.status === 'done' ? '' : ' <small>(en cours)</small>'}</span><b>${e.status === 'done' ? fmtNote(e.note) + '/20' : '…'}</b></button>`;
-  return `<div class="panel exhist"><h2>📝 Mes contrôles</h2><div class="expast">${ex.slice(0, 3).map(row).join('')}</div>
-    ${ex.length > 3 ? `<details><summary>Voir ${ex.length === 4 ? "l’autre contrôle" : `les ${ex.length - 3} autres`}</summary><div class="expast">${ex.slice(3).map(row).join('')}</div></details>` : ''}</div>`;
-}
-ACT.examOpen = ({id}) => { const e = byId(S.exams || [], id); if (!e) return; EXAM = e; go('/exam'); };
 const examsOf = sid => (S.exams || []).filter(e => e.subjectId === sid).sort((a, b) => b.created - a.created);
 ACT.examSetup = ({id, t}) => {
   const s = byId(S.subjects, id), tops = topicsOf(id).filter(tp => countTopic(tp.id) || (tp.photos || []).some(p => p.tx));
-  if (!tops.length) return toast('Ajoute d’abord des fiches ou des pages de cours transcrites');
+  if (!tops.length && !examsOf(id).length) return toast('Ajoute d’abord des fiches ou des pages de cours transcrites');
+  const make = AI.on && tops.length;  // sans IA (ou sans cours), la fenêtre sert seulement à relire les copies
   const draft = examsOf(id).find(e => e.status === 'draft');
   const past = examsOf(id).filter(e => e.status === 'done');
   const sel = new Set(t ? [t] : tops.map(tp => tp.id));
   let len = 'court';
   openModal(`<h2>📝 Contrôle blanc · ${esc(s.name)}</h2>
     ${draft ? `<button class="btn tinted block" id="ex-resume">▶ Reprendre le contrôle en cours</button>` : ''}
-    <p class="hint">${AI.name} prépare un sujet sur 20 à partir de tes cours transcrits et de tes fiches, puis corrige ta copie.</p>
+    ${make ? `<p class="hint">${AI.name} prépare un sujet sur 20 à partir de tes cours transcrits et de tes fiches, puis corrige ta copie.</p>
     <div class="field">Chapitres<div class="exch">${tops.map(tp => `<label class="pick-row"><input type="checkbox" value="${tp.id}" ${sel.has(tp.id) ? 'checked' : ''}><span>${esc(tp.name)}</span><span class="muted" style="flex:none">${(tp.photos || []).filter(p => p.tx).length ? '📖 ' : ''}${countTopic(tp.id)}</span></label>`).join('')}</div></div>
     <div class="field">Durée<div class="seg" id="ex-len">${Object.entries(EXAM_LEN).map(([k, v]) => `<button data-k="${k}" aria-pressed="${k === len}">${v.label}</button>`).join('')}</div></div>
-    <button class="btn primary big block" id="ex-go">✨ Préparer le sujet</button>
-    ${past.length ? `<div class="field">Contrôles passés<div class="expast">${past.slice(0, 8).map(e => `<button data-id="${e.id}"><span>${fmtDate(e.created)} · ${esc(e.title)}</span><b>${fmtNote(e.note)}/20</b></button>`).join('')}</div></div>` : ''}
+    <button class="btn primary big block" id="ex-go">✨ Préparer le sujet</button>` : `<p class="hint">Active l’IA dans les Paramètres pour préparer un nouveau sujet. Tes copies corrigées restent ici.</p>`}
+    ${past.length ? (() => { const row = e => `<button data-id="${e.id}"><span>${fmtDate(e.created)} · ${esc(e.title)}</span><b>${fmtNote(e.note)}/20</b></button>`;
+      return `<div class="field">Contrôles passés<div class="expast">${past.slice(0, 8).map(row).join('')}</div>${past.length > 8 ? `<details class="exmore"><summary>Voir les ${past.length - 8} plus anciens</summary><div class="expast">${past.slice(8).map(row).join('')}</div></details>` : ''}</div>`; })() : ''}
     <button class="btn ghost" data-close>Fermer</button>`, d => {
     $$('#ex-len button', d).forEach(b => b.onclick = () => { len = b.dataset.k; $$('#ex-len button', d).forEach(x => x.setAttribute('aria-pressed', x === b)); });
     $$('.exch input', d).forEach(i => i.onchange = () => i.checked ? sel.add(i.value) : sel.delete(i.value));
     $$('.expast button', d).forEach(b => b.onclick = () => { closeModal(); EXAM = byId(S.exams, b.dataset.id); go('/exam'); });
     const r = $('#ex-resume', d); if (r) r.onclick = () => { closeModal(); EXAM = draft; go('/exam'); };
-    $('#ex-go', d).onclick = async () => { if (!sel.size) return toast('Choisis au moins un chapitre'); const tp = [...sel]; closeModal(); if (await costOk('Préparer le contrôle ?', 'Préparer un sujet sur 20 (la correction sera demandée à part)', 1 + 0.3 * tp.reduce((n, i) => n + (byId(S.topics, i)?.photos || []).filter(p => p.tx).length, 0))) makeExam(id, tp, len); };
+    if (make) $('#ex-go', d).onclick = async () => { if (!sel.size) return toast('Choisis au moins un chapitre'); const tp = [...sel]; closeModal(); if (await costOk('Préparer le contrôle ?', 'Préparer un sujet sur 20 (la correction sera demandée à part)', 1 + 0.3 * tp.reduce((n, i) => n + (byId(S.topics, i)?.photos || []).filter(p => p.tx).length, 0))) makeExam(id, tp, len); };
   });
 };
 async function makeExam(sid, topicIds, len) {
