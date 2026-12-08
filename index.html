@@ -1171,12 +1171,38 @@ const byId = (arr, id) => arr.find(x => x.id === id);
 const yearsSorted = () => [...S.years].sort((a, b) => coll.compare(b.name, a.name));
 const subjectsOf = yid => S.subjects.filter(s => s.yearId === yid).sort((a, b) => coll.compare(a.name, b.name));
 // Chapitres d'une matière : s.chapters = [{id, name}] ; un sujet (leçon) peut y être rangé (t.chapterId).
-// Les sujets sans chapitre viennent d'abord, puis ceux de chaque chapitre, dans l'ordre des chapitres.
 const chaptersOf = sid => byId(S.subjects, sid)?.chapters || [];
 const chapIdx = t => { const i = chaptersOf(t.subjectId).findIndex(c => c.id === t.chapterId); return i < 0 ? -1 : i; };
 // Dans un groupe, l'ordre choisi par l'élève (t.order), sinon l'ordre de création
-const topicsOf = sid => S.topics.filter(t => t.subjectId === sid).sort((a, b) => chapIdx(a) - chapIdx(b) || (a.order ?? a.created) - (b.order ?? b.created) || a.created - b.created);
+const grpSort = (a, b) => (a.order ?? a.created) - (b.order ?? b.created) || a.created - b.created;
+// Plan de la matière : sujets hors chapitre et chapitres mêlés, dans l'ordre de création
+// (un sujet créé après un chapitre vient après lui). Si l'élève a déplacé un bloc,
+// chaque bloc porte sa place (pos) et cet ordre l'emporte.
+function subjectPlan(sid) {
+  const all = S.topics.filter(t => t.subjectId === sid), chs = chaptersOf(sid);
+  const loose = all.filter(t => chapIdx(t) < 0).sort(grpSort).map(t => ({t, at: t.created ?? 0, pos: t.pos}));
+  const cb = chs.map(c => ({c, at: c.created ?? Infinity, pos: c.pos, tops: all.filter(t => t.chapterId === c.id).sort(grpSort)}));
+  const isP = b => typeof b.pos === 'number';
+  // Un bloc sans place (ajouté depuis, importé…) se met à la suite, par date de création
+  if ([...loose, ...cb].some(isP)) return [...loose, ...cb].sort((a, b) => (isP(a) ? a.pos : 1e15 + a.at) - (isP(b) ? b.pos : 1e15 + b.at));
+  const out = []; let i = 0, j = 0;
+  while (i < loose.length || j < cb.length) out.push(j >= cb.length || (i < loose.length && loose[i].at <= cb[j].at) ? loose[i++] : cb[j++]);
+  return out;
+}
+const topicsOf = sid => subjectPlan(sid).flatMap(b => b.t ? [b.t] : b.tops);
 const topicsOfChapter = (sid, cid) => topicsOf(sid).filter(t => (chapIdx(t) < 0 ? '' : t.chapterId) === cid);
+// Place à donner à un nouveau bloc (fin de la matière), seulement si les blocs ont déjà une place
+const nextPos = (sid, not) => { const ps = subjectPlan(sid).filter(b => (b.t || b.c) !== not && typeof b.pos === 'number').map(b => b.pos); return ps.length ? Math.max(...ps) + 1 : undefined; };
+// Monter / descendre un bloc (sujet hors chapitre ou chapitre) dans la matière : tous les blocs reçoivent leur place
+function moveBlock(sid, obj, dir) {
+  const s = byId(S.subjects, sid), p = subjectPlan(sid), i = p.findIndex(b => (b.t || b.c) === obj), j = i + dir;
+  if (i < 0 || j < 0 || j >= p.length) return;
+  [p[i], p[j]] = [p[j], p[i]];
+  s.chapters = (s.chapters || []).map(c => ({...c}));
+  p.forEach((b, k) => { if (b.t) b.t.pos = k, b.t.order = k; else s.chapters.find(c => c.id === b.c.id).pos = k; });
+  s.chapters.sort((a, b) => a.pos - b.pos);
+  s.edited = Date.now(); save(); render();
+}
 const cardsOf = tid => S.cards.filter(c => c.topicId === tid).sort((a, b) => a.created - b.created);
 const topicIdsOfSubject = sid => topicsOf(sid).map(t => t.id);
 const topicIdsOfYear = yid => subjectsOf(yid).flatMap(s => topicIdsOfSubject(s.id));
@@ -1502,8 +1528,7 @@ function viewSubject(id) {
     ${gamesBox(id)}
     ${(AI.on && countSubject(id)) || examsOf(id).length ? (() => { const ex = examsOf(id), dr = ex.find(e => e.status === 'draft'), last = ex.find(e => e.status === 'done');
       return `<button class="exambtn" data-act="examSetup" data-id="${id}"><span class="ic">📝</span><span><b>Contrôle blanc</b><small>${dr ? 'Un contrôle est en cours : reprends-le' : last ? `Dernier : ${fmtNote(last.note)}/20 le ${fmtDate(last.created)}` : 'Un sujet sur 20 préparé et corrigé par ' + AI.name}</small></span>${I.next}</button>`; })() : ''}
-    ${(() => { const loose = topicsOfChapter(id, ''); return loose.length ? `<div class="list">${loose.map(topicRow).join('')}</div>` : ''; })()}
-    ${chaptersOf(id).map(c => { const ct = topicsOfChapter(id, c.id), n = ct.reduce((k, t) => k + countTopic(t.id), 0); return `<section class="chap">
+    ${subjectPlan(id).reduce((g, b) => { if (b.t && g.at(-1)?.l) g.at(-1).l.push(b.t); else g.push(b.t ? {l: [b.t]} : b); return g; }, []).map(b => { if (b.l) return `<div class="list">${b.l.map(topicRow).join('')}</div>`; const c = b.c, ct = b.tops, n = ct.reduce((k, t) => k + countTopic(t.id), 0); return `<section class="chap">
       <div class="chead"><h2>${esc(c.name)}<small>${plural(ct.length, 'leçon', 'leçons')} · ${plural(n, 'fiche', 'fiches')}</small></h2>
         ${n ? `<button class="play" data-act="mixChapter" data-id="${id}" data-c="${c.id}" aria-label="Réviser tout le chapitre ${esc(c.name)}">${I.mix}</button>` : ''}
         <button class="icon-btn" data-act="chapterMenu" data-id="${id}" data-c="${c.id}" aria-label="Options du chapitre">${I.more}</button></div>
@@ -1534,7 +1559,7 @@ function chapterForm(sid, ch) {
     const ok = () => {
       const name = $('#f-name', d).value.trim(); if (!name) return toast('Donne un nom au chapitre');
       s.chapters = (s.chapters || []).map(x => ({...x}));
-      if (ch) s.chapters.find(x => x.id === ch.id).name = name; else s.chapters.push({id: uid(), name, created: Date.now()});
+      if (ch) s.chapters.find(x => x.id === ch.id).name = name; else { const pos = nextPos(sid); s.chapters.push({id: uid(), name, created: Date.now(), ...(pos !== undefined ? {pos} : {})}); }
       s.edited = Date.now(); save(); closeModal(); render();
     };
     $('#f-ok', d).onclick = ok; $('#f-name', d).onkeydown = e => { if (e.key === 'Enter') ok(); };
@@ -1543,17 +1568,18 @@ function chapterForm(sid, ch) {
 }
 ACT.chapterMenu = ({id, c}) => {
   const s = byId(S.subjects, id), ch = chaptersOf(id).find(x => x.id === c); if (!ch) return;
-  const tops = topicsOfChapter(id, c), tids = tops.map(t => t.id), n = tids.reduce((k, t) => k + countTopic(t), 0), i = chaptersOf(id).indexOf(ch);
+  const tops = topicsOfChapter(id, c), tids = tops.map(t => t.id), n = tids.reduce((k, t) => k + countTopic(t), 0), plan = subjectPlan(id), pi = plan.findIndex(b => b.c === ch);
   const setChapters = list => { s.chapters = list; s.edited = Date.now(); save(); render(); };
   menu(ch.name, [
     {label: 'Renommer', icon: I.edit, run: () => chapterForm(id, ch)},
     ...(n ? [{label: 'Réviser tout le chapitre', icon: I.mix, run: () => openMix(tids)}, {label: 'Imprimer le chapitre', icon: I.print, run: () => openPrint(tids)}] : []),
     ...gamesOf(id, c).map(g => ({label: g.label, icon: g.icon + ' ', run: () => ACT[g.act]({id, k: g.k, c})})),
-    ...(i > 0 ? [{label: 'Monter', icon: '⬆️ ', run: () => { const l = [...s.chapters]; [l[i - 1], l[i]] = [l[i], l[i - 1]]; setChapters(l); }}] : []),
-    ...(i < s.chapters.length - 1 ? [{label: 'Descendre', icon: '⬇️ ', run: () => { const l = [...s.chapters]; [l[i + 1], l[i]] = [l[i], l[i + 1]]; setChapters(l); }}] : []),
+    ...(pi > 0 ? [{label: 'Monter', icon: '⬆️ ', run: () => moveBlock(id, ch, -1)}] : []),
+    ...(pi < plan.length - 1 ? [{label: 'Descendre', icon: '⬇️ ', run: () => moveBlock(id, ch, 1)}] : []),
     {label: 'Supprimer le chapitre (garder les leçons)', icon: I.trash, run: async () => {
       if (await confirmBox('Supprimer le chapitre « ' + ch.name + ' » ?', tops.length ? `Ses ${plural(tops.length, 'leçon', 'leçons')} et leurs fiches sont gardées, hors chapitre.` : 'Il ne contient aucune leçon.')) {
-        for (const t of tops) delete t.chapterId;
+        const cp = typeof ch.pos === 'number' ? ch.pos : null;
+        tops.forEach((t, k) => { delete t.chapterId; if (cp !== null) t.pos = cp + (k + 1) / (tops.length + 1); else delete t.pos; });
         setChapters(s.chapters.filter(x => x.id !== c)); toast('Chapitre supprimé');
       }
     }},
@@ -1579,6 +1605,7 @@ function topicForm(subjectId, t, chapterId) {
       if (t) t.name = name; else { t = {id: uid(), subjectId, name, created: Date.now()}; S.topics.push(t); }
       const prev = t.chapterId || '';
       if (cid) t.chapterId = cid; else delete t.chapterId;
+      if ((isNew || prev !== cid) && !cid) { const pos = nextPos(subjectId, t); delete t.pos; if (pos !== undefined) t.pos = pos; }
       if (isNew || prev !== cid) { const others = topicsOfChapter(subjectId, cid).filter(x => x !== t); t.order = others.length ? Math.max(...others.map((x, k) => x.order ?? k)) + 1 : 0; if (others.some(x => x.order === undefined)) others.forEach((x, k) => x.order = k), t.order = others.length; }
       save(); closeModal(); if (isNew) go('/t/' + t.id); else render();
     };
@@ -1588,6 +1615,7 @@ function topicForm(subjectId, t, chapterId) {
 }
 // Monter / descendre un sujet parmi ceux de son groupe (même chapitre, ou hors chapitre)
 function moveTopic(t, dir) {
+  if (chapIdx(t) < 0) return moveBlock(t.subjectId, t, dir);
   const grp = topicsOfChapter(t.subjectId, chapIdx(t) < 0 ? '' : t.chapterId), i = grp.indexOf(t), j = i + dir;
   if (j < 0 || j >= grp.length) return;
   [grp[i], grp[j]] = [grp[j], grp[i]];
@@ -1595,7 +1623,7 @@ function moveTopic(t, dir) {
   save(); render();
 }
 ACT.topicMenu = ({id}) => {
-  const t = byId(S.topics, id), grp = topicsOfChapter(t.subjectId, chapIdx(t) < 0 ? '' : t.chapterId), i = grp.indexOf(t);
+  const t = byId(S.topics, id), loose = chapIdx(t) < 0, grp = loose ? subjectPlan(t.subjectId).map(b => b.t || b.c) : topicsOfChapter(t.subjectId, t.chapterId), i = grp.indexOf(t);
   menu(t.name, [
     {label: chaptersOf(t.subjectId).length ? 'Renommer ou changer de chapitre' : 'Renommer', icon: I.edit, run: () => topicForm(t.subjectId, t)},
     ...(i > 0 ? [{label: 'Monter', icon: '⬆️ ', run: () => moveTopic(t, -1)}] : []),
