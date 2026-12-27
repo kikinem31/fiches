@@ -4640,7 +4640,7 @@ ACT.genCards = async ({id}) => {
     say(parts.length > 1 ? `Partie 1 / ${parts.length}` : 'Fiches…');
     // Les nouvelles fiches tiennent compte des fiches qui restent après le ménage, et ne refont pas celles qu'il retire
     const stay = cardsOf(id).filter(c => !tidy?.why[c.id]), have = stay.flatMap(c => tidy?.fix[c.id] || [c]), list = [], miss = [];
-    const gone = tidy ? tidy.cards.filter(c => tidy.why[c.id]).map(c => normTxt(c.q)) : [];
+    const out0 = tidy ? tidy.cards.filter(c => tidy.why[c.id] && !c.pic) : [], gone = out0.map(c => normTxt(c.q)), goneW = out0.map(c => dupWords(c.q + ' ' + c.a));
     // En langue, un mot déjà appris dans une autre leçon de la matière est aussi un doublon
     const lang = !!subjLang(s), others = lang ? topicsOf(s.id).filter(x => x.id !== id).flatMap(x => cardsOf(x.id)).filter(sortable).map(dupKey) : [];
     const olds = stay.filter(c => !c.fig && !c.pic).flatMap(c => tidy?.fix[c.id] || [c]).map(c => dupWords(c.q + ' ' + c.a));  // pour repérer les fiches proposées qui redisent une fiche existante
@@ -4653,7 +4653,7 @@ ACT.genCards = async ({id}) => {
       const note = !multi ? '' : `\n\nCe cours est long : tu reçois les pages ${P.pages[0]} à ${P.pages[P.pages.length - 1]} (partie ${i + 1} sur ${parts.length}). Fais les fiches utiles de ces pages, et aucune si elles n’apportent rien de plus que les questions déjà présentes ; les autres parties sont traitées à part.${P.obj ? ' La fiche objectifs du chapitre est jointe pour savoir ce qui est prioritaire : ne fais pas de fiche sur un point qu’elle cite si ces pages n’en parlent pas.' : ''}`
         + (last ? ' Pour missing : les questions déjà présentes viennent du reste du cours, un point qu’elles couvrent n’est pas manquant.' : ' missing : laisse la liste vide (elle sera faite avec la dernière partie).');
       const params = {model: AI.model.id, max_tokens: 32000, output_config: {effort: 'medium', format: {type: 'json_schema', schema: CARDS_SCHEMA}}, system: sysFor(CARDS_SYSTEM + kindRules(s, aim), lvl),
-        messages: [{role: 'user', content: `<cours>\n${P.text}\n</cours>\n\n${P.obj ? `<objectifs>\n${P.obj}\n</objectifs>\n\n` : ''}${aimText(aim)}${memo ? `<memo>\n${memo}\n</memo>\n\n` : ''}<questions_deja_presentes>\n${known}\n</questions_deja_presentes>\n\nMatière : ${s.name}\nNiveau : ${lvl || 'lycée'}\nSujet : ${t.name}${note}\n\nÉcris les fiches de ce cours.`}]};
+        messages: [{role: 'user', content: `<cours>\n${P.text}\n</cours>\n\n${P.obj ? `<objectifs>\n${P.obj}\n</objectifs>\n\n` : ''}${aimText(aim)}${memo ? `<memo>\n${memo}\n</memo>\n\n` : ''}<questions_deja_presentes>\n${known}\n</questions_deja_presentes>\n\n${out0.length ? `<fiches_retirees>\nJugées inutiles ou en double : ne les refais pas, même formulées autrement.\n${lines(out0)}\n</fiches_retirees>\n\n` : ''}Matière : ${s.name}\nNiveau : ${lvl || 'lycée'}\nSujet : ${t.name}${note}\n\nÉcris les fiches de ce cours.`}]};
       const r = await aiCall(params);
       if (r.stop_reason === 'refusal') throw Object.assign(new Error('refus'), {msg: AI.name + ' n’a pas pu préparer de fiches pour ce cours'});
       if (r.stop_reason === 'max_tokens') throw Object.assign(new Error('long'), {msg: 'Cours trop long : essaie avec moins de pages'});
@@ -4661,13 +4661,15 @@ ACT.genCards = async ({id}) => {
       const seen = new Set([...[...have, ...list].map(c => normTxt(c.q)), ...gone]);
       for (const c of out.cards || []) {
         const q = String(c.q || '').trim(), a = String(c.a || '').trim(); if (!q || !a || seen.has(normTxt(q))) continue; seen.add(normTxt(q));
-        const w = dupWords(q + ' ' + a), dup = isNear(olds, w, 0.6) || (lang && inSerie({q, a}, [...have, ...list].filter(c => !isMemo(c)))) || others.includes(dupKey({q, a})), task = isTask(q); olds.push(w);
+        const w = dupWords(q + ' ' + a), dup = isNear(olds, w, 0.6) || isNear(goneW, w, 0.75) || (lang && inSerie({q, a}, [...have, ...list].filter(c => !isMemo(c)))) || others.includes(dupKey({q, a})), task = isTask(q); olds.push(w);
         const goal = aim ? (aim.skills[c.goal - 1] ? c.goal : 0) : null;
         list.push({q, a, dup, task, goal, warn: realWarn(String(c.warn || '').trim()) ? String(c.warn).trim() : '', cite: cite(c)});
       }
       if (last || !multi) miss.push(...(out.missing || []).map(x => String(x).trim()).filter(Boolean).slice(0, 10));
     }
     if (cancelled()) return;
+    // Séries écrites à partir de deux parties du cours : la plus courte, contenue dans l'autre, est en double
+    if (lang) for (const c of list) if (!c.dup && inSerie(c, list.filter(x => !x.dup))) c.dup = true;
     // Relecture des nouvelles fiches : celles à retirer disparaissent, celles qui sont mal posées sont réécrites avant d'être montrées
     const fresh = list.filter(c => !c.dup && !c.task && c.goal !== 0).map((c, i) => ({...c, id: 'n' + i, c}));
     if (fresh.length) {
@@ -4734,7 +4736,7 @@ function showProposals(topicId, list, miss = [], nSch = 0, nOld = 0, nPic = 0, n
    jugées par l'IA, qui ne les voit pas (elle les retirait toutes) : l'appli retire seulement les logos et les doublons, et
    t.picsOff évite de les reproposer.
    TIDY_V : à augmenter quand les règles du ménage changent, pour qu'il repasse une fois sur les leçons déjà faites. */
-const TIDY_V = 4, tidySig = t => TIDY_V + '|' + aimSig(t);
+const TIDY_V = 5, tidySig = t => TIDY_V + '|' + aimSig(t);
 const sortable = c => !c.fig && !c.pic && !isMemo(c);
 // Question qui porte sur une consigne d'exercice (texte passé par normTxt : sans accents ni ponctuation)
 const TASK_OBJ = '(?:(?:el|la|los|las|the|le|les|l|den|die|das|cada|a|to|con|with|in|this|these|estas?|estos?|ces?|cette|chaque|siguientes?|following) )+(?:\\w+ )?(?:textos?|texte?s?|frases?|phrases?|sentences?|satze|preguntas?|questions?|fragen|palabras?|words?|mots?|tablas?|table|tableau|documentos?|documents?|dialogos?|dialogues?|audio|imagen|imagenes|images?|pictures?|huecos|gaps?|blanks?|trous|cuadro|ejercicios?|exercises?|respuestas?|answers?|columnas?|columns?|grille)\\b';
@@ -4758,6 +4760,15 @@ const serie = a => keyTxt(String(a).replace(/[,;\n/]/g, ' + ').replace(/\([^)]*\
 const inSerie = (c, others) => {
   if (!/^(comment (dit|s ecri|ecri)|conjugue|ecris)/.test(normTxt(c.q))) return false;
   const l = serie(c.a); return l.length > 0 && others.some(o => { if (o === c) return false; const m = serie(o.a); return m.length > 2 && m.length < 13 && m.length > l.length && l.every(x => m.includes(x)); });
+};
+// « Comment dit-on « le soleil » et « la fleur » en espagnol ? → el sol, la flor » : les mots qui ne sont plus dans aucune fiche une fois la liste coupée
+const lostWords = (c, fixed, others) => {
+  if (!/^comment dit[- ]on/i.test(c.q)) return [];
+  const w = [...c.q.matchAll(/«\s*([^»]+?)\s*»/g)].map(m => m[1]), a = c.a.trim().replace(/\.$/, '').split(/\s*[,;]\s*/);
+  const L = c.q.replace(/«[^»]*»/g, ' ').match(/\ben (\p{L}+)/u)?.[1];
+  if (!L || w.length < 2 || w.length !== a.length) return [];
+  const has = new Set([...fixed, ...others.filter(o => !isMemo(o))].flatMap(o => [keyTxt(o.a), ...serie(o.a)]));
+  return w.map((x, i) => ({q: `Comment dit-on « ${x} » en ${L} ?`, a: a[i]})).filter(x => !has.has(keyTxt(x.a)));
 };
 // Fiche la plus ressemblante parmi d'autres (réponse surtout), à signaler au relecteur
 const likeCard = (c, others) => {
@@ -4791,7 +4802,7 @@ function cardFlags(c, lang) {
   // deux mots interrogatifs, pas un simple complément en tête (« Dans un triangle isocèle, quelle droite… »)
   const ask = '(?:comment|quel(?:le)?s?|que|qu\\S+|quand|où|pourquoi|combien|qui|d.où|à quoi|en quoi|à quel(?:le)?s?|lesquel(?:le)?s|jusqu\\S+|donne|cite)';
   if (/\?.*\p{L}.*\?/u.test(q) || (!/différence|distingu/.test(q) && new RegExp(`(?:^|[ :])${ask} .*(?:,| et| puis) (?:${ask}|celles?|celui|ceux) `).test(q)) || /\? *(cite|donne|explique)(?! (un|une|des|deux) exemples?)/.test(q) || (/«»( \([^)]*\))?,? (et|puis|ou) «»/.test(q) && !/différence|distingu|entre «»/.test(q))) out.push('plusieurs questions');
-  if (/\b(d apres|selon) (le|ton|ce|votre) (cours|cahier|texte|document)\b|\b(le|ton) cours\b/.test(t)) out.push('parle du cours');
+  if (/\b(d apres|selon) (le|ton|ce|votre) (cours|cahier|texte|document)\b|\b(le|ton) cours\b|\bton cahier\b/.test(t)) out.push('parle du cours');
   if (/^comment\b.* : (quel|que |comment|complète|réponds)/.test(q) || /^comment dit[- ]on .*(plus précisément|pour dire que|que disent)/.test(q) || /^comment (dit|répond|demande|justifie)[^?]*\? *(quel|que|complète)/.test(q)) out.push('question embrouillée : dis-la simplement');
   if (/^(remets|mets (au|a la|en)|pose une question|transforme|associe|relie|complete) /.test(t)) out.push('exercice');
   if (lang && /^que (signifie|signifient|veut dire|veulent dire)\b/.test(t)) out.push('sens langue étudiée → français');
@@ -4800,7 +4811,7 @@ function cardFlags(c, lang) {
 }
 const SORT_SCHEMA = {type: 'object', additionalProperties: false, required: ['remove', 'fix'], properties: {
   remove: {type: 'array', items: {type: 'object', additionalProperties: false, required: ['n', 'why', 'same'], properties: {n: {type: 'integer'}, why: {type: 'string', enum: ['consigne', 'doublon', 'incomprehensible', 'detail']}, same: {type: 'integer'}}}},
-  fix: {type: 'array', items: {type: 'object', additionalProperties: false, required: ['n', 'q', 'a'], properties: {n: {type: 'integer'}, q: {type: 'string'}, a: {type: 'string'}}}}}};
+  fix: {type: 'array', items: {type: 'object', additionalProperties: false, required: ['n', 'cards'], properties: {n: {type: 'integer'}, cards: {type: 'array', items: {type: 'object', additionalProperties: false, required: ['q', 'a'], properties: {q: {type: 'string'}, a: {type: 'string'}}}}}}}}};
 const SORT_SYSTEM = `Tu relis les fiches de révision question / réponse d'un élève de lycée avant qu'il les apprenne, comme un professeur exigeant. Chaque fiche reviendra plusieurs fois sur son téléphone : retire celles qui lui font perdre son temps, répare celles qui sont mal écrites, laisse les autres.
 
 Commence par regrouper mentalement les fiches qui parlent de la même chose (les nombres, se présenter, un même verbe, une même notion…), déjà gardées comprises : les doublons ne se voient que côte à côte. Puis passe toutes les fiches une par une, sans en sauter, et pose-toi cinq questions :
@@ -4817,8 +4828,8 @@ remove : les fiches à retirer, avec leur numéro (n) et la raison (why) :
 - detail : contenu d'un texte qui n'était qu'un support, mesure d'un TP, anecdote, mot transparent, site web, date du jour, chose que personne ne demanderait au contrôle.
 same vaut 0 pour toute autre raison que doublon.
 
-fix : les fiches utiles mais mal écrites, avec la question (q) et la réponse (a) réécrites. À réparer : question ambiguë, à plusieurs réponses possibles, trop longue ou qui se lit de travers ; « d'après le cours », « quel exemple le cours donne-t-il » ; réponse contenue dans la question ; langue de la réponse non précisée ; faute ; réponse à côté de la question (« Elle a une amie » traduit par « Tengo una amiga »).
-Une fiche qui pose deux questions se coupe toujours : une entrée par question, avec le même n, sauf si une autre fiche couvre déjà l'une des deux. « Comment demande-t-on… et comment répondre… ? », « Que signifient X et Y ? » (deux mots sans lien) sont des questions doubles. Une courte série qui se récite d'un bloc (jours, conjugaison, étapes) n'en est pas une. Exemple : « Comment dit-on « mais » et « et » devant un mot commençant par i- ? » devient « Comment dit-on « mais » en espagnol ? » et « Que devient « y » (et) devant un mot qui commence par i- ? ».
+fix : les fiches utiles mais mal écrites, chacune avec son numéro (n) et la ou les fiches qui la remplacent (cards : question q, réponse a). Ne réécris pas une fiche déjà claire pour un détail de forme. À réparer : question ambiguë, à plusieurs réponses possibles, trop longue ou qui se lit de travers ; « d'après le cours », « quel exemple le cours donne-t-il » ; réponse contenue dans la question ; langue de la réponse non précisée ; faute ; réponse à côté de la question (« Elle a une amie » traduit par « Tengo una amiga »).
+Une fiche qui pose plusieurs questions se coupe toujours en autant de fiches dans cards, sans rien perdre : « Comment dit-on « le soleil », « la fleur » et « l'arbre » ? » donne trois fiches, pas seulement « le soleil ». N'en laisse une de côté que si une autre fiche de la liste la pose déjà. Chaque réponse ne garde que ce qui répond à sa question. « Comment demande-t-on… et comment répondre… ? », « Que signifient X et Y ? » (deux mots sans lien) sont des questions doubles. Une courte série qui se récite d'un bloc (jours, conjugaison, étapes) n'en est pas une. Exemple : « Comment dit-on « mais » et « et » devant un mot commençant par i- ? » devient « Comment dit-on « mais » en espagnol ? » et « Que devient « y » (et) devant un mot qui commence par i- ? ».
 N'utilise que ce que disent les fiches : n'ajoute aucune notion et ne change pas le sens. Seule exception : une conjugaison donnée par morceaux devient une seule fiche avec toutes les personnes, et les autres morceaux sont des doublons. Texte brut, sans HTML ni Markdown.
 
 Une fiche ne va que dans une seule liste ; une fiche correcte n'apparaît nulle part. Définitions, règles, formules, méthodes, dates, liens de cause et vocabulaire de la leçon se gardent. En cas de doute sur l'utilité, garde la fiche ; mais une question double, une réponse à côté ou un doublon ne sont pas des doutes, traite-les.
@@ -4850,9 +4861,12 @@ async function reviewCards(cards, {t, s, lvl, aim, say, cancelled, why, fix, kep
         why[c.id] = x.why;
       }
       for (const x of out.fix || []) {
-        const c = part[x.n - 1], q = String(x.q || '').trim(), a = String(x.a || '').trim();
-        if (c && q && a && !why[c.id] && (q !== c.q || a !== c.a)) (fix[c.id] ||= []).push({q, a});
+        const c = part[x.n - 1]; if (!c || why[c.id]) continue;
+        const l = (x.cards || []).map(f => ({q: String(f.q || '').trim(), a: String(f.a || '').trim()})).filter(f => f.q && f.a);
+        if (l.length > 1 || l[0] && (l[0].q !== c.q || l[0].a !== c.a)) (fix[c.id] ||= []).push(...l);
       }
+      // Aucun mot perdu quand une liste est coupée : ceux que la relecture a oubliés ont leur fiche
+      if (lang) for (const c of part) if (fix[c.id]) fix[c.id].push(...lostWords(c, fix[c.id], [...kept, ...cards.filter(x => x !== c && !why[x.id]).flatMap(x => fix[x.id] || [x])]));
       kept = [...kept, ...part.filter(c => !why[c.id]).flatMap(c => fix[c.id] || [c])];
     } catch (e) { console.warn('relecture', e); return false; }
   }
@@ -6956,6 +6970,9 @@ ACT.demo = () => {
    restées ouvertes voient qu'une version plus récente est en ligne (Upd lit ce numéro dans index.html, garder la forme « {v: N, »).
    Phrases courtes, pour l'élève : ce qui change pour lui, pas la technique. */
 const NEWS = [
+  {v: 30, d: '2026-12-27', list: [
+    ['✂️', 'Quand le ménage coupe une fiche qui demandait plusieurs mots, chaque mot garde sa fiche. Avant, seul le premier restait.'],
+    ['♻️', 'Les fiches retirées par le ménage ne reviennent plus sous une autre forme dans les nouvelles.']]},
   {v: 29, d: '2026-12-27', list: [
     ['🔄', 'L’appli se met à jour aussi depuis la page d’une matière ou d’une leçon, plus seulement depuis l’accueil.'],
     ['📝', 'Le ménage ne retire plus une fiche parce que son contenu est aussi dans le mémo, sauf si c’est exactement la même question.']]},
