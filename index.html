@@ -4375,7 +4375,7 @@ const KIND_RULES = {
 - Dans cet ordre : les phrases utiles pour faire ce que demande le but (se présenter, demander son chemin…), les mots de la leçon, les conjugaisons et règles des encadrés, puis les quelques faits de civilisation étudiés.
 - Du français vers la langue étudiée, en le précisant : « Comment dit-on « la plage » en {L} ? ». Une fiche par mot ou par phrase, avec l'article pour un nom (« le nom de famille » et « l'âge » : deux fiches) ; le masculin et le féminin d'un même mot vont ensemble. Pas de seconde fiche dans l'autre sens.
 - Demander et répondre font deux fiches : « Comment demande-t-on « Où habites-tu ? » » puis « Comment dit-on « J'habite en France » ». Une phrase type ne se répète pas avec un autre prénom, un autre âge, une autre ville ou une autre date : « J'habite à… » suffit, « Elle habite à Acapulco » est la même fiche. Écris-la à la première personne, sans les personnages du manuel.
-- Une conjugaison = une fiche avec toutes les personnes (« Conjugue « ser » au présent. »), même si le cahier la donne par morceaux. Une règle = une fiche avec un exemple. Les séries (jours, douze mois, couleurs, nombres par paquets de 5 ou 10) se récitent en une fiche, jamais aussi mot par mot : si « Écris les nombres de 16 à 20 » existe, « Comment s'écrit 17 ? » est un doublon. Les phrases à compléter restent aux exercices de l'appli.
+- Une conjugaison = une fiche avec toutes les personnes (« Conjugue « ser » au présent. »), même si le cahier la donne par morceaux. Une règle = une fiche avec un exemple. Les séries (jours, douze mois, couleurs, nombres par paquets de 5 ou 10) se récitent en une fiche, jamais aussi mot par mot : si « Écris les nombres de 16 à 20 » existe, « Comment s'écrit 17 ? » est un doublon. Une longue liste déjà gardée (les nombres de 0 à 31 dans le mémo) ne remplace pas ces fiches par paquets : elle est trop longue pour être récitée d'un coup, les paquets restent. Les phrases à compléter restent aux exercices de l'appli.
 - Laisse ce que raconte un texte, un dialogue ou un audio du manuel (« Quel âge a Nicolás ? »), la traduction des consignes, les mots transparents et les mots rares croisés une seule fois. Attention aux faux amis dans la question en français (en espagnol, « mascota » = « animal de compagnie », pas « mascotte »).
 - Respecte la typographie de la langue (en espagnol : ¿…? et ¡…!).`,
   langue_ancienne: `Langue ancienne (latin, grec). L'élève doit surtout comprendre et analyser.
@@ -4521,7 +4521,7 @@ Le nombre de fiches dépend du cours : il n'y a ni minimum ni maximum. Arrête-t
 - Autonome : compréhensible sans le cours, dès la première lecture. Elle nomme ce dont elle parle ; elle ne dit pas « le document », « le texte », « l'exercice », « le personnage », ni « d'après le cours » ou « quel exemple le cours donne-t-il ».
 - Un vrai effort de mémoire : la question ne contient pas la réponse et ne se répond pas par oui ou non.
 - Réponse courte : ce que l'élève doit dire pour avoir juste, en général un mot à deux phrases. Une explication utile peut suivre, courte aussi.
-- Simple et naturelle, comme un professeur la poserait à l'oral à un élève de ce niveau.
+- Simple et naturelle, comme un professeur la poserait à l'oral à un élève de ce niveau. « Comment dit-on… » est suivi du mot ou de la phrase à dire, rien d'autre : pas « Comment dit-on « la semaine » : quel est le jour entre jeudi et samedi ? ».
 </bonne_fiche>
 
 <choisir>
@@ -4733,7 +4733,7 @@ function showProposals(topicId, list, miss = [], nSch = 0, nOld = 0, nPic = 0, n
    jugées par l'IA, qui ne les voit pas (elle les retirait toutes) : l'appli retire seulement les logos et les doublons, et
    t.picsOff évite de les reproposer.
    TIDY_V : à augmenter quand les règles du ménage changent, pour qu'il repasse une fois sur les leçons déjà faites. */
-const TIDY_V = 3, tidySig = t => TIDY_V + '|' + aimSig(t);
+const TIDY_V = 4, tidySig = t => TIDY_V + '|' + aimSig(t);
 const sortable = c => !c.fig && !c.pic && !isMemo(c);
 // Question qui porte sur une consigne d'exercice (texte passé par normTxt : sans accents ni ponctuation)
 const TASK_OBJ = '(?:(?:el|la|los|las|the|le|les|l|den|die|das|cada|a|to|con|with|in|this|these|estas?|estos?|ces?|cette|chaque|siguientes?|following) )+(?:\\w+ )?(?:textos?|texte?s?|frases?|phrases?|sentences?|satze|preguntas?|questions?|fragen|palabras?|words?|mots?|tablas?|table|tableau|documentos?|documents?|dialogos?|dialogues?|audio|imagen|imagenes|images?|pictures?|huecos|gaps?|blanks?|trous|cuadro|ejercicios?|exercises?|respuestas?|answers?|columnas?|columns?|grille)\\b';
@@ -4756,7 +4756,7 @@ const SORT_WHY = [['consigne', '📋', 'Consignes d’exercices'], ['doublon', '
 const serie = a => keyTxt(String(a).replace(/[,;\n/]/g, ' + ').replace(/\([^)]*\)/g, ' ')).split('+').map(x => x.replace(/^\s*\d+ (?=\p{L})/u, '').trim()).filter(Boolean);
 const inSerie = (c, others) => {
   if (!/^(comment (dit|s ecri|ecri)|conjugue|ecris)/.test(normTxt(c.q))) return false;
-  const l = serie(c.a); return l.length > 0 && others.some(o => { if (o === c) return false; const m = serie(o.a); return m.length > 2 && m.length > l.length && l.every(x => m.includes(x)); });
+  const l = serie(c.a); return l.length > 0 && others.some(o => { if (o === c) return false; const m = serie(o.a); return m.length > 2 && m.length < 13 && m.length > l.length && l.every(x => m.includes(x)); });
 };
 // Fiche la plus ressemblante parmi d'autres (réponse surtout), à signaler au relecteur
 const likeCard = (c, others) => {
@@ -4780,15 +4780,18 @@ function sortLocal(cards, lang, memo = [], names) {
     const q = keyQ(c.q), a = keyTxt(c.a), o = by.get(unHyph(a) + '|' + q); if (!o || o === c || q === a) continue;
     if (!why[c.id] && !why[o.id]) why[/\b(signifie|veut dire|en français)\b/i.test(o.q) ? o.id : /\b(signifie|veut dire|en français)\b/i.test(c.q) || c.created > o.created ? c.id : o.id] = 'doublon';
   }
-  if (lang) { const l = cards.filter(c => !why[c.id]); for (const c of l) if (inSerie(c, l)) why[c.id] = 'doublon'; }
+  if (lang) { const l = cards.filter(c => !why[c.id]); for (const c of l) if (inSerie(c, [...l, ...memo])) why[c.id] = 'doublon'; }
   return why;
 }
 // Défauts repérables sans IA : signalés au relecteur en bout de ligne, c'est lui qui décide
 const cardLine = (c, max = 0) => { const a = c.a.replace(/\n/g, ' / '); return `${c.q.replace(/\n/g, ' ')} → ${max && a.length > max ? a.slice(0, max) + '…' : a}`; };
 function cardFlags(c, lang) {
   const q = c.q.replace(/«[^»]*»/g, '«»').toLowerCase(), t = normTxt(c.q), out = [];
-  if (/\?.*\p{L}.*\?/u.test(q) || /(,| et| puis) (comment|quel(le)?s?|que |quand|où|pourquoi|en quoi|à quoi|d'où|d’où|combien|donne|cite|à quel|sur quel)/.test(q) || /\? *(cite|donne|explique)(?! (un|une|des|deux) exemples?)/.test(q) || (/«»( \([^)]*\))?,? (et|puis|ou) «»/.test(q) && !/différence|distingu|entre «»/.test(q))) out.push('plusieurs questions');
-  if (/\b(d apres|selon) (le|ton|ce|votre) (cours|cahier|texte|document)\b|\ble cours\b/.test(t)) out.push('parle du cours');
+  // deux mots interrogatifs, pas un simple complément en tête (« Dans un triangle isocèle, quelle droite… »)
+  const ask = '(?:comment|quel(?:le)?s?|que|qu\\S+|quand|où|pourquoi|combien|qui|d.où|à quoi|en quoi|à quel(?:le)?s?|lesquel(?:le)?s|jusqu\\S+|donne|cite)';
+  if (/\?.*\p{L}.*\?/u.test(q) || (!/différence|distingu/.test(q) && new RegExp(`(?:^|[ :])${ask} .*(?:,| et| puis) (?:${ask}|celles?|celui|ceux) `).test(q)) || /\? *(cite|donne|explique)(?! (un|une|des|deux) exemples?)/.test(q) || (/«»( \([^)]*\))?,? (et|puis|ou) «»/.test(q) && !/différence|distingu|entre «»/.test(q))) out.push('plusieurs questions');
+  if (/\b(d apres|selon) (le|ton|ce|votre) (cours|cahier|texte|document)\b|\b(le|ton) cours\b/.test(t)) out.push('parle du cours');
+  if (/^comment\b.* : (quel|que |comment|complète|réponds)/.test(q) || /^comment dit[- ]on .*(plus précisément|pour dire que|que disent)/.test(q) || /^comment (dit|répond|demande|justifie)[^?]*\? *(quel|que|complète)/.test(q)) out.push('question embrouillée : dis-la simplement');
   if (/^(remets|mets (au|a la|en)|pose une question|transforme|associe|relie|complete) /.test(t)) out.push('exercice');
   if (lang && /^que (signifie|signifient|veut dire|veulent dire)\b/.test(t)) out.push('sens langue étudiée → français');
   if (lang && /^conjugue/.test(t) && c.a.split(/[,;\n]/).length < 5) out.push('conjugaison incomplète');
@@ -6951,6 +6954,9 @@ ACT.demo = () => {
    restées ouvertes voient qu'une version plus récente est en ligne (Upd lit ce numéro dans index.html, garder la forme « {v: N, »).
    Phrases courtes, pour l'élève : ce qui change pour lui, pas la technique. */
 const NEWS = [
+  {v: 29, d: '2026-12-27', list: [
+    ['🔄', 'L’appli se met à jour aussi depuis la page d’une matière ou d’une leçon, plus seulement depuis l’accueil.'],
+    ['🔢', 'Le ménage garde les fiches des nombres par paquets, même si la liste complète est dans le mémo.']]},
   {v: 28, d: '2026-12-27', list: [
     ['🎯', 'Le mémo, l’essentiel, les exercices, le contrôle blanc et les corrections s’adaptent eux aussi à la matière et au but de la leçon.'],
     ['🖼️', 'Le ménage ne retire plus les images à reconnaître. Celles qui ont disparu te sont reproposées dans « ✨ Depuis le cours ».']]},
@@ -6986,23 +6992,27 @@ ACT.news = async () => {
   if (v > VERSION) { ok.textContent = `Passer à la version ${v}`; ok.onclick = () => { ok.disabled = true; Upd.reload(); }; }
 };
 /* Une appli restée ouverte garde l'ancien code : au retour dans l'appli, on lit le numéro en ligne et on recharge,
-   seulement sur l'accueil et si rien n'est en cours. Sinon ce sera au prochain passage par l'accueil. */
+   seulement sur l'accueil, une année, une matière ou une leçon, et si rien n'est en cours (l'adresse est gardée : on revient
+   au même endroit). Une appli restée au premier plan regarde aussi en changeant de page, toutes les 5 minutes au plus. */
 const Upd = {
-  online: 0, last: Date.now(), hold: 0,
+  online: 0, last: Date.now(), hold: 0, adding: 0,
   async look() {
     try {
       const r = await fetch('./index.html?maj', {cache: 'no-cache'}); if (!r.ok) return 0;
       return this.online = +((await r.text()).match(/const NEWS = \[\s*\{v: (\d+),/) || [])[1] || 0;
     } catch (e) { return 0; }
   },
-  async check() {
+  async check(nav) {
     if (Date.now() - this.last > 60e3) { this.last = Date.now(); await this.look(); }
-    this.apply();
+    this.apply(nav);
   },
   get free() {
-    return /^#?\/?$/.test(location.hash) && mroot.hidden && !VW && !AI.running && !AI.busy.size && !Drive.busy && !ttsBusy() && Date.now() > this.hold;
+    return /^(#?\/?$|#\/[yst]\/)/.test(location.hash) && mroot.hidden && !VW && !AI.running && !AI.busy.size && !Drive.busy && !ttsBusy() && !this.adding && Date.now() > this.hold;
   },
-  apply() {
+  // nav : on vient de changer de page. Hors de l'accueil, c'est le seul moment sûr : au retour de l'appareil photo ou de la
+  // galerie, l'appli redevient visible sur la leçon et les photos choisies seraient perdues
+  apply(nav) {
+    if (!nav && !/^#?\/?$/.test(location.hash)) return;
     if (this.online <= VERSION || document.hidden || !this.free) return;
     // une seule tentative par version : si l'hébergeur renvoie encore l'ancienne page, on ne tourne pas en rond
     try { if (+sessionStorage.getItem(NEWS_KEY) >= this.online) return; sessionStorage.setItem(NEWS_KEY, this.online); } catch (e) { return; }
@@ -7012,8 +7022,9 @@ const Upd = {
 };
 // Choix d'un fichier ou connexion Google depuis l'accueil : l'appli passe en arrière-plan puis attend une réponse, on ne recharge pas
 for (const k of ['importPack', 'importPackY', 'driveNow']) { const f = ACT[k]; ACT[k] = (...a) => { Upd.hold = Date.now() + 10 * 60e3; return f(...a); }; }
+{ const f = addPhotos; addPhotos = async (...a) => { Upd.adding++; try { return await f(...a); } finally { Upd.adding--; } }; }  // photos en cours d'ajout
 document.addEventListener('visibilitychange', () => { if (!document.hidden) Upd.check(); });
-window.addEventListener('hashchange', () => Upd.apply());
+window.addEventListener('hashchange', () => { if (Date.now() - Upd.last > 5 * 60e3) Upd.check(true); else Upd.apply(true); });
 
 /* ---------- Démarrage ---------- */
 (async () => {
