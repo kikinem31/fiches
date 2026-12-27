@@ -459,6 +459,9 @@ button.week{border:0;background:none;color:inherit;padding:0;font:inherit;cursor
 .savep .sub p{margin:0}
 .savestat{margin:0;display:flex;flex-direction:column;gap:2px;background:var(--bg);border-radius:12px;padding:10px 12px}
 
+.news{display:flex;flex-direction:column;gap:8px}.news small{color:var(--muted);font-weight:700}
+.news ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px}
+.news li{display:flex;gap:10px;font-weight:600;line-height:1.4}.news li>span:first-child{flex:none}
 .aifeat{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px;font-weight:700;font-size:.92rem}
 
 .price summary{cursor:pointer;font-weight:800;color:var(--accent)}
@@ -6387,7 +6390,8 @@ function viewBackup() {
       <p class="hint">Mes Fiches est gratuite, sans pub et sans compte. Elle a été créée par un parent pour son enfant, puis partagée avec tout le monde. Tu peux l’aider à grandir :</p>
       <div class="row"><button class="btn" data-act="shareApp">📣 Partager l’appli</button><a class="btn" href="${CONTACT_URL || 'https://github.com/kikinem31/fiches/issues'}" target="_blank" rel="noopener">💡 Une idée ?</a></div>
       ${DON_URL ? `<a class="btn block" href="${DON_URL}" target="_blank" rel="noopener">💜 Soutenir le projet</a><p class="hint">Facultatif, et ça ne débloque rien : tout reste gratuit. Demande d’abord à un parent.</p>` : ''}
-      <p class="hint"><a href="decouvrir/">Présentation</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="mentions-legales.html">Mentions légales</a></p></div>
+      <p class="hint"><a href="decouvrir/">Présentation</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="mentions-legales.html">Mentions légales</a></p>
+      <p class="hint"><a href="#" data-act="news">Version ${VERSION} · Voir les nouveautés</a></p></div>
     ${trashPanel()}
     <div class="panel"><h2>Tout effacer</h2><p class="hint">Supprime toutes les années, matières et fiches de cet appareil.</p>
       <button class="btn bad" data-act="wipe">${I.trash}Tout effacer</button></div>
@@ -6903,11 +6907,79 @@ ACT.demo = () => {
   save(); go('/y/' + y.id); toast('Exemple ajouté : tu pourras le supprimer');
 };
 
+/* ---------- Nouveautés et version ----------
+   À CHAQUE changement visible : ajouter une entrée EN TÊTE de NEWS, avec v = numéro précédent + 1 (jamais réutilisé).
+   C'est la seule chose à faire : la fenêtre « Quoi de neuf ? » s'ouvre alors une fois sur chaque appareil, et les applis
+   restées ouvertes voient qu'une version plus récente est en ligne (Upd lit ce numéro dans index.html, garder la forme « {v: N, »).
+   Phrases courtes, pour l'élève : ce qui change pour lui, pas la technique. */
+const NEWS = [
+  {v: 27, d: '2026-12-27', list: [
+    ['🎉', 'Cette fenêtre s’ouvre après chaque mise à jour et te dit ce qui a changé.'],
+    ['🔄', 'L’appli se met à jour toute seule quand tu reviens sur l’accueil, même si elle était restée ouverte.'],
+    ['🔎', 'Le numéro de version est tout en bas du cadre « Mes Fiches », dans Paramètres.']]},
+  {v: 26, d: '2026-12-27', list: [
+    ['✨', 'Les fiches créées depuis le cours s’adaptent à la matière et au but de la leçon.'],
+    ['🧹', 'Quand tu ajoutes des pages de cours, l’appli te propose de retirer les doublons et les fiches inutiles en même temps que les nouvelles fiches.']]},
+  {v: 25, d: '2026-12-13', list: [
+    ['✏️', 'Exercices : de vrais exercices corrigés pas à pas, à écrire ou à dicter.'],
+    ['🗣️', 'Prononciation : écoute une phrase, répète-la et vois les mots à retravailler.']]},
+  {v: 24, d: '2026-12-08', list: [
+    ['☑️', 'Tu peux sélectionner plusieurs fiches et les supprimer d’un coup.']]}
+];
+const VERSION = NEWS[0].v, NEWS_KEY = 'mes-fiches-version';
+const newsHtml = list => list.map(n => `<div class="news"><b>Version ${n.v} <small>· ${fmtDate(n.d + 'T12:00')}</small></b><ul>${n.list.map(([ic, t]) => `<li><span>${ic}</span><span>${esc(t)}</span></li>`).join('')}</ul></div>`).join('');
+// À l'ouverture : les nouveautés pas encore vues sur cet appareil, une seule fois. Rien à la toute première utilisation.
+function showNews() {
+  let seen = 0; try { seen = +localStorage.getItem(NEWS_KEY) || 0; } catch (e) { return; }
+  if (seen >= VERSION || !mroot.hidden) return;
+  try { localStorage.setItem(NEWS_KEY, VERSION); } catch (e) { return; }  // sans mémoire, la fenêtre reviendrait à chaque fois
+  if (!seen) { if (!S.years.length && !S.cards.length) return; seen = 25; }  // appareil d'avant ce numéro
+  openModal(`<h2>🎉 Quoi de neuf ?</h2>${newsHtml(NEWS.filter(n => n.v > seen).slice(0, 4))}<button class="btn primary block" data-close>C’est compris</button>`);
+}
+// Paramètres › numéro de version : dit si c'est la dernière, et garde l'historique
+ACT.news = async () => {
+  openModal(`<h2>Version ${VERSION}</h2><p class="hint" id="nw-st" role="status" style="font-size:1rem">Vérification…</p>${newsHtml(NEWS)}<button class="btn primary block" id="nw-ok" data-close>Fermer</button>`);
+  const st = $('#nw-st'), ok = $('#nw-ok'), v = await Upd.look();
+  if (!st.isConnected) return;
+  st.textContent = !v ? 'Impossible de vérifier sans connexion.' : v > VERSION ? `La version ${v} est disponible.` : '✅ Tu as la dernière version.';
+  if (v > VERSION) { ok.textContent = `Passer à la version ${v}`; ok.onclick = () => { ok.disabled = true; Upd.reload(); }; }
+};
+/* Une appli restée ouverte garde l'ancien code : au retour dans l'appli, on lit le numéro en ligne et on recharge,
+   seulement sur l'accueil et si rien n'est en cours. Sinon ce sera au prochain passage par l'accueil. */
+const Upd = {
+  online: 0, last: Date.now(), hold: 0,
+  async look() {
+    try {
+      const r = await fetch('./index.html?maj', {cache: 'no-cache'}); if (!r.ok) return 0;
+      return this.online = +((await r.text()).match(/const NEWS = \[\s*\{v: (\d+),/) || [])[1] || 0;
+    } catch (e) { return 0; }
+  },
+  async check() {
+    if (Date.now() - this.last > 60e3) { this.last = Date.now(); await this.look(); }
+    this.apply();
+  },
+  get free() {
+    return /^#?\/?$/.test(location.hash) && mroot.hidden && !VW && !AI.running && !AI.busy.size && !Drive.busy && !ttsBusy() && Date.now() > this.hold;
+  },
+  apply() {
+    if (this.online <= VERSION || document.hidden || !this.free) return;
+    // une seule tentative par version : si l'hébergeur renvoie encore l'ancienne page, on ne tourne pas en rond
+    try { if (+sessionStorage.getItem(NEWS_KEY) >= this.online) return; sessionStorage.setItem(NEWS_KEY, this.online); } catch (e) { return; }
+    this.reload();
+  },
+  async reload() { await persist(); location.reload(); }
+};
+// Choix d'un fichier ou connexion Google depuis l'accueil : l'appli passe en arrière-plan puis attend une réponse, on ne recharge pas
+for (const k of ['importPack', 'importPackY', 'driveNow']) { const f = ACT[k]; ACT[k] = (...a) => { Upd.hold = Date.now() + 10 * 60e3; return f(...a); }; }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) Upd.check(); });
+window.addEventListener('hashchange', () => Upd.apply());
+
 /* ---------- Démarrage ---------- */
 (async () => {
   await loadState();
   if ((location.hash || '').startsWith('#/study')) location.hash = '/';
   render();
+  showNews();
   if (Drive.on) { Drive.loadLib()?.catch(() => {}); Drive.sync(true); }
   setTimeout(cleanPhotos, 3000);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
