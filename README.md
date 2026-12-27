@@ -20,3 +20,7 @@ Mise en place (une seule fois) : créer un identifiant OAuth sur https://console
 
 - Page de présentation à partager : https://kikinem31.github.io/fiches/decouvrir/ (aperçu des liens : `apercu.jpg`), affiche A4 avec QR code : `decouvrir/affiche.html`.
 - Lien de dons et formulaire de contact : constantes `DON_URL` et `CONTACT_URL`, dans `index.html` **et** `decouvrir/index.html` (dons : ko-fi.com/mesfiches ; contact : https://tally.so/r/aOY0ZX). Le lien de contact est aussi dans `confidentialite.html` et `mentions-legales.html` (liens `class="contact"`).
+
+## Version et nouveautés
+
+À chaque changement visible, ajouter une entrée en tête de `NEWS` dans `index.html` (numéro précédent + 1, date, phrases courtes pour l'élève). La fenêtre « Quoi de neuf ? » s'ouvre alors une fois sur chaque appareil, et les applis restées ouvertes se rechargent d'elles-mêmes au retour sur l'accueil. Le numéro est visible dans Paramètres, cadre « Mes Fiches ».
