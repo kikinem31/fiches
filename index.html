@@ -4763,6 +4763,11 @@ const likeCard = (c, others) => {
   const wa = dupWords(c.a), w = dupWords(keyQ(c.q) + ' ' + c.a);  // keyQ : sans « comment dit-on … en espagnol »
   return others.find(o => o !== c && !o.pic && (isNear([dupWords(o.a)], wa, 0.65) || isNear([dupWords(keyQ(o.q) + ' ' + o.a)], w, 0.5)));
 };
+// Fait déjà contenu dans une entrée plus longue du mémo (« Quel est le rôle du cœur ? » et « Rôle de l'appareil cardiovasculaire ») : toute la réponse et presque toute la question s'y trouvent
+const inMemo = (c, memo) => {
+  const a = dupWords(c.a), w = dupWords(keyQ(c.q) + ' ' + c.a); if (!a.size || w.size < 3) return;
+  return memo.find(o => { if (o === c || o.pic) return false; const m = dupWords(o.q + ' ' + o.a); let n = 0; for (const x of w) if (m.has(x)) n++; return m.size > w.size && n / w.size >= 0.75 && [...a].every(x => m.has(x)); });
+};
 function sortLocal(cards, lang, memo = [], names) {
   const long = new Set(memo.map(c => keyTxt(c.a)).filter(a => a.length > 20));  // même longue réponse qu'une entrée du mémo (conjugaison, règle)
   const why = {}, by = new Map(), work = c => (c.stats?.ok || 0) + (c.stats?.ko || 0);
@@ -4829,7 +4834,9 @@ const SORT_BATCH = 120;
    Sert au ménage des anciennes fiches et à la relecture des nouvelles. kept : fiches déjà gardées, pour les doublons.
    Si l'IA échoue en route, on garde ce qui est déjà repéré (renvoie false). */
 async function reviewCards(cards, {t, s, lvl, aim, say, cancelled, why, fix, kept = [], again = false}) {
-  const parts = [], lang = !!subjLang(s), flags = c => { const o = likeCard(c, [...kept, ...cards.slice(0, cards.indexOf(c)).filter(x => !why[x.id])]); return [...cardFlags(c, lang), ...(o ? [`ressemble à « ${cardLine(o, 80)} »`] : [])]; }, line = c => { const f = flags(c); return cardLine(c) + (f.length ? ` [à vérifier : ${f.join(', ')}]` : ''); };
+  const parts = [], lang = !!subjLang(s), flags = c => { const o = likeCard(c, [...kept, ...cards.slice(0, cards.indexOf(c)).filter(x => !why[x.id])]); return [...cardFlags(c, lang), ...(o ? [`ressemble à « ${cardLine(o, 80)} »`] : [])]; },
+    // Déjà dans le mémo : simple indice du premier passage, un fait essentiel mérite parfois sa propre fiche
+    line = c => { const f = flags(c), m = !again && !f.some(x => x.startsWith('ressemble')) && inMemo(c, kept.filter(isMemo)); if (m) f.push(`déjà dans « ${cardLine(m, 120)} » : à garder seulement si ce fait mérite d'être su seul`); return cardLine(c) + (f.length ? ` [à vérifier : ${f.join(', ')}]` : ''); };
   for (let i = 0; i < cards.length; i += SORT_BATCH) parts.push(cards.slice(i, i + SORT_BATCH));
   const but = aimText(aim) || (t.essentiel?.summary ? `<but_du_cours>\n${t.essentiel.summary}\n</but_du_cours>\n\n` : '');
   for (const [k, part] of parts.entries()) {
