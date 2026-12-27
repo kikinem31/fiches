@@ -4640,7 +4640,8 @@ ACT.genCards = async ({id}) => {
     say(parts.length > 1 ? `Partie 1 / ${parts.length}` : 'Fiches…');
     // Les nouvelles fiches tiennent compte des fiches qui restent après le ménage, et ne refont pas celles qu'il retire
     const stay = cardsOf(id).filter(c => !tidy?.why[c.id]), have = stay.flatMap(c => tidy?.fix[c.id] || [c]), list = [], miss = [];
-    const out0 = tidy ? tidy.cards.filter(c => tidy.why[c.id] && !c.pic) : [], gone = out0.map(c => normTxt(c.q)), goneW = out0.map(c => dupWords(c.q + ' ' + c.a));
+    const out0 = [...(t.gone || []), ...(tidy ? tidy.cards.filter(c => tidy.why[c.id] && !c.pic) : [])],  // t.gone : déjà retirées ou refusées une autre fois
+      upd = have.filter(c => !c.fig && !c.pic && !isMemo(c)).length >= 15, gone = out0.map(c => normTxt(c.q)), goneW = out0.map(c => dupWords(c.q + ' ' + c.a));
     // En langue, un mot déjà appris dans une autre leçon de la matière est aussi un doublon
     const lang = !!subjLang(s), others = lang ? topicsOf(s.id).filter(x => x.id !== id).flatMap(x => cardsOf(x.id)).filter(sortable).map(dupKey) : [];
     const olds = stay.filter(c => !c.fig && !c.pic).flatMap(c => tidy?.fix[c.id] || [c]).map(c => dupWords(c.q + ' ' + c.a));  // pour repérer les fiches proposées qui redisent une fiche existante
@@ -4653,7 +4654,7 @@ ACT.genCards = async ({id}) => {
       const note = !multi ? '' : `\n\nCe cours est long : tu reçois les pages ${P.pages[0]} à ${P.pages[P.pages.length - 1]} (partie ${i + 1} sur ${parts.length}). Fais les fiches utiles de ces pages, et aucune si elles n’apportent rien de plus que les questions déjà présentes ; les autres parties sont traitées à part.${P.obj ? ' La fiche objectifs du chapitre est jointe pour savoir ce qui est prioritaire : ne fais pas de fiche sur un point qu’elle cite si ces pages n’en parlent pas.' : ''}`
         + (last ? ' Pour missing : les questions déjà présentes viennent du reste du cours, un point qu’elles couvrent n’est pas manquant.' : ' missing : laisse la liste vide (elle sera faite avec la dernière partie).');
       const params = {model: AI.model.id, max_tokens: 32000, output_config: {effort: 'medium', format: {type: 'json_schema', schema: CARDS_SCHEMA}}, system: sysFor(CARDS_SYSTEM + kindRules(s, aim), lvl),
-        messages: [{role: 'user', content: `<cours>\n${P.text}\n</cours>\n\n${P.obj ? `<objectifs>\n${P.obj}\n</objectifs>\n\n` : ''}${aimText(aim)}${memo ? `<memo>\n${memo}\n</memo>\n\n` : ''}<questions_deja_presentes>\n${known}\n</questions_deja_presentes>\n\n${out0.length ? `<fiches_retirees>\nJugées inutiles ou en double : ne les refais pas, même formulées autrement.\n${lines(out0)}\n</fiches_retirees>\n\n` : ''}Matière : ${s.name}\nNiveau : ${lvl || 'lycée'}\nSujet : ${t.name}${note}\n\nÉcris les fiches de ce cours.`}]};
+        messages: [{role: 'user', content: `<cours>\n${P.text}\n</cours>\n\n${P.obj ? `<objectifs>\n${P.obj}\n</objectifs>\n\n` : ''}${aimText(aim)}${memo ? `<memo>\n${memo}\n</memo>\n\n` : ''}<questions_deja_presentes>\n${known}\n</questions_deja_presentes>\n\n${out0.length ? `<fiches_retirees>\nJugées inutiles ou en double : ne les refais pas, même formulées autrement.\n${lines(out0)}\n</fiches_retirees>\n\n` : ''}Matière : ${s.name}\nNiveau : ${lvl || 'lycée'}\nSujet : ${t.name}${note}${upd ? `\n\nCe cours a déjà été mis en fiches : c'est une mise à jour. Compare le cours aux questions déjà présentes et n'ajoute que ce qui manque vraiment : une notion, une règle, un fait ou un mot de la leçon qu'aucune fiche n'apprend encore. Pas de nouvelle variante d'une fiche présente (autre personne, autre exemple, autre nombre, autre tournure). Ne rien ajouter est une réponse normale.` : ''}\n\nÉcris les fiches ${upd ? 'qui manquent' : 'de ce cours'}.`}]};
       const r = await aiCall(params);
       if (r.stop_reason === 'refusal') throw Object.assign(new Error('refus'), {msg: AI.name + ' n’a pas pu préparer de fiches pour ce cours'});
       if (r.stop_reason === 'max_tokens') throw Object.assign(new Error('long'), {msg: 'Cours trop long : essaie avec moins de pages'});
@@ -4674,16 +4675,21 @@ ACT.genCards = async ({id}) => {
     const fresh = list.filter(c => !c.dup && !c.task && c.goal !== 0).map((c, i) => ({...c, id: 'n' + i, c}));
     if (fresh.length) {
       const why = {}, fix = {};
-      await reviewCards(fresh, {t, s, lvl, aim, say: x => say('Je relis les nouvelles fiches' + x), cancelled, why, fix, kept: stay.filter(c => !c.fig && !c.pic).flatMap(c => tidy?.fix[c.id] || [c])});
+      await reviewCards(fresh, {t, s, lvl, aim, say: x => say('Je relis les nouvelles fiches' + x), cancelled, why, fix, added: upd, kept: stay.filter(c => !c.fig && !c.pic).flatMap(c => tidy?.fix[c.id] || [c])});
       if (cancelled()) return;
       // Sécurité : une relecture qui retire presque tout s'est trompée, on ne la suit pas
-      const ok = Object.keys(why).length <= fresh.length * 0.6;
+      const ok = upd || Object.keys(why).length <= fresh.length * 0.6;
       for (const f of fresh) {
         const i = list.indexOf(f.c);
         if (ok && why[f.id]) list.splice(i, 1);
         else if (fix[f.id]) list.splice(i, 1, ...fix[f.id].map(x => ({...f.c, ...x})));
       }
+      // Une fiche réécrite peut redevenir une fiche existante ou retirée ; une question restée embrouillée n'est pas proposée
+      const known = new Set([...have.map(c => normTxt(c.q)), ...gone]);
+      for (const c of [...list]) if (!c.dup && !c.task) { const k = normTxt(c.q); if (known.has(k) || cardFlags(c, lang).some(x => x.startsWith('question embrouillée'))) list.splice(list.indexOf(c), 1); known.add(k); }
     }
+    // Mise à jour : les fiches qui seraient décochées d'office (déjà présentes, retirées, hors du but) ne sont pas montrées
+    if (upd) for (const c of [...list]) if (c.dup || c.task || c.goal === 0) list.splice(list.indexOf(c), 1);
     const nSch = (h => schemaList(t).filter(x => !h.has(schemaKey({topicId: id, a: x.l.answer, fig: x.fig}))).length)(new Set(cardsOf(id).filter(c => c.fig).map(schemaKey)));
     const nPic = newPics(t).length;
     if (!list.length && !nSch && !nPic && !tidy?.n && !tidy?.nf) { if (tidy?.done) { t.tidy = tidySig(t); save(); } closeModal(); return toast('Aucune nouvelle fiche : ce cours est déjà entièrement en fiches'); }
@@ -4714,7 +4720,7 @@ function showProposals(topicId, list, miss = [], nSch = 0, nOld = 0, nPic = 0, n
       const tr = clean ? applyTidy(d, tidy) : {nd: 0, nf: 0}, tp = byId(S.topics, topicId);
       if (tp && (!tidy || tidy.done)) tp.tidy = tidySig(tp);
       $$('.prop[data-i]', d).forEach(row => {
-        if (!row.querySelector('input').checked) return;
+        if (!row.querySelector('input').checked) { const x = list[+row.dataset.i]; if (x && tp) addGone(x, tp); return; }
         const q = row.querySelector('.pq').textContent.trim(), a = row.querySelector('.pa').textContent.trim();
         const w = list[+row.dataset.i]?.warn, ci = list[+row.dataset.i]?.cite;
         if (q && a) S.cards.push({id: uid(), topicId, q, a, created: now + n++, stats: {ok: 0, ko: 0}, ...(w ? {warn: w} : {}), ...(ci ? {cite: ci} : {})});
@@ -4734,9 +4740,9 @@ function showProposals(topicId, list, miss = [], nSch = 0, nOld = 0, nPic = 0, n
    Mémo et schémas ne sont pas retirés. Le mémo sert de référence à toute la matière : une fiche sur un seul fait d'une entrée
    n'est pas un doublon ; seule l'est celle qui pose la même question, car les entrées sont aussi posées dans la leçon. Les images ne sont pas
    jugées par l'IA, qui ne les voit pas (elle les retirait toutes) : l'appli retire seulement les logos et les doublons, et
-   t.picsOff évite de les reproposer.
+   t.picsOff évite de les reproposer. t.gone garde de même les fiches retirées ou refusées {q, a}, pour ne pas les recréer.
    TIDY_V : à augmenter quand les règles du ménage changent, pour qu'il repasse une fois sur les leçons déjà faites. */
-const TIDY_V = 5, tidySig = t => TIDY_V + '|' + aimSig(t);
+const TIDY_V = 6, tidySig = t => TIDY_V + '|' + aimSig(t);
 const sortable = c => !c.fig && !c.pic && !isMemo(c);
 // Question qui porte sur une consigne d'exercice (texte passé par normTxt : sans accents ni ponctuation)
 const TASK_OBJ = '(?:(?:el|la|los|las|the|le|les|l|den|die|das|cada|a|to|con|with|in|this|these|estas?|estos?|ces?|cette|chaque|siguientes?|following) )+(?:\\w+ )?(?:textos?|texte?s?|frases?|phrases?|sentences?|satze|preguntas?|questions?|fragen|palabras?|words?|mots?|tablas?|table|tableau|documentos?|documents?|dialogos?|dialogues?|audio|imagen|imagenes|images?|pictures?|huecos|gaps?|blanks?|trous|cuadro|ejercicios?|exercises?|respuestas?|answers?|columnas?|columns?|grille)\\b';
@@ -4769,6 +4775,13 @@ const lostWords = (c, fixed, others) => {
   if (!L || w.length < 2 || w.length !== a.length) return [];
   const has = new Set([...fixed, ...others.filter(o => !isMemo(o))].flatMap(o => [keyTxt(o.a), ...serie(o.a)]));
   return w.map((x, i) => ({q: `Comment dit-on « ${x} » en ${L} ?`, a: a[i]})).filter(x => !has.has(keyTxt(x.a)));
+};
+// « el alumno, la alumna » : deux formes d'un même mot, qui restent ensemble
+const sameWord = c => { const l = keyTxt(c.a.replace(/[,;]/g, ' + ')).split('+').map(x => x.trim().split(' ').pop()); return l.length === 2 && l[0].slice(0, 3) === l[1].slice(0, 3); };
+// Fait contenu dans une entrée du mémo : toute la réponse et presque toute la question s'y trouvent
+const inMemo = (c, kept) => {
+  const a = [...dupWords(c.a)], w = [...dupWords(keyQ(c.q) + ' ' + c.a)]; if (!a.length) return false;
+  return kept.some(o => { if (!isMemo(o)) return false; const m = dupWords(o.q + ' ' + o.a); return m.size > w.length + 2 && a.every(x => m.has(x)) && w.filter(x => m.has(x)).length / w.length >= 0.7; });
 };
 // Fiche la plus ressemblante parmi d'autres (réponse surtout), à signaler au relecteur
 const likeCard = (c, others) => {
@@ -4840,7 +4853,7 @@ const SORT_BATCH = 120;
 /* Relecture par l'IA de fiches [{id, q, a}], par paquets : remplit why {id: raison} et fix {id: [{q, a}…]}.
    Sert au ménage des anciennes fiches et à la relecture des nouvelles. kept : fiches déjà gardées, pour les doublons.
    Si l'IA échoue en route, on garde ce qui est déjà repéré (renvoie false). */
-async function reviewCards(cards, {t, s, lvl, aim, say, cancelled, why, fix, kept = [], again = false}) {
+async function reviewCards(cards, {t, s, lvl, aim, say, cancelled, why, fix, kept = [], again = false, added = false}) {
   const parts = [], lang = !!subjLang(s), flags = c => { const o = likeCard(c, [...kept, ...cards.slice(0, cards.indexOf(c)).filter(x => !why[x.id])]); return [...cardFlags(c, lang), ...(o ? [`ressemble à « ${cardLine(o, 80)} »`] : [])]; }, line = c => { const f = flags(c); return cardLine(c) + (f.length ? ` [à vérifier : ${f.join(', ')}]` : ''); };
   for (let i = 0; i < cards.length; i += SORT_BATCH) parts.push(cards.slice(i, i + SORT_BATCH));
   const block = (tag, l) => l.length ? `<${tag}>\n${l.map(c => '- ' + cardLine(c)).join('\n')}\n</${tag}>\n\n` : '';
@@ -4850,7 +4863,7 @@ async function reviewCards(cards, {t, s, lvl, aim, say, cancelled, why, fix, kep
     say(parts.length > 1 ? ` : ${k + 1} / ${parts.length}` : '…');
     try {
       const r = await aiCall({model: AI.model.id, max_tokens: 24000, output_config: {effort: 'medium', format: {type: 'json_schema', schema: SORT_SCHEMA}}, system: sysFor(SORT_SYSTEM + kindRules(s, aim), lvl),
-        messages: [{role: 'user', content: `${block('memo', kept.filter(isMemo))}${block('deja_gardees', kept.filter(c => !isMemo(c)))}<fiches>\n${part.map((c, i) => `${i + 1}. ${line(c)}`).join('\n')}\n</fiches>\n\n${but}Matière : ${s.name}\nLeçon : ${t.name}\n\n${again ? 'Une première relecture a laissé ces fiches telles quelles alors qu\'elles semblent avoir le défaut indiqué en bout de ligne. Décide pour chacune : répare-la, retire-la, ou laisse-la seulement si le repérage se trompe.' : 'Relis les fiches numérotées.'}`}]});
+        messages: [{role: 'user', content: `${block('memo', kept.filter(isMemo))}${block('deja_gardees', kept.filter(c => !isMemo(c)))}<fiches>\n${part.map((c, i) => `${i + 1}. ${line(c)}`).join('\n')}\n</fiches>\n\n${but}Matière : ${s.name}\nLeçon : ${t.name}\n\n${again ? 'Une première relecture a laissé ces fiches telles quelles alors qu\'elles semblent avoir le défaut indiqué en bout de ligne. Décide pour chacune : répare-la, retire-la, ou laisse-la seulement si le repérage se trompe.' : 'Relis les fiches numérotées.'}${added ? ' Elles viennent d\'être écrites pour compléter les fiches déjà gardées : retire comme doublon celles qui n\'apprennent rien de nouveau par rapport à elles (même phrase à une autre personne, avec un autre nom, un autre nombre ou un autre exemple).' : ''}`}]});
       if (r.stop_reason === 'refusal' || r.stop_reason === 'max_tokens') throw new Error(r.stop_reason);
       const out = JSON.parse(r.content.filter(b => b.type === 'text').map(b => b.text).join(''));
       const same = new Map();
@@ -4858,6 +4871,8 @@ async function reviewCards(cards, {t, s, lvl, aim, say, cancelled, why, fix, kep
         const c = part[x.n - 1]; if (!c || !SORT_WHY.some(w => w[0] === x.why)) continue;
         // Deux fiches données comme doublons l'une de l'autre : on en garde une
         if (x.why === 'doublon' && x.same) { let k = x.same; const been = new Set(); while (k && k !== x.n && !been.has(k)) { been.add(k); k = same.get(k); } if (k === x.n) continue; same.set(x.n, x.same); }
+        // Un fait du mémo n'est pas un doublon : on ne suit pas l'IA si seule une entrée plus longue du mémo le contient
+        if (x.why === 'doublon' && !x.same && !likeCard(c, kept) && inMemo(c, kept)) continue;
         why[c.id] = x.why;
       }
       for (const x of out.fix || []) {
@@ -4873,6 +4888,8 @@ async function reviewCards(cards, {t, s, lvl, aim, say, cancelled, why, fix, kep
   // Second regard, une seule fois, sur les fiches dont le défaut repéré est resté
   const left = again ? [] : cards.filter(c => !why[c.id] && !fix[c.id] && flags(c).length);
   if (left.length) await reviewCards(left, {t, s, lvl, aim, say: () => say(' : dernière vérification'), cancelled, why, fix, kept: kept.filter(c => !left.includes(c)), again: true});
+  // Listes de mots que la relecture a laissées entières : une fiche par mot (sauf masculin et féminin d'un même mot)
+  if (lang && !again) for (const c of cards) if (!why[c.id] && !fix[c.id] && !sameWord(c)) { const l = lostWords(c, [], cards.filter(x => x !== c && !why[x.id]).flatMap(x => fix[x.id] || [x])); if (l.length) fix[c.id] = l; }
   return true;
 }
 // Ménage d'une leçon : {cards, why, fix, done, n, nf}
@@ -4889,12 +4906,13 @@ function tidyBox({cards, why, fix, n, nf}) {
     <p class="hint">Décoche ce que tu veux garder comme avant. Les fiches retirées restent ${TRASH_DAYS} jours dans la corbeille.</p>
     <div class="props">${SORT_WHY.map(([k, ic, name]) => part(ic + ' ' + name, cards.filter(c => why[c.id] === k), 'del')).join('')}${part('✍️ Questions réécrites', cards.filter(c => fix[c.id]), 'fix')}</div></details>`;
 }
+const addGone = (c, t = byId(S.topics, c.topicId)) => { if (t) t.gone = [...(t.gone || []).filter(x => x.q !== c.q), {q: c.q.slice(0, 300), a: c.a.slice(0, 300)}].slice(-300); };
 function applyTidy(d, {fix}) {
   const del = new Set(); let nf = 0;
   for (const b of $$('[data-t]', d)) {
     const c = byId(S.cards, b.dataset.id); if (!c) continue;
     if (!b.checked) c.keep = 1;
-    else if (b.dataset.t === 'del') { del.add(c.id); const t = c.pic && byId(S.topics, c.topicId); if (t) t.picsOff = [...new Set([...(t.picsOff || []), picName(c, picNames(t))])].slice(-300); }
+    else if (b.dataset.t === 'del') { del.add(c.id); if (!c.pic) addGone(c); const t = c.pic && byId(S.topics, c.topicId); if (t) t.picsOff = [...new Set([...(t.picsOff || []), picName(c, picNames(t))])].slice(-300); }
     else {
       // Fiche coupée en deux : la première garde l'historique, les suivantes sont nouvelles, juste après elle
       nf++; Object.assign(c, fix[c.id][0]);
@@ -6970,6 +6988,9 @@ ACT.demo = () => {
    restées ouvertes voient qu'une version plus récente est en ligne (Upd lit ce numéro dans index.html, garder la forme « {v: N, »).
    Phrases courtes, pour l'élève : ce qui change pour lui, pas la technique. */
 const NEWS = [
+  {v: 31, d: '2026-12-27', list: [
+    ['✨', 'Relancer « Depuis le cours » n’ajoute plus que ce qui manque vraiment. Les fiches retirées ou décochées ne reviennent plus.'],
+    ['✂️', 'Une fiche qui demande plusieurs mots à la fois est toujours coupée en une fiche par mot.']]},
   {v: 30, d: '2026-12-27', list: [
     ['✂️', 'Quand le ménage coupe une fiche qui demandait plusieurs mots, chaque mot garde sa fiche. Avant, seul le premier restait.'],
     ['♻️', 'Les fiches retirées par le ménage ne reviennent plus sous une autre forme dans les nouvelles.']]},
