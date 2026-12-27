@@ -4528,7 +4528,7 @@ Le nombre de fiches dépend du cours : il n'y a ni minimum ni maximum. Arrête-t
 À garder : ce qui est défini, encadré, souligné ou répété dans la leçon ; le bilan ; ce que cite la fiche objectifs ou « ce qu'il faut savoir » ; ce qui sert dans plusieurs exercices.
 À laisser : consignes et énoncés d'exercices, réponses à un item, contenu d'un texte ou d'un document qui ne sert que de support, mesures d'un TP, grilles d'évaluation, sites web, titres, dates du jour, numéros de page, organisation du cahier, information que le cours donne comme incomplète ou incertaine.
 D'un exercice, retiens seulement la règle, la méthode, le mot ou le fait qu'il apprend et que la leçon ne donne pas déjà, et écris une vraie question dessus.
-Une même notion n'a qu'une fiche, dans toute la liste et avec les questions déjà présentes, même formulée autrement (« Définis : tissu » et « Qu'est-ce qu'un tissu ? » sont la même fiche). Compare les réponses, pas seulement les questions : même réponse, ou réponse déjà contenue dans une autre, c'est la même fiche. Une seconde fiche dans l'autre sens (définition → mot, rôle → nom) ne se justifie que si le contrôle peut demander les deux.
+Une même notion n'a qu'une fiche, dans toute la liste et avec les questions déjà présentes, même formulée autrement (« Définis : tissu » et « Qu'est-ce qu'un tissu ? » sont la même fiche). Compare les réponses, pas seulement les questions : même réponse, ou réponse déjà contenue dans une autre, c'est la même fiche. Exception : les entrées de <memo> sont des références plus longues. Ne refais pas leur question entière, mais un fait important qu'elles contiennent peut avoir sa propre fiche. Une seconde fiche dans l'autre sens (définition → mot, rôle → nom) ne se justifie que si le contrôle peut demander les deux.
 Deux fiches ne se contredisent jamais. Si deux pages se contredisent, suis la leçon plutôt que le document, et le bilan du professeur plutôt que les notes.
 Avant de rendre une fiche, relis la question puis la réponse à la suite : la réponse doit répondre exactement à ce qui est demandé (« Pourquoi » attend une cause ; « Elle a… » ne se traduit pas par « Tengo… »).
 </choisir>
@@ -4649,11 +4649,11 @@ ACT.genCards = async ({id}) => {
       if (cancelled()) return;
       const el = parts.length > 1 && $('#gc-part'); if (el) el.textContent = `Partie ${i + 1} / ${parts.length}${list.length ? ' · ' + plural(list.length, 'fiche', 'fiches') + ' déjà prêtes' : ''}`;
       const P = parts[i], last = i === parts.length - 1, multi = parts.length > 1;
-      const known = [...have, ...list].map(c => '- ' + cardLine(c, 160)).join('\n') || '(aucune)';
+      const lines = l => l.map(c => '- ' + cardLine(c, 160)).join('\n'), memo = lines(have.filter(isMemo)), known = lines([...have, ...list].filter(c => !isMemo(c))) || '(aucune)';
       const note = !multi ? '' : `\n\nCe cours est long : tu reçois les pages ${P.pages[0]} à ${P.pages[P.pages.length - 1]} (partie ${i + 1} sur ${parts.length}). Fais les fiches utiles de ces pages, et aucune si elles n’apportent rien de plus que les questions déjà présentes ; les autres parties sont traitées à part.${P.obj ? ' La fiche objectifs du chapitre est jointe pour savoir ce qui est prioritaire : ne fais pas de fiche sur un point qu’elle cite si ces pages n’en parlent pas.' : ''}`
         + (last ? ' Pour missing : les questions déjà présentes viennent du reste du cours, un point qu’elles couvrent n’est pas manquant.' : ' missing : laisse la liste vide (elle sera faite avec la dernière partie).');
       const params = {model: AI.model.id, max_tokens: 32000, output_config: {effort: 'medium', format: {type: 'json_schema', schema: CARDS_SCHEMA}}, system: sysFor(CARDS_SYSTEM + kindRules(s, aim), lvl),
-        messages: [{role: 'user', content: `<cours>\n${P.text}\n</cours>\n\n${P.obj ? `<objectifs>\n${P.obj}\n</objectifs>\n\n` : ''}${aimText(aim)}<questions_deja_presentes>\n${known}\n</questions_deja_presentes>\n\nMatière : ${s.name}\nNiveau : ${lvl || 'lycée'}\nSujet : ${t.name}${note}\n\nÉcris les fiches de ce cours.`}]};
+        messages: [{role: 'user', content: `<cours>\n${P.text}\n</cours>\n\n${P.obj ? `<objectifs>\n${P.obj}\n</objectifs>\n\n` : ''}${aimText(aim)}${memo ? `<memo>\n${memo}\n</memo>\n\n` : ''}<questions_deja_presentes>\n${known}\n</questions_deja_presentes>\n\nMatière : ${s.name}\nNiveau : ${lvl || 'lycée'}\nSujet : ${t.name}${note}\n\nÉcris les fiches de ce cours.`}]};
       const r = await aiCall(params);
       if (r.stop_reason === 'refusal') throw Object.assign(new Error('refus'), {msg: AI.name + ' n’a pas pu préparer de fiches pour ce cours'});
       if (r.stop_reason === 'max_tokens') throw Object.assign(new Error('long'), {msg: 'Cours trop long : essaie avec moins de pages'});
@@ -4661,7 +4661,7 @@ ACT.genCards = async ({id}) => {
       const seen = new Set([...[...have, ...list].map(c => normTxt(c.q)), ...gone]);
       for (const c of out.cards || []) {
         const q = String(c.q || '').trim(), a = String(c.a || '').trim(); if (!q || !a || seen.has(normTxt(q))) continue; seen.add(normTxt(q));
-        const w = dupWords(q + ' ' + a), dup = isNear(olds, w, 0.6) || (lang && inSerie({q, a}, [...have, ...list])) || others.includes(dupKey({q, a})), task = isTask(q); olds.push(w);
+        const w = dupWords(q + ' ' + a), dup = isNear(olds, w, 0.6) || (lang && inSerie({q, a}, [...have, ...list].filter(c => !isMemo(c)))) || others.includes(dupKey({q, a})), task = isTask(q); olds.push(w);
         const goal = aim ? (aim.skills[c.goal - 1] ? c.goal : 0) : null;
         list.push({q, a, dup, task, goal, warn: realWarn(String(c.warn || '').trim()) ? String(c.warn).trim() : '', cite: cite(c)});
       }
@@ -4729,7 +4729,8 @@ function showProposals(topicId, list, miss = [], nSch = 0, nOld = 0, nPic = 0, n
    dernière fois : retire les fiches inutiles (consignes d'exercices, doublons, questions incompréhensibles, hors du but du cours)
    et réécrit les questions mal posées. Montré sur le même écran que les nouvelles fiches, validé en une fois ; les fiches
    retirées vont dans la corbeille. Une fiche que l'élève choisit de garder (c.keep) n'est plus jamais proposée au ménage.
-   Mémo et schémas ne sont pas retirés, mais une fiche qui redit une entrée du mémo est un doublon. Les images ne sont pas
+   Mémo et schémas ne sont pas retirés. Le mémo sert de référence à toute la matière : une fiche sur un seul fait d'une entrée
+   n'est pas un doublon ; seule l'est celle qui pose la même question, car les entrées sont aussi posées dans la leçon. Les images ne sont pas
    jugées par l'IA, qui ne les voit pas (elle les retirait toutes) : l'appli retire seulement les logos et les doublons, et
    t.picsOff évite de les reproposer.
    TIDY_V : à augmenter quand les règles du ménage changent, pour qu'il repasse une fois sur les leçons déjà faites. */
@@ -4761,12 +4762,7 @@ const inSerie = (c, others) => {
 // Fiche la plus ressemblante parmi d'autres (réponse surtout), à signaler au relecteur
 const likeCard = (c, others) => {
   const wa = dupWords(c.a), w = dupWords(keyQ(c.q) + ' ' + c.a);  // keyQ : sans « comment dit-on … en espagnol »
-  return others.find(o => o !== c && !o.pic && (isNear([dupWords(o.a)], wa, 0.65) || isNear([dupWords(keyQ(o.q) + ' ' + o.a)], w, 0.5)));
-};
-// Fait déjà contenu dans une entrée plus longue du mémo (« Quel est le rôle du cœur ? » et « Rôle de l'appareil cardiovasculaire ») : toute la réponse et presque toute la question s'y trouvent
-const inMemo = (c, memo) => {
-  const a = dupWords(c.a), w = dupWords(keyQ(c.q) + ' ' + c.a); if (!a.size || w.size < 3) return;
-  return memo.find(o => { if (o === c || o.pic) return false; const m = dupWords(o.q + ' ' + o.a); let n = 0; for (const x of w) if (m.has(x)) n++; return m.size > w.size && n / w.size >= 0.75 && [...a].every(x => m.has(x)); });
+  return others.find(o => o !== c && !o.pic && (isNear([dupWords(o.a)], wa, 0.65) || (!isMemo(o) && isNear([dupWords(keyQ(o.q) + ' ' + o.a)], w, 0.5))));
 };
 function sortLocal(cards, lang, memo = [], names) {
   const long = new Set(memo.map(c => keyTxt(c.a)).filter(a => a.length > 20));  // même longue réponse qu'une entrée du mémo (conjugaison, règle)
@@ -4785,7 +4781,7 @@ function sortLocal(cards, lang, memo = [], names) {
     const q = keyQ(c.q), a = keyTxt(c.a), o = by.get(unHyph(a) + '|' + q); if (!o || o === c || q === a) continue;
     if (!why[c.id] && !why[o.id]) why[/\b(signifie|veut dire|en français)\b/i.test(o.q) ? o.id : /\b(signifie|veut dire|en français)\b/i.test(c.q) || c.created > o.created ? c.id : o.id] = 'doublon';
   }
-  if (lang) { const l = cards.filter(c => !why[c.id]); for (const c of l) if (inSerie(c, [...l, ...memo])) why[c.id] = 'doublon'; }
+  if (lang) { const l = cards.filter(c => !why[c.id]); for (const c of l) if (inSerie(c, l)) why[c.id] = 'doublon'; }
   return why;
 }
 // Défauts repérables sans IA : signalés au relecteur en bout de ligne, c'est lui qui décide
@@ -4816,7 +4812,7 @@ Commence par regrouper mentalement les fiches qui parlent de la même chose (les
 
 remove : les fiches à retirer, avec leur numéro (n) et la raison (why) :
 - consigne : elle porte sur un exercice ou l'organisation du cahier, pas sur la leçon (consigne à traduire ou à expliquer, énoncé recopié, réponse à un item, numéro, titre de séquence, grille d'évaluation).
-- doublon : une autre fiche de la liste, ou une fiche déjà gardée, demande la même chose, même formulée autrement (« Définis : tissu » et « Qu'est-ce qu'un tissu ? »), ou la contient déjà en entier. Compare aussi les réponses : « Définis : Hablar » et « Conjugue hablar au présent » ont la même. En langue, une phrase type traduite avec un autre nom, une autre ville, un autre âge ou une autre date est aussi un doublon (trois dates à traduire : garde-en une). Mais deux fiches qui apprennent des choses différentes n'en sont pas, même si leurs questions se ressemblent (les mois de l'hiver et les mois de l'été, deux mots de vocabulaire, deux dates d'histoire). Garde la meilleure (une seule chose, claire, complète) et ne signale que les autres ; same = le numéro de la fiche gardée, 0 si c'est une fiche déjà gardée. Après ton tri, tout ce que la leçon fait apprendre doit encore se trouver dans une fiche. Une série de calculs qui illustrent la même méthode : garde un exemple.
+- doublon : une autre fiche de la liste, ou une fiche déjà gardée, demande la même chose, même formulée autrement (« Définis : tissu » et « Qu'est-ce qu'un tissu ? »), ou la contient déjà en entier. Compare aussi les réponses : « Définis : Hablar » et « Conjugue hablar au présent » ont la même. Le <memo> est à part : ses entrées servent de référence et sont aussi posées à l'élève, dans un sens ou dans l'autre. Une fiche n'est un doublon du mémo que si elle pose la même question et attend la même réponse, entière. Une fiche qui n'interroge que sur un des faits d'une entrée n'est PAS un doublon, garde-la : « Quel est l'ordre de grandeur d'une cellule ? » reste, même si la définition de la cellule le précise. En langue, une phrase type traduite avec un autre nom, une autre ville, un autre âge ou une autre date est aussi un doublon (trois dates à traduire : garde-en une). Mais deux fiches qui apprennent des choses différentes n'en sont pas, même si leurs questions se ressemblent (les mois de l'hiver et les mois de l'été, deux mots de vocabulaire, deux dates d'histoire). Garde la meilleure (une seule chose, claire, complète) et ne signale que les autres ; same = le numéro de la fiche gardée, 0 si c'est une fiche déjà gardée ou une entrée du mémo. Après ton tri, tout ce que la leçon fait apprendre doit encore se trouver dans une fiche, sans compter sur le mémo pour les détails. Une série de calculs qui illustrent la même méthode : garde un exemple.
 - incomprehensible : on ne peut pas répondre sans le document ou la page (« Que fait le personnage ? »), ou la réponse ne répond pas à la question (un « pourquoi » sans cause), et la fiche seule ne permet pas de la réparer.
 - detail : contenu d'un texte qui n'était qu'un support, mesure d'un TP, anecdote, mot transparent, site web, date du jour, chose que personne ne demanderait au contrôle.
 same vaut 0 pour toute autre raison que doublon.
@@ -4834,17 +4830,16 @@ const SORT_BATCH = 120;
    Sert au ménage des anciennes fiches et à la relecture des nouvelles. kept : fiches déjà gardées, pour les doublons.
    Si l'IA échoue en route, on garde ce qui est déjà repéré (renvoie false). */
 async function reviewCards(cards, {t, s, lvl, aim, say, cancelled, why, fix, kept = [], again = false}) {
-  const parts = [], lang = !!subjLang(s), flags = c => { const o = likeCard(c, [...kept, ...cards.slice(0, cards.indexOf(c)).filter(x => !why[x.id])]); return [...cardFlags(c, lang), ...(o ? [`ressemble à « ${cardLine(o, 80)} »`] : [])]; },
-    // Déjà dans le mémo : simple indice du premier passage, un fait essentiel mérite parfois sa propre fiche
-    line = c => { const f = flags(c), m = !again && !f.some(x => x.startsWith('ressemble')) && inMemo(c, kept.filter(isMemo)); if (m) f.push(`déjà dans « ${cardLine(m, 120)} » : à garder seulement si ce fait mérite d'être su seul`); return cardLine(c) + (f.length ? ` [à vérifier : ${f.join(', ')}]` : ''); };
+  const parts = [], lang = !!subjLang(s), flags = c => { const o = likeCard(c, [...kept, ...cards.slice(0, cards.indexOf(c)).filter(x => !why[x.id])]); return [...cardFlags(c, lang), ...(o ? [`ressemble à « ${cardLine(o, 80)} »`] : [])]; }, line = c => { const f = flags(c); return cardLine(c) + (f.length ? ` [à vérifier : ${f.join(', ')}]` : ''); };
   for (let i = 0; i < cards.length; i += SORT_BATCH) parts.push(cards.slice(i, i + SORT_BATCH));
+  const block = (tag, l) => l.length ? `<${tag}>\n${l.map(c => '- ' + cardLine(c)).join('\n')}\n</${tag}>\n\n` : '';
   const but = aimText(aim) || (t.essentiel?.summary ? `<but_du_cours>\n${t.essentiel.summary}\n</but_du_cours>\n\n` : '');
   for (const [k, part] of parts.entries()) {
     if (cancelled()) return false;
     say(parts.length > 1 ? ` : ${k + 1} / ${parts.length}` : '…');
     try {
       const r = await aiCall({model: AI.model.id, max_tokens: 24000, output_config: {effort: 'medium', format: {type: 'json_schema', schema: SORT_SCHEMA}}, system: sysFor(SORT_SYSTEM + kindRules(s, aim), lvl),
-        messages: [{role: 'user', content: `${kept.length ? `<deja_gardees>\n${kept.map(c => '- ' + cardLine(c)).join('\n')}\n</deja_gardees>\n\n` : ''}<fiches>\n${part.map((c, i) => `${i + 1}. ${line(c)}`).join('\n')}\n</fiches>\n\n${but}Matière : ${s.name}\nLeçon : ${t.name}\n\n${again ? 'Une première relecture a laissé ces fiches telles quelles alors qu\'elles semblent avoir le défaut indiqué en bout de ligne. Décide pour chacune : répare-la, retire-la, ou laisse-la seulement si le repérage se trompe.' : 'Relis les fiches numérotées.'}`}]});
+        messages: [{role: 'user', content: `${block('memo', kept.filter(isMemo))}${block('deja_gardees', kept.filter(c => !isMemo(c)))}<fiches>\n${part.map((c, i) => `${i + 1}. ${line(c)}`).join('\n')}\n</fiches>\n\n${but}Matière : ${s.name}\nLeçon : ${t.name}\n\n${again ? 'Une première relecture a laissé ces fiches telles quelles alors qu\'elles semblent avoir le défaut indiqué en bout de ligne. Décide pour chacune : répare-la, retire-la, ou laisse-la seulement si le repérage se trompe.' : 'Relis les fiches numérotées.'}`}]});
       if (r.stop_reason === 'refusal' || r.stop_reason === 'max_tokens') throw new Error(r.stop_reason);
       const out = JSON.parse(r.content.filter(b => b.type === 'text').map(b => b.text).join(''));
       const same = new Map();
@@ -6963,7 +6958,7 @@ ACT.demo = () => {
 const NEWS = [
   {v: 29, d: '2026-12-27', list: [
     ['🔄', 'L’appli se met à jour aussi depuis la page d’une matière ou d’une leçon, plus seulement depuis l’accueil.'],
-    ['🔢', 'Le ménage garde les fiches des nombres par paquets, même si la liste complète est dans le mémo.']]},
+    ['📝', 'Le ménage ne retire plus une fiche parce que son contenu est aussi dans le mémo, sauf si c’est exactement la même question.']]},
   {v: 28, d: '2026-12-27', list: [
     ['🎯', 'Le mémo, l’essentiel, les exercices, le contrôle blanc et les corrections s’adaptent eux aussi à la matière et au but de la leçon.'],
     ['🖼️', 'Le ménage ne retire plus les images à reconnaître. Celles qui ont disparu te sont reproposées dans « ✨ Depuis le cours ».']]},
