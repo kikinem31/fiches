@@ -541,6 +541,7 @@ button.week{border:0;background:none;color:inherit;padding:0;font:inherit;cursor
 .btn:disabled{opacity:.45;cursor:default}
 .row{display:flex;gap:10px;flex-wrap:wrap}
 .row>.btn{flex:1}
+.rchoice{width:100%;flex-direction:column;gap:2px;margin-bottom:10px}.rchoice small{font-weight:600;opacity:.85}
 .panel{background:var(--surface);border-radius:var(--r);padding:16px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:12px}
 .toggle{display:flex;align-items:center;gap:10px;font-weight:700;cursor:pointer;user-select:none}
 .toggle input{appearance:none;width:46px;height:28px;border-radius:999px;background:var(--line);position:relative;cursor:pointer;flex:none;margin:0;transition:background .2s}
@@ -4616,6 +4617,13 @@ function courseParts(t, only = null) {
   const obj = all.filter(sg => sg.includes(OBJ_MARK)), before = p => { const sg = only && all[all.indexOf(p[0]) - 1]; return sg && !only.has(num(sg)) && !sg.includes(OBJ_MARK) ? sg : ''; };
   return parts.map(p => ({text: p.join('\n\n'), obj: obj.filter(o => !p.includes(o)).join('\n\n'), prev: before(p), pages: p.map(sg => +(/^--- Page (\d+) ---/.exec(sg)?.[1] || 0)).filter(Boolean)}));
 }
+// Choix avant la création : 'new' (pages nouvelles seulement), 'all' (tout le cours) ou null (annuler)
+function readChoice(nNew, nAll, price, more) {
+  return new Promise(res => openModal(`<h2>Créer des fiches</h2><p class="hint" style="font-size:1rem">Que doit lire ${AI.name} ? ${esc(more)}Le coût est payé sur ta clé API. Une fois lancé, annuler n’arrête pas la dépense.</p>
+    <button class="btn primary rchoice" data-m="new"><b>💶 ${nNew > 1 ? `Les ${nNew} pages nouvelles ou modifiées` : 'La page nouvelle ou modifiée'}</b><small>Éco · ${price(nNew)}</small></button>
+    <button class="btn rchoice" data-m="all"><b>🔎 Tout le cours (${nAll} pages)</b><small>Cherche aussi les oublis · ${price(nAll)}</small></button>
+    <button class="btn ghost" data-m="">Annuler</button>`, d => $$('[data-m]', d).forEach(b => b.onclick = () => { closeModal(); res(b.dataset.m || null); })));
+}
 ACT.genCards = async ({id}) => {
   const t = byId(S.topics, id), {s} = ctx(id), pages = (t.photos || []).filter(p => p.tx);
   if (!pages.length) return toast('Transcris d’abord une page du cours');
@@ -4623,12 +4631,18 @@ ACT.genCards = async ({id}) => {
   const relab = needLabels(t), repic = needPics(t), extra = [relab.length ? `relire les schémas de ${plural(relab.length, 'page', 'pages')}` : '', repic.length ? `chercher les images de ${plural(repic.length, 'page', 'pages')}` : ''].filter(Boolean);
   // Seules les pages nouvelles ou corrigées sont lues. Aucune : tout le cours est relu pour chercher un oubli, si l'élève le demande
   const seen = cardsOf(id).some(sortable) ? pagesDone(t) : new Set(), todo = pages.map((p, i) => seen.has(pageSig(p)) ? 0 : i + 1).filter(Boolean),
-    again = !todo.length, only = !again && todo.length < pages.length ? new Set(todo) : null, nRead = only ? only.size : pages.length;
+    again = !todo.length;
+  let only = !again && todo.length < pages.length ? new Set(todo) : null;
   const check = toCheck(t), doTidy = check.length > 0 || (t.tidy !== tidySig(t) && cardsOf(id).some(c => !c.fig && !isMemo(c) && !c.keep));
   // Mesuré sur de vrais cours : but du cours (relu s'il a changé), relecture, lecture des pages, ménage
-  const cents = (t.aim?.sig === aimSig(t) && t.aim.kinds ? 0 : 3 + 0.1 * pages.length) + 4 + (again ? 0.8 : 1.1) * nRead + 0.07 * check.length + 2 * relab.length + 1.5 * repic.length, msg = `${check.length ? 'Faire le ménage dans les fiches et préparer' : 'Préparer'} toutes les fiches (questions, schémas à légender, images à reconnaître) à partir de ${only ? plural(nRead, 'page nouvelle ou modifiée', 'pages nouvelles ou modifiées') : plural(nRead, 'page transcrite', 'pages transcrites')}${extra.length ? ', et ' + extra.join(' et ') : ''}`;
-  if (again) { if (!await confirmBox('Relire tout le cours ?', `Toutes les pages sont déjà en fiches et rien n’a changé. ${AI.name} peut relire tout le cours pour chercher ce qui aurait été oublié${AI.gemini ? '.' : ` : ${fmtCents(cents * (AI_PRICE[AI.model.id] || [4, 20])[1] / 10)}, payé sur ta clé API.`}`, 'Tout relire', false)) return; }
-  else if (!await costOk('Créer des fiches ?', msg, cents)) return;
+  const cents = nRead => (t.aim?.sig === aimSig(t) && t.aim.kinds ? 0 : 3 + 0.1 * pages.length) + 4 + (again ? 0.8 : 1.1) * nRead + 0.07 * check.length + 2 * relab.length + 1.5 * repic.length, price = n => fmtCents(cents(n) * (AI_PRICE[AI.model.id] || [4, 20])[1] / 10);
+  if (again) { if (!await confirmBox('Relire tout le cours ?', `Toutes les pages sont déjà en fiches et rien n’a changé. ${AI.name} peut relire tout le cours pour chercher ce qui aurait été oublié${AI.gemini ? '.' : ` : ${price(pages.length)}, payé sur ta clé API.`}`, 'Tout relire', false)) return; }
+  else if (only && !AI.gemini && AI.c.ask !== false) {
+    // Des pages ajoutées à une leçon déjà en fiches : l'élève choisit entre l'économique et la relecture complète
+    const mode = await readChoice(only.size, pages.length, price, `${check.length ? 'Le ménage des fiches est compris. ' : ''}${extra.length ? `${AI.name} va aussi ${extra.join(' et ')}. ` : ''}`);
+    if (!mode) return; if (mode === 'all') only = null;
+  } else if (!await costOk('Créer des fiches ?', `${check.length ? 'Faire le ménage dans les fiches et préparer' : 'Préparer'} toutes les fiches (questions, schémas à légender, images à reconnaître) à partir de ${plural(pages.length, 'page transcrite', 'pages transcrites')}${extra.length ? ', et ' + extra.join(' et ') : ''}`, cents(pages.length))) return;
+  const nRead = only ? only.size : pages.length;
   const missing = t.photos.length - pages.length, parts = courseParts(t, only), sig0 = tidySig(t);  // une page transcrite pendant ce temps reste à lire
   openModal(`<h2>✨ Fiches depuis le cours</h2><div id="gc-body" class="empty" style="padding:18px 0"><div class="art"><i></i><i></i><i>✨</i></div>
     <p>${AI.name} lit ${only ? plural(nRead, 'page nouvelle ou modifiée', 'pages nouvelles ou modifiées') : plural(nRead, 'page transcrite', 'pages transcrites')} et prépare toutes les fiches… (environ 30 s${parts.length > 1 ? ' par partie' : ''})${missing ? `<br><small>${plural(missing, 'page n’est', 'pages ne sont')} pas encore transcrite${missing > 1 ? 's' : ''} : elle${missing > 1 ? 's' : ''} ne ser${missing > 1 ? 'ont' : 'a'} pas utilisée${missing > 1 ? 's' : ''}.</small>` : ''}</p>
@@ -7030,7 +7044,7 @@ ACT.demo = () => {
 const NEWS = [
   {v: 33, d: '2026-12-27', list: [
     ['💶', '« Depuis le cours » coûte moins cher : seules les pages nouvelles ou modifiées sont lues, et le ménage ne revoit pas les fiches déjà vérifiées.'],
-    ['🔎', 'Si rien n’a changé, l’appli te demande avant de relire tout le cours pour chercher un oubli.']]},
+    ['🔎', 'Quand tu ajoutes des pages, tu choisis : lire seulement les nouvelles (éco) ou tout le cours pour chercher aussi les oublis. Le prix des deux est affiché.']]},
   {v: 32, d: '2026-12-27', list: [
     ['🗣️', 'En langue, une phrase déjà en fiche n’est plus reproposée avec une autre ville, un autre prénom ou un autre nombre.']]},
   {v: 31, d: '2026-12-27', list: [
