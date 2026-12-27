@@ -4373,7 +4373,7 @@ CARDS_SCHEMA.required = ['cards', 'missing'];
 const KIND_RULES = {
   langue: `Langue vivante ({L}). L'élève doit surtout savoir dire et comprendre.
 - Dans cet ordre : les phrases utiles pour faire ce que demande le but (se présenter, demander son chemin…), les mots de la leçon, les conjugaisons et règles des encadrés, puis les quelques faits de civilisation étudiés.
-- Du français vers la langue étudiée, en le précisant : « Comment dit-on « la plage » en {L} ? ». Une fiche par mot ou par phrase, avec l'article pour un nom (« le nom de famille » et « l'âge » : deux fiches) ; le masculin et le féminin d'un même mot vont ensemble. Pas de seconde fiche dans l'autre sens.
+- Du français vers la langue étudiée, en le précisant : « Comment dit-on « la plage » en {L} ? ». Une fiche par mot ou par phrase, avec l'article pour un nom (« le nom de famille » et « l'âge » : deux fiches) ; le masculin et le féminin d'un même mot vont ensemble. Les mots d'un encadré de vocabulaire sont à savoir : ils ont leur fiche, et la relecture les garde. Pas de seconde fiche dans l'autre sens.
 - Demander et répondre font deux fiches : « Comment demande-t-on « Où habites-tu ? » » puis « Comment dit-on « J'habite en France » ». Une phrase type ne se répète pas avec un autre prénom, un autre âge, une autre ville ou une autre date : « J'habite à… » suffit, « Elle habite à Acapulco » est la même fiche. Écris-la à la première personne, sans les personnages du manuel.
 - Une conjugaison = une fiche avec toutes les personnes (« Conjugue « ser » au présent. »), même si le cahier la donne par morceaux. Une règle = une fiche avec un exemple. Les séries (jours, douze mois, couleurs, nombres par paquets de 5 ou 10) se récitent en une fiche, jamais aussi mot par mot : si « Écris les nombres de 16 à 20 » existe, « Comment s'écrit 17 ? » est un doublon. Une longue liste déjà gardée (les nombres de 0 à 31 dans le mémo) ne remplace pas ces fiches par paquets : elle est trop longue pour être récitée d'un coup, les paquets restent. Les phrases à compléter restent aux exercices de l'appli.
 - Laisse ce que raconte un texte, un dialogue ou un audio du manuel (« Quel âge a Nicolás ? »), la traduction des consignes, les mots transparents et les mots rares croisés une seule fois. Attention aux faux amis dans la question en français (en espagnol, « mascota » = « animal de compagnie », pas « mascotte »).
@@ -4662,7 +4662,7 @@ ACT.genCards = async ({id}) => {
       const seen = new Set([...[...have, ...list].map(c => normTxt(c.q)), ...gone]);
       for (const c of out.cards || []) {
         const q = String(c.q || '').trim(), a = String(c.a || '').trim(); if (!q || !a || seen.has(normTxt(q))) continue; seen.add(normTxt(q));
-        const w = dupWords(q + ' ' + a), dup = isNear(olds, w, 0.6) || isNear(goneW, w, 0.75) || (lang && inSerie({q, a}, [...have, ...list].filter(c => !isMemo(c)))) || others.includes(dupKey({q, a})), task = isTask(q); olds.push(w);
+        const w = dupWords(q + ' ' + a), dup = isNear(olds, w, 0.6) || isNear(goneW, w, 0.75) || (lang && (inSerie({q, a}, [...have, ...list].filter(c => !isMemo(c))) || samePhrase({q, a}, [...have, ...list, ...out0]))) || others.includes(dupKey({q, a})), task = isTask(q); olds.push(w);
         const goal = aim ? (aim.skills[c.goal - 1] ? c.goal : 0) : null;
         list.push({q, a, dup, task, goal, warn: realWarn(String(c.warn || '').trim()) ? String(c.warn).trim() : '', cite: cite(c)});
       }
@@ -4686,7 +4686,7 @@ ACT.genCards = async ({id}) => {
       }
       // Une fiche réécrite peut redevenir une fiche existante ou retirée ; une question restée embrouillée n'est pas proposée
       const known = new Set([...have.map(c => normTxt(c.q)), ...gone]);
-      for (const c of [...list]) if (!c.dup && !c.task) { const k = normTxt(c.q); if (known.has(k) || cardFlags(c, lang).some(x => x.startsWith('question embrouillée'))) list.splice(list.indexOf(c), 1); known.add(k); }
+      for (const c of [...list]) if (!c.dup && !c.task) { const k = normTxt(c.q); if (known.has(k) || (lang && samePhrase(c, [...have, ...list])) || cardFlags(c, lang).some(x => x.startsWith('question embrouillée'))) list.splice(list.indexOf(c), 1); known.add(k); }
     }
     // Mise à jour : les fiches qui seraient décochées d'office (déjà présentes, retirées, hors du but) ne sont pas montrées
     if (upd) for (const c of [...list]) if (c.dup || c.task || c.goal === 0) list.splice(list.indexOf(c), 1);
@@ -4778,6 +4778,21 @@ const lostWords = (c, fixed, others) => {
 };
 // « el alumno, la alumna » : deux formes d'un même mot, qui restent ensemble
 const sameWord = c => { const l = keyTxt(c.a.replace(/[,;]/g, ' + ')).split('+').map(x => x.trim().split(' ').pop()); return l.length === 2 && l[0].slice(0, 3) === l[1].slice(0, 3); };
+// Langue, nouvelle fiche : même réponse qu'une autre (« el chico »), ou même phrase avec un autre nom propre ou un autre nombre
+// (« Vivo en Madrid » et « Vivo en Francia »), ou phrase déjà donnée par un modèle à compléter (« Habla… » et « Habla italiano »)
+const samePhrase = (c, others) => {
+  const cut = x => String(x).replace(/\([^)]*\)/g, ' ').replace(/[.!?¡¿,;:]/g, ' ').trim().split(/\s+/).filter(Boolean), dit = /^comment (dit|demande|repond|ecrit)/;
+  if (!dit.test(normTxt(c.q))) return false;
+  const w = cut(c.a), k = w.join(' ').toLowerCase(), name = x => /^(\p{Lu}|\d)/u.test(x);
+  return w.length > 0 && others.some(o => {
+    if (o === c || o.pic || o.fig || isMemo(o) || !dit.test(normTxt(o.q))) return false;
+    const v = cut(o.a), t = v.join(' ').toLowerCase(); if (t === k) return true;
+    if (/…$/.test(t)) { const m = t.replace(/\s*…$/, ''); return m && k.startsWith(m + ' '); }
+    if (w.length < 3 || v.length !== w.length) return false;
+    const d = w.map((x, i) => i).filter(i => w[i].toLowerCase() !== v[i].toLowerCase());
+    return d.length === 1 && d[0] > 0 && name(w[d[0]]) && name(v[d[0]]);
+  });
+};
 // Fait contenu dans une entrée du mémo : toute la réponse et presque toute la question s'y trouvent
 const inMemo = (c, kept) => {
   const a = [...dupWords(c.a)], w = [...dupWords(keyQ(c.q) + ' ' + c.a)]; if (!a.length) return false;
@@ -6988,6 +7003,8 @@ ACT.demo = () => {
    restées ouvertes voient qu'une version plus récente est en ligne (Upd lit ce numéro dans index.html, garder la forme « {v: N, »).
    Phrases courtes, pour l'élève : ce qui change pour lui, pas la technique. */
 const NEWS = [
+  {v: 32, d: '2026-12-27', list: [
+    ['🗣️', 'En langue, une phrase déjà en fiche n’est plus reproposée avec une autre ville, un autre prénom ou un autre nombre.']]},
   {v: 31, d: '2026-12-27', list: [
     ['✨', 'Relancer « Depuis le cours » n’ajoute plus que ce qui manque vraiment. Les fiches retirées ou décochées ne reviennent plus.'],
     ['✂️', 'Une fiche qui demande plusieurs mots à la fois est toujours coupée en une fiche par mot.']]},
