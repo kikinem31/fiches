@@ -4375,7 +4375,7 @@ const KIND_RULES = {
 - Dans cet ordre : les phrases utiles pour faire ce que demande le but (se présenter, demander son chemin…), les mots de la leçon, les conjugaisons et règles des encadrés, puis les quelques faits de civilisation étudiés.
 - Du français vers la langue étudiée, en le précisant : « Comment dit-on « la plage » en {L} ? ». Une fiche par mot ou par phrase, avec l'article pour un nom (« le nom de famille » et « l'âge » : deux fiches) ; le masculin et le féminin d'un même mot vont ensemble. Pas de seconde fiche dans l'autre sens.
 - Demander et répondre font deux fiches : « Comment demande-t-on « Où habites-tu ? » » puis « Comment dit-on « J'habite en France » ». Une phrase type ne se répète pas avec un autre prénom, un autre âge, une autre ville ou une autre date : « J'habite à… » suffit, « Elle habite à Acapulco » est la même fiche. Écris-la à la première personne, sans les personnages du manuel.
-- Une conjugaison = une fiche avec toutes les personnes (« Conjugue « ser » au présent. »), même si le cahier la donne par morceaux. Une règle = une fiche avec un exemple. Les séries (jours, douze mois, couleurs, nombres par paquets de 5 ou 10) se récitent en une fiche, jamais aussi mot par mot : si « Écris les nombres de 16 à 20 » existe, « Comment s'écrit 17 ? » est un doublon. Les phrases à compléter restent aux exercices de l'appli.
+- Une conjugaison = une fiche avec toutes les personnes (« Conjugue « ser » au présent. »), même si le cahier la donne par morceaux. Une règle = une fiche avec un exemple. Les séries (jours, douze mois, couleurs, nombres par paquets de 5 ou 10) se récitent en une fiche, jamais aussi mot par mot : si « Écris les nombres de 16 à 20 » existe, « Comment s'écrit 17 ? » est un doublon. Une longue liste déjà gardée (les nombres de 0 à 31 dans le mémo) ne remplace pas ces fiches par paquets : elle est trop longue pour être récitée d'un coup, les paquets restent. Les phrases à compléter restent aux exercices de l'appli.
 - Laisse ce que raconte un texte, un dialogue ou un audio du manuel (« Quel âge a Nicolás ? »), la traduction des consignes, les mots transparents et les mots rares croisés une seule fois. Attention aux faux amis dans la question en français (en espagnol, « mascota » = « animal de compagnie », pas « mascotte »).
 - Respecte la typographie de la langue (en espagnol : ¿…? et ¡…!).`,
   langue_ancienne: `Langue ancienne (latin, grec). L'élève doit surtout comprendre et analyser.
@@ -4521,14 +4521,14 @@ Le nombre de fiches dépend du cours : il n'y a ni minimum ni maximum. Arrête-t
 - Autonome : compréhensible sans le cours, dès la première lecture. Elle nomme ce dont elle parle ; elle ne dit pas « le document », « le texte », « l'exercice », « le personnage », ni « d'après le cours » ou « quel exemple le cours donne-t-il ».
 - Un vrai effort de mémoire : la question ne contient pas la réponse et ne se répond pas par oui ou non.
 - Réponse courte : ce que l'élève doit dire pour avoir juste, en général un mot à deux phrases. Une explication utile peut suivre, courte aussi.
-- Simple et naturelle, comme un professeur la poserait à l'oral à un élève de ce niveau.
+- Simple et naturelle, comme un professeur la poserait à l'oral à un élève de ce niveau. « Comment dit-on… » est suivi du mot ou de la phrase à dire, rien d'autre : pas « Comment dit-on « la semaine » : quel est le jour entre jeudi et samedi ? ».
 </bonne_fiche>
 
 <choisir>
 À garder : ce qui est défini, encadré, souligné ou répété dans la leçon ; le bilan ; ce que cite la fiche objectifs ou « ce qu'il faut savoir » ; ce qui sert dans plusieurs exercices.
 À laisser : consignes et énoncés d'exercices, réponses à un item, contenu d'un texte ou d'un document qui ne sert que de support, mesures d'un TP, grilles d'évaluation, sites web, titres, dates du jour, numéros de page, organisation du cahier, information que le cours donne comme incomplète ou incertaine.
 D'un exercice, retiens seulement la règle, la méthode, le mot ou le fait qu'il apprend et que la leçon ne donne pas déjà, et écris une vraie question dessus.
-Une même notion n'a qu'une fiche, dans toute la liste et avec les questions déjà présentes, même formulée autrement (« Définis : tissu » et « Qu'est-ce qu'un tissu ? » sont la même fiche). Compare les réponses, pas seulement les questions : même réponse, ou réponse déjà contenue dans une autre, c'est la même fiche. Une seconde fiche dans l'autre sens (définition → mot, rôle → nom) ne se justifie que si le contrôle peut demander les deux.
+Une même notion n'a qu'une fiche, dans toute la liste et avec les questions déjà présentes, même formulée autrement (« Définis : tissu » et « Qu'est-ce qu'un tissu ? » sont la même fiche). Compare les réponses, pas seulement les questions : même réponse, ou réponse déjà contenue dans une autre, c'est la même fiche. Exception : les entrées de <memo> sont des références plus longues. Ne refais pas leur question entière, mais un fait important qu'elles contiennent peut avoir sa propre fiche. Une seconde fiche dans l'autre sens (définition → mot, rôle → nom) ne se justifie que si le contrôle peut demander les deux.
 Deux fiches ne se contredisent jamais. Si deux pages se contredisent, suis la leçon plutôt que le document, et le bilan du professeur plutôt que les notes.
 Avant de rendre une fiche, relis la question puis la réponse à la suite : la réponse doit répondre exactement à ce qui est demandé (« Pourquoi » attend une cause ; « Elle a… » ne se traduit pas par « Tengo… »).
 </choisir>
@@ -4649,11 +4649,11 @@ ACT.genCards = async ({id}) => {
       if (cancelled()) return;
       const el = parts.length > 1 && $('#gc-part'); if (el) el.textContent = `Partie ${i + 1} / ${parts.length}${list.length ? ' · ' + plural(list.length, 'fiche', 'fiches') + ' déjà prêtes' : ''}`;
       const P = parts[i], last = i === parts.length - 1, multi = parts.length > 1;
-      const known = [...have, ...list].map(c => '- ' + cardLine(c, 160)).join('\n') || '(aucune)';
+      const lines = l => l.map(c => '- ' + cardLine(c, 160)).join('\n'), memo = lines(have.filter(isMemo)), known = lines([...have, ...list].filter(c => !isMemo(c))) || '(aucune)';
       const note = !multi ? '' : `\n\nCe cours est long : tu reçois les pages ${P.pages[0]} à ${P.pages[P.pages.length - 1]} (partie ${i + 1} sur ${parts.length}). Fais les fiches utiles de ces pages, et aucune si elles n’apportent rien de plus que les questions déjà présentes ; les autres parties sont traitées à part.${P.obj ? ' La fiche objectifs du chapitre est jointe pour savoir ce qui est prioritaire : ne fais pas de fiche sur un point qu’elle cite si ces pages n’en parlent pas.' : ''}`
         + (last ? ' Pour missing : les questions déjà présentes viennent du reste du cours, un point qu’elles couvrent n’est pas manquant.' : ' missing : laisse la liste vide (elle sera faite avec la dernière partie).');
       const params = {model: AI.model.id, max_tokens: 32000, output_config: {effort: 'medium', format: {type: 'json_schema', schema: CARDS_SCHEMA}}, system: sysFor(CARDS_SYSTEM + kindRules(s, aim), lvl),
-        messages: [{role: 'user', content: `<cours>\n${P.text}\n</cours>\n\n${P.obj ? `<objectifs>\n${P.obj}\n</objectifs>\n\n` : ''}${aimText(aim)}<questions_deja_presentes>\n${known}\n</questions_deja_presentes>\n\nMatière : ${s.name}\nNiveau : ${lvl || 'lycée'}\nSujet : ${t.name}${note}\n\nÉcris les fiches de ce cours.`}]};
+        messages: [{role: 'user', content: `<cours>\n${P.text}\n</cours>\n\n${P.obj ? `<objectifs>\n${P.obj}\n</objectifs>\n\n` : ''}${aimText(aim)}${memo ? `<memo>\n${memo}\n</memo>\n\n` : ''}<questions_deja_presentes>\n${known}\n</questions_deja_presentes>\n\nMatière : ${s.name}\nNiveau : ${lvl || 'lycée'}\nSujet : ${t.name}${note}\n\nÉcris les fiches de ce cours.`}]};
       const r = await aiCall(params);
       if (r.stop_reason === 'refusal') throw Object.assign(new Error('refus'), {msg: AI.name + ' n’a pas pu préparer de fiches pour ce cours'});
       if (r.stop_reason === 'max_tokens') throw Object.assign(new Error('long'), {msg: 'Cours trop long : essaie avec moins de pages'});
@@ -4661,7 +4661,7 @@ ACT.genCards = async ({id}) => {
       const seen = new Set([...[...have, ...list].map(c => normTxt(c.q)), ...gone]);
       for (const c of out.cards || []) {
         const q = String(c.q || '').trim(), a = String(c.a || '').trim(); if (!q || !a || seen.has(normTxt(q))) continue; seen.add(normTxt(q));
-        const w = dupWords(q + ' ' + a), dup = isNear(olds, w, 0.6) || (lang && inSerie({q, a}, [...have, ...list])) || others.includes(dupKey({q, a})), task = isTask(q); olds.push(w);
+        const w = dupWords(q + ' ' + a), dup = isNear(olds, w, 0.6) || (lang && inSerie({q, a}, [...have, ...list].filter(c => !isMemo(c)))) || others.includes(dupKey({q, a})), task = isTask(q); olds.push(w);
         const goal = aim ? (aim.skills[c.goal - 1] ? c.goal : 0) : null;
         list.push({q, a, dup, task, goal, warn: realWarn(String(c.warn || '').trim()) ? String(c.warn).trim() : '', cite: cite(c)});
       }
@@ -4729,11 +4729,12 @@ function showProposals(topicId, list, miss = [], nSch = 0, nOld = 0, nPic = 0, n
    dernière fois : retire les fiches inutiles (consignes d'exercices, doublons, questions incompréhensibles, hors du but du cours)
    et réécrit les questions mal posées. Montré sur le même écran que les nouvelles fiches, validé en une fois ; les fiches
    retirées vont dans la corbeille. Une fiche que l'élève choisit de garder (c.keep) n'est plus jamais proposée au ménage.
-   Mémo et schémas ne sont pas retirés, mais une fiche qui redit une entrée du mémo est un doublon. Les images ne sont pas
+   Mémo et schémas ne sont pas retirés. Le mémo sert de référence à toute la matière : une fiche sur un seul fait d'une entrée
+   n'est pas un doublon ; seule l'est celle qui pose la même question, car les entrées sont aussi posées dans la leçon. Les images ne sont pas
    jugées par l'IA, qui ne les voit pas (elle les retirait toutes) : l'appli retire seulement les logos et les doublons, et
    t.picsOff évite de les reproposer.
    TIDY_V : à augmenter quand les règles du ménage changent, pour qu'il repasse une fois sur les leçons déjà faites. */
-const TIDY_V = 3, tidySig = t => TIDY_V + '|' + aimSig(t);
+const TIDY_V = 4, tidySig = t => TIDY_V + '|' + aimSig(t);
 const sortable = c => !c.fig && !c.pic && !isMemo(c);
 // Question qui porte sur une consigne d'exercice (texte passé par normTxt : sans accents ni ponctuation)
 const TASK_OBJ = '(?:(?:el|la|los|las|the|le|les|l|den|die|das|cada|a|to|con|with|in|this|these|estas?|estos?|ces?|cette|chaque|siguientes?|following) )+(?:\\w+ )?(?:textos?|texte?s?|frases?|phrases?|sentences?|satze|preguntas?|questions?|fragen|palabras?|words?|mots?|tablas?|table|tableau|documentos?|documents?|dialogos?|dialogues?|audio|imagen|imagenes|images?|pictures?|huecos|gaps?|blanks?|trous|cuadro|ejercicios?|exercises?|respuestas?|answers?|columnas?|columns?|grille)\\b';
@@ -4756,12 +4757,12 @@ const SORT_WHY = [['consigne', '📋', 'Consignes d’exercices'], ['doublon', '
 const serie = a => keyTxt(String(a).replace(/[,;\n/]/g, ' + ').replace(/\([^)]*\)/g, ' ')).split('+').map(x => x.replace(/^\s*\d+ (?=\p{L})/u, '').trim()).filter(Boolean);
 const inSerie = (c, others) => {
   if (!/^(comment (dit|s ecri|ecri)|conjugue|ecris)/.test(normTxt(c.q))) return false;
-  const l = serie(c.a); return l.length > 0 && others.some(o => { if (o === c) return false; const m = serie(o.a); return m.length > 2 && m.length > l.length && l.every(x => m.includes(x)); });
+  const l = serie(c.a); return l.length > 0 && others.some(o => { if (o === c) return false; const m = serie(o.a); return m.length > 2 && m.length < 13 && m.length > l.length && l.every(x => m.includes(x)); });
 };
 // Fiche la plus ressemblante parmi d'autres (réponse surtout), à signaler au relecteur
 const likeCard = (c, others) => {
   const wa = dupWords(c.a), w = dupWords(keyQ(c.q) + ' ' + c.a);  // keyQ : sans « comment dit-on … en espagnol »
-  return others.find(o => o !== c && !o.pic && (isNear([dupWords(o.a)], wa, 0.65) || isNear([dupWords(keyQ(o.q) + ' ' + o.a)], w, 0.5)));
+  return others.find(o => o !== c && !o.pic && (isNear([dupWords(o.a)], wa, 0.65) || (!isMemo(o) && isNear([dupWords(keyQ(o.q) + ' ' + o.a)], w, 0.5))));
 };
 function sortLocal(cards, lang, memo = [], names) {
   const long = new Set(memo.map(c => keyTxt(c.a)).filter(a => a.length > 20));  // même longue réponse qu'une entrée du mémo (conjugaison, règle)
@@ -4787,8 +4788,11 @@ function sortLocal(cards, lang, memo = [], names) {
 const cardLine = (c, max = 0) => { const a = c.a.replace(/\n/g, ' / '); return `${c.q.replace(/\n/g, ' ')} → ${max && a.length > max ? a.slice(0, max) + '…' : a}`; };
 function cardFlags(c, lang) {
   const q = c.q.replace(/«[^»]*»/g, '«»').toLowerCase(), t = normTxt(c.q), out = [];
-  if (/\?.*\p{L}.*\?/u.test(q) || /(,| et| puis) (comment|quel(le)?s?|que |quand|où|pourquoi|en quoi|à quoi|d'où|d’où|combien|donne|cite|à quel|sur quel)/.test(q) || /\? *(cite|donne|explique)(?! (un|une|des|deux) exemples?)/.test(q) || (/«»( \([^)]*\))?,? (et|puis|ou) «»/.test(q) && !/différence|distingu|entre «»/.test(q))) out.push('plusieurs questions');
-  if (/\b(d apres|selon) (le|ton|ce|votre) (cours|cahier|texte|document)\b|\ble cours\b/.test(t)) out.push('parle du cours');
+  // deux mots interrogatifs, pas un simple complément en tête (« Dans un triangle isocèle, quelle droite… »)
+  const ask = '(?:comment|quel(?:le)?s?|que|qu\\S+|quand|où|pourquoi|combien|qui|d.où|à quoi|en quoi|à quel(?:le)?s?|lesquel(?:le)?s|jusqu\\S+|donne|cite)';
+  if (/\?.*\p{L}.*\?/u.test(q) || (!/différence|distingu/.test(q) && new RegExp(`(?:^|[ :])${ask} .*(?:,| et| puis) (?:${ask}|celles?|celui|ceux) `).test(q)) || /\? *(cite|donne|explique)(?! (un|une|des|deux) exemples?)/.test(q) || (/«»( \([^)]*\))?,? (et|puis|ou) «»/.test(q) && !/différence|distingu|entre «»/.test(q))) out.push('plusieurs questions');
+  if (/\b(d apres|selon) (le|ton|ce|votre) (cours|cahier|texte|document)\b|\b(le|ton) cours\b/.test(t)) out.push('parle du cours');
+  if (/^comment\b.* : (quel|que |comment|complète|réponds)/.test(q) || /^comment dit[- ]on .*(plus précisément|pour dire que|que disent)/.test(q) || /^comment (dit|répond|demande|justifie)[^?]*\? *(quel|que|complète)/.test(q)) out.push('question embrouillée : dis-la simplement');
   if (/^(remets|mets (au|a la|en)|pose une question|transforme|associe|relie|complete) /.test(t)) out.push('exercice');
   if (lang && /^que (signifie|signifient|veut dire|veulent dire)\b/.test(t)) out.push('sens langue étudiée → français');
   if (lang && /^conjugue/.test(t) && c.a.split(/[,;\n]/).length < 5) out.push('conjugaison incomplète');
@@ -4808,7 +4812,7 @@ Commence par regrouper mentalement les fiches qui parlent de la même chose (les
 
 remove : les fiches à retirer, avec leur numéro (n) et la raison (why) :
 - consigne : elle porte sur un exercice ou l'organisation du cahier, pas sur la leçon (consigne à traduire ou à expliquer, énoncé recopié, réponse à un item, numéro, titre de séquence, grille d'évaluation).
-- doublon : une autre fiche de la liste, ou une fiche déjà gardée, demande la même chose, même formulée autrement (« Définis : tissu » et « Qu'est-ce qu'un tissu ? »), ou la contient déjà en entier. Compare aussi les réponses : « Définis : Hablar » et « Conjugue hablar au présent » ont la même. En langue, une phrase type traduite avec un autre nom, une autre ville, un autre âge ou une autre date est aussi un doublon (trois dates à traduire : garde-en une). Mais deux fiches qui apprennent des choses différentes n'en sont pas, même si leurs questions se ressemblent (les mois de l'hiver et les mois de l'été, deux mots de vocabulaire, deux dates d'histoire). Garde la meilleure (une seule chose, claire, complète) et ne signale que les autres ; same = le numéro de la fiche gardée, 0 si c'est une fiche déjà gardée. Après ton tri, tout ce que la leçon fait apprendre doit encore se trouver dans une fiche. Une série de calculs qui illustrent la même méthode : garde un exemple.
+- doublon : une autre fiche de la liste, ou une fiche déjà gardée, demande la même chose, même formulée autrement (« Définis : tissu » et « Qu'est-ce qu'un tissu ? »), ou la contient déjà en entier. Compare aussi les réponses : « Définis : Hablar » et « Conjugue hablar au présent » ont la même. Le <memo> est à part : ses entrées servent de référence et sont aussi posées à l'élève, dans un sens ou dans l'autre. Une fiche n'est un doublon du mémo que si elle pose la même question et attend la même réponse, entière. Une fiche qui n'interroge que sur un des faits d'une entrée n'est PAS un doublon, garde-la : « Quel est l'ordre de grandeur d'une cellule ? » reste, même si la définition de la cellule le précise. En langue, une phrase type traduite avec un autre nom, une autre ville, un autre âge ou une autre date est aussi un doublon (trois dates à traduire : garde-en une). Mais deux fiches qui apprennent des choses différentes n'en sont pas, même si leurs questions se ressemblent (les mois de l'hiver et les mois de l'été, deux mots de vocabulaire, deux dates d'histoire). Garde la meilleure (une seule chose, claire, complète) et ne signale que les autres ; same = le numéro de la fiche gardée, 0 si c'est une fiche déjà gardée ou une entrée du mémo. Après ton tri, tout ce que la leçon fait apprendre doit encore se trouver dans une fiche, sans compter sur le mémo pour les détails. Une série de calculs qui illustrent la même méthode : garde un exemple.
 - incomprehensible : on ne peut pas répondre sans le document ou la page (« Que fait le personnage ? »), ou la réponse ne répond pas à la question (un « pourquoi » sans cause), et la fiche seule ne permet pas de la réparer.
 - detail : contenu d'un texte qui n'était qu'un support, mesure d'un TP, anecdote, mot transparent, site web, date du jour, chose que personne ne demanderait au contrôle.
 same vaut 0 pour toute autre raison que doublon.
@@ -4828,13 +4832,14 @@ const SORT_BATCH = 120;
 async function reviewCards(cards, {t, s, lvl, aim, say, cancelled, why, fix, kept = [], again = false}) {
   const parts = [], lang = !!subjLang(s), flags = c => { const o = likeCard(c, [...kept, ...cards.slice(0, cards.indexOf(c)).filter(x => !why[x.id])]); return [...cardFlags(c, lang), ...(o ? [`ressemble à « ${cardLine(o, 80)} »`] : [])]; }, line = c => { const f = flags(c); return cardLine(c) + (f.length ? ` [à vérifier : ${f.join(', ')}]` : ''); };
   for (let i = 0; i < cards.length; i += SORT_BATCH) parts.push(cards.slice(i, i + SORT_BATCH));
+  const block = (tag, l) => l.length ? `<${tag}>\n${l.map(c => '- ' + cardLine(c)).join('\n')}\n</${tag}>\n\n` : '';
   const but = aimText(aim) || (t.essentiel?.summary ? `<but_du_cours>\n${t.essentiel.summary}\n</but_du_cours>\n\n` : '');
   for (const [k, part] of parts.entries()) {
     if (cancelled()) return false;
     say(parts.length > 1 ? ` : ${k + 1} / ${parts.length}` : '…');
     try {
       const r = await aiCall({model: AI.model.id, max_tokens: 24000, output_config: {effort: 'medium', format: {type: 'json_schema', schema: SORT_SCHEMA}}, system: sysFor(SORT_SYSTEM + kindRules(s, aim), lvl),
-        messages: [{role: 'user', content: `${kept.length ? `<deja_gardees>\n${kept.map(c => '- ' + cardLine(c)).join('\n')}\n</deja_gardees>\n\n` : ''}<fiches>\n${part.map((c, i) => `${i + 1}. ${line(c)}`).join('\n')}\n</fiches>\n\n${but}Matière : ${s.name}\nLeçon : ${t.name}\n\n${again ? 'Une première relecture a laissé ces fiches telles quelles alors qu\'elles semblent avoir le défaut indiqué en bout de ligne. Décide pour chacune : répare-la, retire-la, ou laisse-la seulement si le repérage se trompe.' : 'Relis les fiches numérotées.'}`}]});
+        messages: [{role: 'user', content: `${block('memo', kept.filter(isMemo))}${block('deja_gardees', kept.filter(c => !isMemo(c)))}<fiches>\n${part.map((c, i) => `${i + 1}. ${line(c)}`).join('\n')}\n</fiches>\n\n${but}Matière : ${s.name}\nLeçon : ${t.name}\n\n${again ? 'Une première relecture a laissé ces fiches telles quelles alors qu\'elles semblent avoir le défaut indiqué en bout de ligne. Décide pour chacune : répare-la, retire-la, ou laisse-la seulement si le repérage se trompe.' : 'Relis les fiches numérotées.'}`}]});
       if (r.stop_reason === 'refusal' || r.stop_reason === 'max_tokens') throw new Error(r.stop_reason);
       const out = JSON.parse(r.content.filter(b => b.type === 'text').map(b => b.text).join(''));
       const same = new Map();
@@ -6951,6 +6956,9 @@ ACT.demo = () => {
    restées ouvertes voient qu'une version plus récente est en ligne (Upd lit ce numéro dans index.html, garder la forme « {v: N, »).
    Phrases courtes, pour l'élève : ce qui change pour lui, pas la technique. */
 const NEWS = [
+  {v: 29, d: '2026-12-27', list: [
+    ['🔄', 'L’appli se met à jour aussi depuis la page d’une matière ou d’une leçon, plus seulement depuis l’accueil.'],
+    ['📝', 'Le ménage ne retire plus une fiche parce que son contenu est aussi dans le mémo, sauf si c’est exactement la même question.']]},
   {v: 28, d: '2026-12-27', list: [
     ['🎯', 'Le mémo, l’essentiel, les exercices, le contrôle blanc et les corrections s’adaptent eux aussi à la matière et au but de la leçon.'],
     ['🖼️', 'Le ménage ne retire plus les images à reconnaître. Celles qui ont disparu te sont reproposées dans « ✨ Depuis le cours ».']]},
@@ -6986,23 +6994,27 @@ ACT.news = async () => {
   if (v > VERSION) { ok.textContent = `Passer à la version ${v}`; ok.onclick = () => { ok.disabled = true; Upd.reload(); }; }
 };
 /* Une appli restée ouverte garde l'ancien code : au retour dans l'appli, on lit le numéro en ligne et on recharge,
-   seulement sur l'accueil et si rien n'est en cours. Sinon ce sera au prochain passage par l'accueil. */
+   seulement sur l'accueil, une année, une matière ou une leçon, et si rien n'est en cours (l'adresse est gardée : on revient
+   au même endroit). Une appli restée au premier plan regarde aussi en changeant de page, toutes les 5 minutes au plus. */
 const Upd = {
-  online: 0, last: Date.now(), hold: 0,
+  online: 0, last: Date.now(), hold: 0, adding: 0,
   async look() {
     try {
       const r = await fetch('./index.html?maj', {cache: 'no-cache'}); if (!r.ok) return 0;
       return this.online = +((await r.text()).match(/const NEWS = \[\s*\{v: (\d+),/) || [])[1] || 0;
     } catch (e) { return 0; }
   },
-  async check() {
+  async check(nav) {
     if (Date.now() - this.last > 60e3) { this.last = Date.now(); await this.look(); }
-    this.apply();
+    this.apply(nav);
   },
   get free() {
-    return /^#?\/?$/.test(location.hash) && mroot.hidden && !VW && !AI.running && !AI.busy.size && !Drive.busy && !ttsBusy() && Date.now() > this.hold;
+    return /^(#?\/?$|#\/[yst]\/)/.test(location.hash) && mroot.hidden && !VW && !AI.running && !AI.busy.size && !Drive.busy && !ttsBusy() && !this.adding && Date.now() > this.hold;
   },
-  apply() {
+  // nav : on vient de changer de page. Hors de l'accueil, c'est le seul moment sûr : au retour de l'appareil photo ou de la
+  // galerie, l'appli redevient visible sur la leçon et les photos choisies seraient perdues
+  apply(nav) {
+    if (!nav && !/^#?\/?$/.test(location.hash)) return;
     if (this.online <= VERSION || document.hidden || !this.free) return;
     // une seule tentative par version : si l'hébergeur renvoie encore l'ancienne page, on ne tourne pas en rond
     try { if (+sessionStorage.getItem(NEWS_KEY) >= this.online) return; sessionStorage.setItem(NEWS_KEY, this.online); } catch (e) { return; }
@@ -7012,8 +7024,9 @@ const Upd = {
 };
 // Choix d'un fichier ou connexion Google depuis l'accueil : l'appli passe en arrière-plan puis attend une réponse, on ne recharge pas
 for (const k of ['importPack', 'importPackY', 'driveNow']) { const f = ACT[k]; ACT[k] = (...a) => { Upd.hold = Date.now() + 10 * 60e3; return f(...a); }; }
+{ const f = addPhotos; addPhotos = async (...a) => { Upd.adding++; try { return await f(...a); } finally { Upd.adding--; } }; }  // photos en cours d'ajout
 document.addEventListener('visibilitychange', () => { if (!document.hidden) Upd.check(); });
-window.addEventListener('hashchange', () => Upd.apply());
+window.addEventListener('hashchange', () => { if (Date.now() - Upd.last > 5 * 60e3) Upd.check(true); else Upd.apply(true); });
 
 /* ---------- Démarrage ---------- */
 (async () => {
