@@ -4750,7 +4750,7 @@ const cardLine = (c, max = 0) => { const a = c.a.replace(/\n/g, ' / '); return `
 function cardFlags(c, lang) {
   if (c.pic) return [];
   const q = c.q.replace(/«[^»]*»/g, '«»').toLowerCase(), t = normTxt(c.q), out = [];
-  if (/\?.*\p{L}.*\?/u.test(q) || /(,| et| puis) (comment|quel(le)?s?|que |quand|où|pourquoi|en quoi|à quoi|d'où|d’où|combien|donne|cite)/.test(q) || (/«»( \([^)]*\))?,? (et|puis|ou) «»/.test(q) && !/différence|distingu|entre «»/.test(q))) out.push('plusieurs questions');
+  if (/\?.*\p{L}.*\?/u.test(q) || /(,| et| puis) (comment|quel(le)?s?|que |quand|où|pourquoi|en quoi|à quoi|d'où|d’où|combien|donne|cite|à quel|sur quel)/.test(q) || /\? *(cite|donne|explique)(?! (un|une|des|deux) exemples?)/.test(q) || (/«»( \([^)]*\))?,? (et|puis|ou) «»/.test(q) && !/différence|distingu|entre «»/.test(q))) out.push('plusieurs questions');
   if (/\b(d apres|selon) (le|ton|ce|votre) (cours|cahier|texte|document)\b|\ble cours\b/.test(t)) out.push('parle du cours');
   if (/^(remets|mets (au|a la|en)|pose une question|transforme|associe|relie|complete) /.test(t)) out.push('exercice');
   if (lang && /^que (signifie|signifient|veut dire|veulent dire)\b/.test(t)) out.push('sens langue étudiée → français');
@@ -4789,7 +4789,7 @@ const SORT_BATCH = 120;
 /* Relecture par l'IA de fiches [{id, q, a}], par paquets : remplit why {id: raison} et fix {id: [{q, a}…]}.
    Sert au ménage des anciennes fiches et à la relecture des nouvelles. kept : fiches déjà gardées, pour les doublons.
    Si l'IA échoue en route, on garde ce qui est déjà repéré (renvoie false). */
-async function reviewCards(cards, {t, s, lvl, aim, say, cancelled, why, fix, kept = []}) {
+async function reviewCards(cards, {t, s, lvl, aim, say, cancelled, why, fix, kept = [], again = false}) {
   const parts = [], lang = !!subjLang(s), line = c => { const f = cardFlags(c, lang); return cardLine(c) + (f.length ? ` [à vérifier : ${f.join(', ')}]` : ''); };
   for (let i = 0; i < cards.length; i += SORT_BATCH) parts.push(cards.slice(i, i + SORT_BATCH));
   const but = aimText(aim) || (t.essentiel?.summary ? `<but_du_cours>\n${t.essentiel.summary}\n</but_du_cours>\n\n` : '');
@@ -4798,7 +4798,7 @@ async function reviewCards(cards, {t, s, lvl, aim, say, cancelled, why, fix, kep
     say(parts.length > 1 ? ` : ${k + 1} / ${parts.length}` : '…');
     try {
       const r = await aiCall({model: AI.model.id, max_tokens: 24000, output_config: {effort: 'medium', format: {type: 'json_schema', schema: SORT_SCHEMA}}, system: sysFor(SORT_SYSTEM + kindRules(s, aim), lvl),
-        messages: [{role: 'user', content: `${kept.length ? `<deja_gardees>\n${kept.map(c => '- ' + cardLine(c)).join('\n')}\n</deja_gardees>\n\n` : ''}<fiches>\n${part.map((c, i) => `${i + 1}. ${line(c)}`).join('\n')}\n</fiches>\n\n${but}Matière : ${s.name}\nLeçon : ${t.name}\n\nRelis les fiches numérotées.`}]});
+        messages: [{role: 'user', content: `${kept.length ? `<deja_gardees>\n${kept.map(c => '- ' + cardLine(c)).join('\n')}\n</deja_gardees>\n\n` : ''}<fiches>\n${part.map((c, i) => `${i + 1}. ${line(c)}`).join('\n')}\n</fiches>\n\n${but}Matière : ${s.name}\nLeçon : ${t.name}\n\n${again ? 'Une première relecture a laissé ces fiches telles quelles alors qu\'elles semblent avoir le défaut indiqué en bout de ligne. Décide pour chacune : répare-la, retire-la, ou laisse-la seulement si le repérage se trompe.' : 'Relis les fiches numérotées.'}`}]});
       if (r.stop_reason === 'refusal' || r.stop_reason === 'max_tokens') throw new Error(r.stop_reason);
       const out = JSON.parse(r.content.filter(b => b.type === 'text').map(b => b.text).join(''));
       const same = new Map();
@@ -4815,6 +4815,9 @@ async function reviewCards(cards, {t, s, lvl, aim, say, cancelled, why, fix, kep
       kept = [...kept, ...part.filter(c => !why[c.id]).flatMap(c => fix[c.id] || [c])];
     } catch (e) { console.warn('relecture', e); return false; }
   }
+  // Second regard, une seule fois, sur les fiches dont le défaut repéré est resté
+  const left = again ? [] : cards.filter(c => !why[c.id] && !fix[c.id] && cardFlags(c, lang).length);
+  if (left.length) await reviewCards(left, {t, s, lvl, aim, say: () => say(' : dernière vérification'), cancelled, why, fix, kept: kept.filter(c => !left.includes(c)), again: true});
   return true;
 }
 // Ménage d'une leçon : {cards, why, fix, done, n, nf}
@@ -6219,7 +6222,7 @@ function shareForm(sid, onlyTopic) {
 }
 async function buildPack(s, tops, withPhotos) {
   const y = byId(S.years, s.yearId);
-  const pack = {app: 'mes-fiches-pack', version: 1, created: new Date().toISOString(), level: y?.label || '',
+  const pack = {app: 'mes-fiches-pack', version: 1, rules: TIDY_V, created: new Date().toISOString(), level: y?.label || '',
     subject: {name: s.name, emoji: s.emoji, color: s.color, lang: s.lang},
     topics: []};
   let nPh = 0;
