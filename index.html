@@ -1589,6 +1589,7 @@ function viewSubject(id) {
   const y = byId(S.years, s.yearId), tops = topicsOf(id), on = onColor(s.color);
   app.innerHTML = bar(s.emoji + ' ' + s.name, '/y/' + s.yearId, {sub: y.name + (y.label ? ' · ' + y.label : ''), color: s.color, actions: `<button class="icon-btn" data-act="subjectMenu" data-id="${id}" aria-label="Options">${I.more}</button>`}) + `
   <div class="wrap subjectv" style="--c:${s.color};--on:${on}">
+    ${countSubject(id) ? `<button class="btn tinted block" data-act="mixSubject" data-id="${id}">${I.mix}Réviser toute la matière</button>` : ''}
     <a class="mixtop frisebtn" href="#/d/${id}">${I.book}<span><b>Mémo</b><small>${esc(memoSummary(id))}</small></span></a>
     ${gamesBox(id)}
     ${(() => { const tids = topicsOf(id).map(t => t.id), ex = exoOk(tids), pr = pronOk(id, tids); if (!ex && !pr) return '';
@@ -1603,8 +1604,6 @@ function viewSubject(id) {
       <button class="add" data-act="newTopic" data-id="${id}" data-c="${c.id}">${I.plus}Leçon dans ce chapitre</button></section>`; }).join('')}
     ${tops.length || chaptersOf(id).length ? '' : '<p class="hint" style="font-size:1rem">Crée un sujet pour chaque leçon, par exemple « La Révolution française ». Pour regrouper plusieurs leçons, crée un chapitre, par exemple « La question démographique et le développement ».</p>'}
     <div class="row"><button class="add" data-act="newTopic" data-id="${id}">${I.plus}Nouveau sujet</button><button class="add" data-act="newChapter" data-id="${id}">${I.plus}Nouveau chapitre</button></div>
-    ${countSubject(id) ? `<div class="row"><button class="btn tinted" data-act="mixSubject" data-id="${id}">${I.mix}Réviser toute la matière</button><button class="btn" data-act="printSubject" data-id="${id}">${I.print}Imprimer</button></div>
-      <button class="btn block" data-act="shareSubject" data-id="${id}">🤝 Envoyer à un copain</button>` : ''}
   </div>`;
 }
 function topicRow(t) {
@@ -1660,7 +1659,6 @@ ACT.chapterMenu = ({id, c}) => {
     }}] : [])
   ]);
 };
-ACT.printSubject = ({id}) => openPrint(topicIdsOfSubject(id));
 ACT.newTopic = ({id, c}) => topicForm(id, null, c);
 function topicForm(subjectId, t, chapterId) {
   const chs = chaptersOf(subjectId), cur = t ? (chapIdx(t) < 0 ? '' : t.chapterId) : chapterId || '';
@@ -6434,7 +6432,6 @@ function sharePackPanel(s, file) {
     };
   });
 }
-ACT.shareSubject = ({id}) => shareForm(id);
 const sharable = s => countSubject(s.id) || topicsOf(s.id).some(t => (t.photos || []).length);
 ACT.sendPick = () => {
   const ys = yearsSorted().filter(y => subjectsOf(y.id).some(sharable));
@@ -7077,6 +7074,9 @@ ACT.demo = () => {
    restées ouvertes voient qu'une version plus récente est en ligne (Upd lit ce numéro dans index.html, garder la forme « {v: N, »).
    Phrases courtes, pour l'élève : ce qui change pour lui, pas la technique. */
 const NEWS = [
+  {v: 35, d: '2026-12-28', list: [
+    ['🔀', 'Dans une matière, « Réviser toute la matière » est maintenant tout en haut de la page.'],
+    ['🧹', '« Imprimer » et « Envoyer à un copain » ne sont plus en bas de la page : tu les trouves dans le menu ⋮ en haut à droite.']]},
   {v: 34, d: '2026-12-28', list: [
     ['📷', '« Saisie » s’appelle maintenant « Préparer ». Les étapes d’une leçon y sont dans l’ordre : photos, essentiel, fiches. Un gros bouton te montre la prochaine.'],
     ['🧠', '« Réviser » ne sert plus qu’à réviser : lire le cours et l’essentiel, les fiches, les exercices, les jeux et le contrôle blanc.'],
