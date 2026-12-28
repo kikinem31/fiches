@@ -1148,7 +1148,32 @@ async function loadState() {
   if (!S) { try { S = JSON.parse(localStorage.getItem('mes-fiches')); } catch (e) {} }
   S = normalize(S || blank());
   tidySchemaCards();
+  if (!S.memoFix) { S.memoFix = 1; try { repairOld(S.topics); } catch (e) { console.warn('réparation', e); } save(); }
   seeState();
+}
+/* Restes d'anciens défauts, corrigés une fois par appareil et à chaque import d'un paquet :
+   - entrée du mémo faite à partir d'une mauvaise fiche (avant la PR 11) : elle avait gardé la citation du cours de cette fiche, sans rapport ;
+   - entrée du mémo rangée dans une autre leçon que celle dont elle vient ;
+   - « ce que ton professeur va évaluer » dans l'essentiel d'une leçon sans fiche objectifs. */
+function repairOld(topics) {
+  const part = (w, v) => w.size ? [...w].filter(x => v.has(x)).length / w.size : 0, page = new Map();
+  const words = t => { if (!page.has(t.id)) page.set(t.id, dupWords(courseFor(t))); return page.get(t.id); };
+  for (const t of topics) {
+    if (t.essentiel?.goals?.length && (t.photos || []).some(p => p.tx) && !objPages(t).length) t.essentiel.goals = [];
+    for (const c of cardsOf(t.id).filter(isMemo)) {
+      const w = dupWords(memoTitle(c) + ' ' + memoBody(c));
+      if (c.cite && part(dupWords(c.cite.txt), w) < 0.4) { delete c.cite; delete c.warn; c.edited = Date.now(); }
+      const home = memoHome(w, t, topics.filter(x => x.subjectId === t.subjectId), words, part);
+      if (home !== t) { c.topicId = home.id; c.edited = Date.now(); }
+    }
+  }
+}
+// Leçon d'où vient une entrée du mémo : une autre que t seulement si presque tous ses mots y sont et peu dans les pages de t
+function memoHome(w, t, tops, words, part) {
+  if (w.size < 4 || !words(t).size) return t;
+  const own = part(w, words(t)); if (own >= 0.5) return t;
+  const best = tops.filter(x => x !== t).map(x => [part(w, words(x)), x]).sort((a, b) => b[0] - a[0])[0];
+  return best && best[0] >= 0.75 && best[0] - own >= 0.4 ? best[1] : t;
 }
 // Au chargement : les fiches de schéma suivent la lecture actuelle de leur photo (une fiche par légende, doublons retirés)
 function tidySchemaCards() {
@@ -2241,11 +2266,14 @@ const CHECK_RULES = `
 
 Vérification des réponses de l'élève — exception à la règle de périmètre :
 - Le cours contient parfois des exercices, des TP ou des fiches d'activité remplis à la main par l'élève. Ses réponses à ces questions peuvent être fausses, incomplètes ou mal formulées : vérifie-les avec les documents et le texte imprimé de la page (tableau bilan, consignes, légendes données) et avec tes connaissances du niveau.
-- La leçon elle-même (trace écrite, cours dicté ou copié, définitions et règles données par le professeur) fait foi : ne la corrige pas, même si tu l'aurais formulée autrement.
+- La leçon elle-même (trace écrite, cours dicté ou copié, définitions et règles données par le professeur) fait foi : ne la corrige pas, même si tu l'aurais formulée autrement. Une simplification voulue par le professeur n'est pas une erreur.
+- Une seule exception pour la leçon : un fait vérifiable certainement faux (date, chiffre, ordre d'une chronologie, qui a fait quoi, élément oublié dans une équation, deux passages qui se contredisent), souvent une faute de copie. La réponse de la fiche garde ce qui est écrit, et warn le signale : « À vérifier avec ton professeur : ton cours dit 1998, mais le GIEC a été créé en 1988. ». Un calcul faux qu'on peut refaire se corrige, avec un warn « Dans ton cahier : ».
 - Corrige seulement une erreur certaine sur un fait (mauvais mot, mauvais organe, mauvaise date, mauvais calcul, contresens) ou une réponse trop vague pour être apprise. Une formulation maladroite mais juste se reformule simplement, sans avertissement. Une rédaction, une opinion, une interprétation ou un texte d'invention ne se corrige pas.
 - Quand tu corriges, donne la réponse juste, au niveau du cours, sans ajouter de notion nouvelle, et signale-le (champ warn quand il existe) par une phrase courte qui commence par « Dans ton cahier : ». En cas de doute, garde ce qui est écrit et laisse warn vide.
 - Une correction du professeur (souvent en rouge ou en vert) l'emporte sur la réponse de l'élève.
 - warn sert uniquement à signaler une erreur. Si ce que l'élève a écrit est juste, warn est une chaîne vide : n'écris jamais d'avertissement pour dire que c'est juste.`;
+// « Que impose la directive ? » → « Qu'impose… » : l'IA oublie parfois l'élision au début d'une question
+const elide = q => String(q || '').trim().replace(/(^|, )([Qq])ue (?=[aeiouàâéèêëîïôûœ]\p{L}{2,})/gu, (m, a, b) => a + b + 'u’');
 // Un avertissement qui dit que c'est juste n'en est pas un
 const realWarn = w => !!w && !/(ce qui est (juste|correct|exact)|c['’]est (bien )?(juste|correct|exact|la bonne)|est (bien |tout à fait )?(juste|correct|exact)|tu as raison|bonne réponse|pas d['’]erreur|aucune erreur)/i.test(w);
 const OBJ_RULES = `
@@ -2307,6 +2335,8 @@ ACT.findDates = async ({id}) => {
       sort: Number.isFinite(+x.sort) && +x.sort ? +x.sort : parseDateSort(x.title), topicId: (tops[(x.chapter | 0) - 1] || tops[tops.length - 1])?.id, from: sent[(x.from_card | 0) - 1]?.id || null}))
       .filter(x => x.title && x.body && x.topicId && !memoKnown(s, have, x))
       .sort((a, b) => MEMO_KINDS.indexOf(a.kind) - MEMO_KINDS.indexOf(b.kind) || (a.kind === 'date' ? a.sort - b.sort : 0));
+    const pw = new Map(), part = (w, v) => w.size ? [...w].filter(x => v.has(x)).length / w.size : 0, words = t => { if (!pw.has(t.id)) pw.set(t.id, dupWords(courseFor(t))); return pw.get(t.id); };
+    for (const x of list) x.topicId = memoHome(dupWords(x.title + ' ' + x.body), byId(S.topics, x.topicId), tops, words, part).id;
     if (cancelled()) return;
     if (!list.length) { closeModal(); return toast('Le mémo est complet : rien de nouveau à ajouter'); }
     showMemoProposals(id, list);
@@ -4724,7 +4754,7 @@ ACT.genCards = async ({id}) => {
       const out = JSON.parse(r.content.filter(b => b.type === 'text').map(b => b.text).join(''));
       const seen = new Set([...[...have, ...list].map(c => normTxt(c.q)), ...gone]);
       for (const c of out.cards || []) {
-        const q = String(c.q || '').trim(), a = String(c.a || '').trim(); if (!q || !a || seen.has(normTxt(q))) continue; seen.add(normTxt(q));
+        const q = lang ? String(c.q || '').trim() : elide(c.q), a = String(c.a || '').trim(); if (!q || !a || seen.has(normTxt(q))) continue; seen.add(normTxt(q));
         const w = dupWords(q + ' ' + a), dup = isNear(olds, w, 0.6) || isNear(goneW, w, 0.75) || (lang && (inSerie({q, a}, [...have, ...list].filter(c => !isMemo(c))) || samePhrase({q, a}, [...have, ...list, ...out0]))) || others.includes(dupKey({q, a})), task = isTask(q); olds.push(w);
         const goal = aim ? (aim.skills[c.goal - 1] ? c.goal : 0) : null;
         list.push({q, a, dup, task, goal, warn: realWarn(String(c.warn || '').trim()) ? String(c.warn).trim() : '', cite: cite(c)});
@@ -6173,12 +6203,13 @@ ACT.pronAI = async () => {
 /* ---------- L'essentiel du chapitre ----------
    Une page de synthèse écrite par Claude à partir du cours transcrit et des fiches du chapitre, gardée dans
    t.essentiel ; elle se relit ensuite sans connexion ni crédit. */
-const ESS_SCHEMA = {type: 'object', additionalProperties: false, required: ['goals', 'summary', 'sections', 'traps', 'check'], properties: {
+const ESS_SCHEMA = {type: 'object', additionalProperties: false, required: ['goals', 'summary', 'sections', 'traps', 'check', 'verify'], properties: {
   goals: {type: 'array', items: {type: 'object', additionalProperties: false, required: ['goal', 'ok', 'how'], properties: {goal: {type: 'string'}, ok: {type: 'boolean'}, how: {type: 'string'}}}},
   summary: {type: 'string'},
   sections: {type: 'array', items: {type: 'object', additionalProperties: false, required: ['title', 'icon', 'items'], properties: {title: {type: 'string'}, icon: {type: 'string'}, items: {type: 'array', items: {type: 'string'}}}}},
   traps: {type: 'array', items: {type: 'string'}},
-  check: {type: 'array', items: {type: 'object', additionalProperties: false, required: ['q', 'a'], properties: {q: {type: 'string'}, a: {type: 'string'}}}}}};
+  check: {type: 'array', items: {type: 'object', additionalProperties: false, required: ['q', 'a'], properties: {q: {type: 'string'}, a: {type: 'string'}}}},
+  verify: {type: 'array', items: {type: 'string'}}}};
 const ESS_SYSTEM = `Tu écris « L'essentiel du chapitre » : la page qu'un élève de lycée relit la veille d'un contrôle. Tu t'appuies uniquement sur son cours (texte transcrit de ses photos) ou, s'il n'y a pas de cours, sur ses fiches.
 
 - goals : seulement s'il y a une fiche objectifs (page marquée « [FICHE OBJECTIFS …] »), sinon une liste vide. Un élément par objectif de la fiche, dans son ordre, regroupés quand ils sont nombreux (« Définir et utiliser dans une phrase : croissance démographique, taux de natalité… »). goal : l'objectif en une ligne, avec son verbe (définir, situer, expliquer, citer, connaître, savoir faire). ok : true si le cours fourni permet de le réviser, false sinon. how : si ok, la réponse en très bref ou où la trouver (« Inde : 357 millions en 1950, 1,465 milliard en 2026 ») ; sinon, ce qui manque et quoi faire (« Les parties du microscope ne sont pas dans tes photos : photographie la fiche méthode ou demande-la. »).
@@ -6188,6 +6219,7 @@ const ESS_SYSTEM = `Tu écris « L'essentiel du chapitre » : la page qu'un él�
 - sections : 3 à 6 rubriques adaptées à la matière et au chapitre (langue : les phrases pour se débrouiller, les conjugaisons complètes, les règles, le vocabulaire par thème ; maths et physique-chimie : les formules et propriétés, puis la méthode pas à pas avec un exemple ; SVT : les structures et leur rôle, puis le mécanisme dans l'ordre ; histoire : les repères, puis causes, faits, conséquences ; français et philosophie : les idées, les notions, les exemples à citer), dans un ordre logique, par exemple « Les notions clés », « Les formules », « Les dates », « Les acteurs », « La méthode », « Les exemples à connaître ». icon : un seul émoji pour la rubrique. items : des points courts (une ligne ou deux), précis et complets. Pour une notion, une formule ou une date, écris « terme : explication » (le terme avant les deux-points sera mis en gras) ; une formule s'accompagne de la signification de chaque lettre et de son unité.
 - traps : 2 à 4 erreurs fréquentes ou confusions à éviter sur ce chapitre (« Ne pas confondre… », « Attention aux unités… »).
 - check : 4 à 6 questions pour vérifier qu'on a compris, avec leur réponse courte (a).
+- verify : les erreurs certaines du cours ou des fiches, pour que l'élève les fasse confirmer : date, chiffre, ordre d'une chronologie, qui a fait quoi, élément oublié dans une équation, calcul faux, deux passages qui se contredisent. Une phrase par erreur, avec ce qui est écrit et ce qui serait juste (« Ton cours donne g ≈ 5,69 N/kg sur la Lune ; le calcul donne 1,62 N/kg, la valeur utilisée plus loin. »). Refais les calculs et vérifie les dates avant de répondre. Une simplification voulue, une formulation maladroite ou un simple doute ne se signalent pas : liste vide si tout est juste, c'est le cas le plus fréquent. Partout ailleurs dans la page, n'affirme pas l'élément signalé comme s'il était sûr ; un calcul faux est remplacé par le bon résultat.
 - Fidèle au cours : n'ajoute pas de notion qu'il ne contient pas, mais tu peux reformuler pour être plus clair. Pas de remplissage.
 - Si le cours contient un repère « [PAGES MANQUANTES …] », la dernière rubrique s'intitule « Partie à rattraper » (icon ⚠️) : un ou deux points qui disent où se situe le passage manquant et, d'après ce qui précède et ce qui suit, de quoi il traite probablement (« Entre … et …, le cours parle sans doute de … »), en précisant que c'est une supposition et qu'il faut récupérer ces pages. Ne donne aucun contenu à apprendre sur cette partie.
 - Texte brut en français, sans HTML ni Markdown ; indices et exposants en caractères Unicode quand ils existent (V₀, m², g·L⁻¹). Tutoie l'élève.
@@ -6289,8 +6321,8 @@ async function makeEssentiel(id) {
     if (r.stop_reason === 'max_tokens') throw Object.assign(new Error('long'), {msg: 'Chapitre trop long'});
     const o = JSON.parse(r.content.filter(b => b.type === 'text').map(b => b.text).join(''));
     const str = x => String(x || '').trim();
-    t.essentiel = {goals: (o.goals || []).map(g => ({goal: str(g.goal), ok: !!g.ok, how: str(g.how)})).filter(g => g.goal), summary: str(o.summary), sections: (o.sections || []).map(x => ({title: str(x.title), icon: str(x.icon).slice(0, 8), items: (x.items || []).map(str).filter(Boolean)})).filter(x => x.title && x.items.length),
-      traps: (o.traps || []).map(str).filter(Boolean), check: (o.check || []).map(c => ({q: str(c.q), a: str(c.a)})).filter(c => c.q && c.a), date: Date.now(), model: AI.model.name, sig: essSig(t)};
+    t.essentiel = {goals: (course && !objPages(t).length ? [] : o.goals || []).map(g => ({goal: str(g.goal), ok: !!g.ok, how: str(g.how)})).filter(g => g.goal), summary: str(o.summary), sections: (o.sections || []).map(x => ({title: str(x.title), icon: str(x.icon).slice(0, 8), items: (x.items || []).map(str).filter(Boolean)})).filter(x => x.title && x.items.length),
+      traps: (o.traps || []).map(str).filter(Boolean), check: (o.check || []).map(c => ({q: subjLang(s) ? str(c.q) : elide(c.q), a: str(c.a)})).filter(c => c.q && c.a), verify: (o.verify || []).map(str).filter(Boolean).slice(0, 6), date: Date.now(), model: AI.model.name, sig: essSig(t)};
     if (cancelled()) return;
     save(); closeModal(); go('/e/' + id); render();
   } catch (e) { console.warn(e); if (!cancelled()) closeModal(); toast(e.msg || AI.errMsg(e)); }
@@ -6308,6 +6340,7 @@ function viewEssentiel(id) {
     ${e.goals?.length ? `<section class="panel esec egoal"><h2><span>🎯</span>Ce que je dois savoir faire</h2><p class="hint">D’après ta fiche objectifs : c’est ce que ton professeur va évaluer.</p><ul>${e.goals.map(g => `<li class="${g.ok ? 'ok' : 'miss'}"><span>${g.ok ? '✅' : '⚠️'}</span><div><b>${esc(g.goal)}</b>${g.how ? `<small>${esc(g.how)}</small>` : ''}</div></li>`).join('')}</ul></section>` : ''}
     ${e.summary ? `<div class="esum">${esc(e.summary)}</div>` : ''}
     ${e.sections.map(x => `<section class="panel esec"><h2><span>${esc(x.icon || '•')}</span>${esc(x.title)}</h2><ul>${x.items.map(i => `<li>${essItem(i)}</li>`).join('')}</ul></section>`).join('')}
+    ${e.verify?.length ? `<section class="panel esec etrap"><h2><span>🔍</span>À vérifier dans ton cours</h2><p class="hint">Ces passages semblent faux. Demande à ton professeur, puis corrige ta page.</p><ul>${e.verify.map(i => `<li>${esc(i)}</li>`).join('')}</ul></section>` : ''}
     ${e.traps.length ? `<section class="panel esec etrap"><h2><span>⚠️</span>Pièges à éviter</h2><ul>${e.traps.map(i => `<li>${essItem(i)}</li>`).join('')}</ul></section>` : ''}
     ${e.check.length ? `<section class="panel esec"><h2><span>✅</span>Je vérifie que je sais</h2><p class="hint">Réponds dans ta tête, puis touche la question pour voir la réponse.</p>
       ${e.check.map(c => `<details class="echk"><summary>${esc(c.q)}</summary><p>${esc(c.a)}</p></details>`).join('')}
@@ -6324,6 +6357,7 @@ ACT.essListen = ({id}) => {
     const parts = ['L’essentiel : ' + t.name + '.', e.summary];
     if (e.goals?.length) parts.push('Ce que je dois savoir faire.', ...e.goals.map(g => g.goal));
     for (const x of e.sections) parts.push(x.title + '.', ...x.items);
+    if (e.verify?.length) parts.push('À vérifier dans ton cours.', ...e.verify);
     if (e.traps.length) parts.push('Pièges à éviter.', ...e.traps);
     speakSeq(parts.filter(Boolean));
     toast('🔊 Lecture de l’essentiel · touche encore 🔊 pour arrêter');
@@ -6341,6 +6375,7 @@ ACT.printEss = ({id}) => {
     ${e.goals?.length ? `<h2>🎯 Ce que je dois savoir faire</h2><ul>${e.goals.map(g => `<li>${g.ok ? '☐' : '⚠️'} <b>${esc(g.goal)}</b>${g.how ? ' — ' + esc(g.how) : ''}</li>`).join('')}</ul>` : ''}
     ${e.summary ? `<div class="pe-sum">${esc(e.summary)}</div>` : ''}
     ${e.sections.map(x => `<h2>${esc(x.icon)} ${esc(x.title)}</h2><ul>${x.items.map(i => `<li>${essItem(i)}</li>`).join('')}</ul>`).join('')}
+    ${e.verify?.length ? `<h2>🔍 À vérifier dans ton cours</h2><ul>${e.verify.map(i => `<li>${esc(i)}</li>`).join('')}</ul>` : ''}
     ${e.traps.length ? `<h2>⚠️ Pièges à éviter</h2><ul>${e.traps.map(i => `<li>${essItem(i)}</li>`).join('')}</ul>` : ''}
     ${e.check.length ? `<h2>✅ Je vérifie que je sais</h2><ol>${e.check.map(c => `<li>${esc(c.q)} <i>— ${esc(c.a)}</i></li>`).join('')}</ol>` : ''}</div>`;
   persist(); window.print();
@@ -6500,6 +6535,7 @@ async function importPack(pack, yearId) {
     }
     if (pt.essentiel && !t.essentiel && Array.isArray(pt.essentiel.sections)) t.essentiel = {...pt.essentiel, sig: essSig(t)};
   }
+  repairOld(topicsOf(s.id));
   save(); go('/s/' + s.id); render();
   toast(nC || nP ? `📥 ${[nC && plural(nC, 'fiche', 'fiches'), nP && plural(nP, 'page de cours', 'pages de cours')].filter(Boolean).join(' et ')} ajouté${nC + nP > 1 ? 's' : ''}` : 'Tu avais déjà tout ce paquet');
 }
@@ -7076,6 +7112,10 @@ ACT.demo = () => {
    restées ouvertes voient qu'une version plus récente est en ligne (Upd lit ce numéro dans index.html, garder la forme « {v: N, »).
    Phrases courtes, pour l'élève : ce qui change pour lui, pas la technique. */
 const NEWS = [
+  {v: 37, d: '2026-12-28', list: [
+    ['🔍', 'Si ton cours contient une erreur certaine (une date, un calcul…), les nouvelles fiches et L’essentiel te la signalent pour que tu demandes à ton professeur.'],
+    ['📖', 'Mémo : les citations du cours sans rapport avec l’entrée sont retirées, et les entrées rangées dans la mauvaise leçon sont remises à leur place.'],
+    ['🎯', 'L’essentiel ne parle plus de « fiche objectifs » quand ton cours n’en a pas.']]},
   {v: 36, d: '2026-12-28', list: [
     ['📌', 'L’essentiel se fait maintenant à partir de ton cours seul, puisqu’il vient avant les fiches. Il ne lit tes fiches que si la leçon n’a aucune page transcrite.'],
     ['🔁', 'Dans « Préparer », l’étape « L’essentiel » sert à l’écrire ou à le refaire. Pour le lire, va dans « Réviser ».']]},
