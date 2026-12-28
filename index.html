@@ -3287,11 +3287,12 @@ function stepsPanel(t) {
   const ntx = ph.filter(p => p.tx).length, rest = ph.length - ntx, busy = ph.filter(p => AI.busy.has(p.id)).length, todo = rest - ph.filter(p => !p.tx && AI.busy.has(p.id)).length;
   // Pages ajoutées ou corrigées depuis les dernières fiches (une leçon d'avant ce suivi n'est pas dite « à compléter »)
   const seen = pagesDone(t), fresh = n && seen.size ? ph.filter(p => p.tx && !seen.has(pageSig(p))).length : 0, stale = essStale(t);
+  const inEss = stale ? new Set(essParts(t.essentiel.sig).ph.split(',')) : null, essNew = stale ? ph.filter(p => p.tx && !inEss.has(pageSig(p))).length : 0;
   const steps = [
     {ok: ph.length && !rest, can: todo > 0, ti: 'Photos et transcription', act: 'txAll', big: `✨ Transcrire ${ntx ? (todo > 1 ? `les ${todo} pages restantes` : 'la page restante') : todo > 1 ? `les ${todo} pages` : 'la page'}`,
       su: busy ? `✨ Transcription en cours… (${plural(busy, 'page', 'pages')})` : !ph.length ? 'Pas de photo du cours dans cette leçon' : rest ? `${ntx} sur ${plural(ph.length, 'page transcrite', 'pages transcrites')}` : plural(ph.length, 'page transcrite', 'pages transcrites')},
-    {ok: t.essentiel && !stale, can: essOk(t), ti: 'L’essentiel', act: stale ? 'essRedo' : 'essentiel', big: stale ? '📌 Mettre à jour l’essentiel' : '📌 Écrire l’essentiel', small: t.essentiel && !stale ? 'Lire' : '',
-      su: stale ? 'Ton cours a changé depuis cette page' : t.essentiel ? 'Écrit le ' + fmtDate(t.essentiel.date) : 'Le résumé du cours en une page, pour bien le comprendre'},
+    {ok: t.essentiel && !stale, can: essOk(t), ti: 'L’essentiel', act: t.essentiel ? 'essRedo' : 'essentiel', big: t.essentiel ? '📌 Refaire l’essentiel' : '📌 Écrire l’essentiel', small: t.essentiel && !stale ? 'Refaire' : '',
+      su: stale ? (essNew ? `${plural(essNew, 'page ajoutée ou modifiée', 'pages ajoutées ou modifiées')} depuis` : 'Ton cours a changé depuis') : t.essentiel ? 'Écrit le ' + fmtDate(t.essentiel.date) : 'Le résumé du cours en une page, pour bien le comprendre'},
     {ok: n && !fresh, can: ntx > 0, ti: 'Fiches', act: 'genCards', big: n ? '✨ Compléter les fiches' : '✨ Créer les fiches', small: n && !fresh ? 'Compléter' : '',
       su: fresh ? `${plural(n, 'fiche', 'fiches')} · ${plural(fresh, 'page pas encore en fiches', 'pages pas encore en fiches')}` : n ? plural(n, 'fiche', 'fiches') : 'Les questions pour t’entraîner'},
   ];
@@ -7076,7 +7077,8 @@ ACT.demo = () => {
    Phrases courtes, pour l'élève : ce qui change pour lui, pas la technique. */
 const NEWS = [
   {v: 36, d: '2026-12-28', list: [
-    ['📌', 'L’essentiel se fait maintenant à partir de ton cours seul, puisqu’il vient avant les fiches. Il ne lit tes fiches que si la leçon n’a aucune page transcrite.']]},
+    ['📌', 'L’essentiel se fait maintenant à partir de ton cours seul, puisqu’il vient avant les fiches. Il ne lit tes fiches que si la leçon n’a aucune page transcrite.'],
+    ['🔁', 'Dans « Préparer », l’étape « L’essentiel » sert à l’écrire ou à le refaire. Pour le lire, va dans « Réviser ».']]},
   {v: 35, d: '2026-12-28', list: [
     ['🔀', 'Dans une matière, « Réviser toute la matière » est maintenant tout en haut de la page.'],
     ['🧹', '« Imprimer » et « Envoyer à un copain » ne sont plus en bas de la page : tu les trouves dans le menu ⋮ en haut à droite.']]},
