@@ -777,6 +777,19 @@ button.week{border:0;background:none;color:inherit;padding:0;font:inherit;cursor
 .glist li small{color:var(--muted);font-weight:600}
 .glist li.miss{background:color-mix(in srgb,var(--warn) 16%,var(--surface));border-radius:10px;padding:6px 8px}
 .tsec h2{font-size:1.1rem;display:flex;align-items:center;gap:8px;margin:0}
+.steps{display:flex;flex-direction:column;gap:14px;list-style:none;margin:0;padding:0}
+.steps li{display:flex;gap:12px;align-items:flex-start}
+.steps .sn{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:800;background:var(--surface2);color:var(--ink)}
+.steps .now .sn{background:var(--c);color:var(--on)}
+.steps .ok .sn{background:var(--good);color:#fff}
+.steps .sb{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.steps .sb>div{padding-top:4px}
+.memolink{display:flex;align-items:center;gap:12px;border-top:1px solid var(--line);padding-top:12px;color:var(--ink);text-decoration:none}
+.memolink span{flex:1;min-width:0}
+.memolink small{display:block;color:var(--muted);font-weight:700}
+.memolink>svg{flex:none;width:20px;height:20px;color:var(--muted)}
+.steps .chip-btn{flex:none;padding:9px 14px}
+.steps small{display:block;color:var(--muted);font-weight:700}
 .tsec h2 small{font-size:.85rem;font-weight:800}
 .lnk{border:0;background:none;color:var(--muted);font-weight:800;text-align:left;cursor:pointer;padding:2px 0}
 .istats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
@@ -1703,7 +1716,7 @@ function viewTopic(id) {
   const {t, s} = ctx(id); if (!t) return go('/');
   const cards = cardsOf(id), on = onColor(s.color), ph = t.photos || [], ntx = ph.filter(p => p.tx).length;
   const ch = chaptersOf(s.id).find(c => c.id === t.chapterId);
-  const tab = TOPIC_TAB[id] || (cards.length || ph.length || t.essentiel ? 'lire' : 'saisie');
+  const tab = TOPIC_TAB[id] || (cards.some(c => !isMemo(c)) ? 'lire' : 'saisie');
   if (CSEL && (CSEL.topic !== id || tab !== 'saisie')) CSEL = null;
   if (CSEL) { const ids = new Set(cards.map(c => c.id)); for (const x of [...CSEL.ids]) if (!ids.has(x)) CSEL.ids.delete(x); if (!cards.length) CSEL = null; }
   const e = evalInfo(t), nGap = gapCount(t), objI = ph.findIndex(isObjPage), goals = t.essentiel?.goals || [];
@@ -1717,12 +1730,12 @@ function viewTopic(id) {
     nGap ? `<button class="ichip warn" data-act="gapEdit" data-id="${id}" data-g="${t.gaps[0].id}">⚠️ ${plural(nGap, 'page manquante', 'pages manquantes')}</button>` : '',
     (t.gapSugg || []).length ? `<button class="ichip warn" data-act="ttab" data-id="${id}" data-v="saisie">🔍 Page manquante ?</button>` : '',
   ].filter(Boolean).join('');
-  const tabs = `<div class="seg ttabs" role="tablist">${[['lire', '📖 Réviser'], ['saisie', '✏️ Saisie']].map(([v, l]) => `<button role="tab" data-act="ttab" data-id="${id}" data-v="${v}" aria-pressed="${tab === v}">${l}</button>`).join('')}</div>`;
+  const tabs = `<div class="seg ttabs" role="tablist">${[['saisie', '📷 Préparer'], ['lire', '🧠 Réviser']].map(([v, l]) => `<button role="tab" data-act="ttab" data-id="${id}" data-v="${v}" aria-pressed="${tab === v}">${l}</button>`).join('')}</div>`;
   let body = '';
   if (tab === 'lire') {
     const nothing = !cards.length && !ph.length && !t.essentiel;
-    body = nothing ? `<div class="empty"><div class="art"><i></i><i></i><i>📖</i></div><h2>Rien à réviser pour l’instant</h2><p>Ajoute les photos de ton cours et tes fiches dans le mode Saisie.</p><button class="btn tinted big" data-act="ttab" data-id="${id}" data-v="saisie">✏️ Passer en saisie</button></div>` : `
-    ${ph.length || t.essentiel || (AI.on && essOk(t)) ? `<div class="panel tsec"><h2>📖 Lire</h2>
+    body = nothing ? `<div class="empty"><div class="art"><i></i><i></i><i>📖</i></div><h2>Rien à réviser pour l’instant</h2><p>Commence par préparer la leçon : les photos de ton cours, puis les fiches.</p><button class="btn tinted big" data-act="ttab" data-id="${id}" data-v="saisie">📷 Préparer la leçon</button></div>` : `
+    ${ph.length || t.essentiel ? `<div class="panel tsec"><h2>📖 Lire</h2>
       ${ph.length ? `<button class="btn tinted big block" data-act="readCourse" data-id="${id}">${I.book}${ntx ? 'Lire le cours' : 'Voir le cours'} <small class="muted">· ${plural(ph.length, 'page', 'pages')}</small></button>` : ''}
       ${essBtn(t)}
       ${objBtn(t)}
@@ -1736,13 +1749,12 @@ function viewTopic(id) {
       ${AI.on ? `<button class="btn block" data-act="examSetup" data-id="${s.id}" data-t="${id}">📝 Contrôle blanc</button>` : ''}
       ${(() => { const b = gameBtns(s.id, [id]); return b ? `<div class="cchips games">${b}</div>` : ''; })()}
       <label class="toggle"><input type="checkbox" id="opt-shuffle" ${S.prefs.shuffle ? 'checked' : ''}>Mélanger l’ordre des fiches</label>
-    </div>` : `<div class="panel tsec"><h2>🧠 Réviser</h2><p class="hint">Pas encore de fiche dans ce sujet.</p><button class="btn block" data-act="ttab" data-id="${id}" data-v="saisie">✏️ Créer des fiches</button>${exoOk([id]) ? `<button class="btn tinted block" data-act="exoSetup" data-id="${s.id}" data-t="${id}">✏️ Faire des exercices sur ce cours</button>` : ''}</div>`}`;
+    </div>` : `<div class="panel tsec"><h2>🧠 Réviser</h2><p class="hint">Pas encore de fiche dans ce sujet.</p><button class="btn block" data-act="ttab" data-id="${id}" data-v="saisie">📷 Préparer les fiches</button>${exoOk([id]) ? `<button class="btn tinted block" data-act="exoSetup" data-id="${s.id}" data-t="${id}">✏️ Faire des exercices sur ce cours</button>` : ''}</div>`}`;
   } else {
     const canSchem = ph.some(p => p.tx?.figs?.some(f => f.labels?.length || (AI.on && !f.labels && f.w > .02)));
-    body = `${photosPanel(t)}
+    body = `${stepsPanel(t)}${photosPanel(t)}
     <div class="panel tsec"><h2>🃏 Fiches${cards.length ? ` <small class="muted">· ${cards.length}</small>` : ''}</h2>
       <div class="cchips"><button class="chip-btn" data-act="newCard" data-id="${id}">${I.plus}Nouvelle fiche</button>
-        ${AI.on && ntx ? `<button class="chip-btn" data-act="genCards" data-id="${id}">✨ Depuis le cours</button>` : ''}
         ${!AI.on && canSchem ? `<button class="chip-btn" data-act="schemaCards" data-id="${id}">🖼️ Schémas</button>` : ''}
         ${!AI.on && newPics(t).length ? `<button class="chip-btn" data-act="picCards" data-id="${id}">🔎 Images</button>` : ''}
         <button class="chip-btn" data-act="bulk" data-id="${id}">${I.upload}Importer</button>
@@ -1778,9 +1790,9 @@ ACT.topicGoals = ({id}) => {
   const t = byId(S.topics, id), goals = t.essentiel?.goals || [], i = (t.photos || []).findIndex(isObjPage);
   openModal(`<h2>🎯 Ce que je dois savoir faire</h2><p class="hint" style="margin:0">D’après ta fiche objectifs : c’est ce que ton professeur va évaluer.</p>
     ${goals.length ? `<ul class="glist">${goals.map(g => `<li class="${g.ok ? '' : 'miss'}"><span>${g.ok ? '✅' : '⚠️'}</span><div><b>${esc(g.goal)}</b>${g.how ? `<small>${esc(g.how)}</small>` : ''}</div></li>`).join('')}</ul>`
-      : `<p class="hint">${t.essentiel && AI.on ? 'Mets l’essentiel à jour pour voir, objectif par objectif, ce que ton cours couvre.' : AI.on ? 'Écris l’essentiel du chapitre pour voir, objectif par objectif, ce que ton cours couvre.' : 'Ouvre la fiche objectifs pour la relire.'}</p>`}
+      : `<p class="hint">${t.essentiel && AI.on ? 'Mets l’essentiel à jour pour voir, objectif par objectif, ce que ton cours couvre.' : AI.on ? 'Écris l’essentiel dans « Préparer » pour voir, objectif par objectif, ce que ton cours couvre.' : 'Ouvre la fiche objectifs pour la relire.'}</p>`}
     ${i >= 0 ? `<button class="btn block" id="go-obj">📄 Ouvrir la fiche objectifs</button>` : ''}
-    ${t.essentiel || (AI.on && essOk(t)) ? `<button class="btn block" data-act="essentiel" data-id="${id}" data-close>📌 L’essentiel du chapitre</button>` : ''}
+    ${t.essentiel ? `<button class="btn block" data-act="essentiel" data-id="${id}" data-close>📌 L’essentiel du chapitre</button>` : ''}
     <button class="btn" data-close>Fermer</button>`, d => { const b = $('#go-obj', d); if (b) b.onclick = () => { closeModal(); openViewer(id, i); }; });
 };
 ACT.ttab = ({id, v}) => { TOPIC_TAB[id] = v; render(); };
@@ -3267,12 +3279,35 @@ function encode(src, max, q, rot = 0) {
   return new Promise(res => cv.toBlob(b => res({blob: b, w: cv.width, h: cv.height}), 'image/jpeg', q));
 }
 const COURSE_OPEN = new Set();
-function essBtn(t) {
-  if (!t.essentiel && !(AI.on && essOk(t))) return '';
-  return `<button class="essbtn" data-act="essentiel" data-id="${t.id}"><span>📌</span><span><b>L’essentiel du chapitre</b><small>${t.essentiel ? (essStale(t) ? 'Ton cours a changé : à mettre à jour' : 'La page à relire avant le contrôle') : '✨ ' + AI.name + ' résume ton cours en une page'}</small></span>${I.next}</button>`;
+const essBtn = t => !t.essentiel ? '' : `<button class="essbtn" data-act="essentiel" data-id="${t.id}"><span>📌</span><span><b>L’essentiel du chapitre</b><small>${essStale(t) ? 'Ton cours a changé : à mettre à jour' : 'La page à relire avant le contrôle'}</small></span>${I.next}</button>`;
+/* Préparer : les étapes d'une leçon, dans l'ordre. Un seul gros bouton, celui de la prochaine étape ; les autres étapes
+   possibles gardent un petit bouton (l'essentiel est conseillé, pas obligatoire). Le mémo est commun à toute la matière :
+   simple rappel, jamais « la prochaine étape ». Sans IA, il n'y a rien à enchaîner : pas d'étapes. */
+function stepsPanel(t) {
+  const id = t.id, ph = t.photos || [], all = cardsOf(id), n = all.filter(c => !isMemo(c)).length;
+  if (!AI.on || !(ph.length || all.length || t.essentiel)) return '';
+  const ntx = ph.filter(p => p.tx).length, rest = ph.length - ntx, busy = ph.filter(p => AI.busy.has(p.id)).length, todo = rest - ph.filter(p => !p.tx && AI.busy.has(p.id)).length;
+  // Pages ajoutées ou corrigées depuis les dernières fiches (une leçon d'avant ce suivi n'est pas dite « à compléter »)
+  const seen = pagesDone(t), fresh = n && seen.size ? ph.filter(p => p.tx && !seen.has(pageSig(p))).length : 0, stale = essStale(t);
+  const steps = [
+    {ok: ph.length && !rest, can: todo > 0, ti: 'Photos et transcription', act: 'txAll', big: `✨ Transcrire ${ntx ? (todo > 1 ? `les ${todo} pages restantes` : 'la page restante') : todo > 1 ? `les ${todo} pages` : 'la page'}`,
+      su: busy ? `✨ Transcription en cours… (${plural(busy, 'page', 'pages')})` : !ph.length ? 'Pas de photo du cours dans cette leçon' : rest ? `${ntx} sur ${plural(ph.length, 'page transcrite', 'pages transcrites')}` : plural(ph.length, 'page transcrite', 'pages transcrites')},
+    {ok: t.essentiel && !stale, can: essOk(t), ti: 'L’essentiel', act: stale ? 'essRedo' : 'essentiel', big: stale ? '📌 Mettre à jour l’essentiel' : '📌 Écrire l’essentiel', small: t.essentiel && !stale ? 'Lire' : '',
+      su: stale ? 'Ton cours a changé depuis cette page' : t.essentiel ? 'Écrit le ' + fmtDate(t.essentiel.date) : 'Le résumé du cours en une page, pour bien le comprendre'},
+    {ok: n && !fresh, can: ntx > 0, ti: 'Fiches', act: 'genCards', big: n ? '✨ Compléter les fiches' : '✨ Créer les fiches', small: n && !fresh ? 'Compléter' : '',
+      su: fresh ? `${plural(n, 'fiche', 'fiches')} · ${plural(fresh, 'page pas encore en fiches', 'pages pas encore en fiches')}` : n ? plural(n, 'fiche', 'fiches') : 'Les questions pour t’entraîner'},
+  ];
+  // Pendant une transcription, on attend la fin : la suite se fait avec toutes les pages
+  const now = busy ? null : steps.find(x => !x.ok && x.can), ready = !busy && !now && n;
+  const li = (x, k) => `<li class="${x.ok ? 'ok' : x === now ? 'now' : ''}"><span class="sn">${x.ok ? '✓' : k + 1}</span><div class="sb"><div><b>${x.ti}</b><small>${x.su}</small></div>${
+    x === now ? `<button class="btn primary block" data-act="${x.act}" data-id="${id}">${x.big}</button>` : x.can && !busy ? `<button class="chip-btn" data-act="${x.act}" data-id="${id}">${x.small || x.big}</button>` : ''}</div></li>`;
+  return `<div class="panel tsec"><h2>Préparer la leçon</h2><ol class="steps">${steps.map(li).join('')}</ol>
+    ${ready ? `<button class="btn primary block" data-act="ttab" data-id="${id}" data-v="lire">🧠 Passer à la révision</button>` : ''}
+    <a class="memolink" href="#/d/${t.subjectId}">${I.book}<span><b>Mémo de la matière</b><small>Commun à toutes les leçons : complète-le de temps en temps</small></span>${I.next}</a></div>`;
 }
 /* Page d'un sujet : deux modes et un bandeau d'infos toujours visible.
-   📖 Réviser (par défaut) : lire le cours, l'essentiel, réviser.  ✏️ Saisie : photos du cours, pages, fiches.
+   📷 Préparer (ouvert tant qu'il n'y a pas de fiche) : étapes, photos du cours, pages, fiches. Tout ce qui se crée est ici.
+   🧠 Réviser (ouvert dès qu'il y a des fiches) : lire le cours et l'essentiel, s'entraîner.
    Bandeau : évaluation, objectifs, maîtrise, pages manquantes ; chaque pastille ouvre son détail. */
 const TOPIC_TAB = {};
 const gapCount = t => (t.gaps || []).reduce((n, g) => n + g.n, 0);
@@ -3298,7 +3333,6 @@ function photosPanel(t) {
         ? `<div class="thumb ro" data-ph="${p.id}">${I.image}<span class="pg">${i + 1}</span><div class="roa"><button data-act="phMove" data-id="${t.id}" data-i="${i}" data-d="-1" ${i ? '' : 'disabled'} aria-label="Avant">◀</button><button data-act="phMove" data-id="${t.id}" data-i="${i}" data-d="1" ${i < ph.length - 1 ? '' : 'disabled'} aria-label="Après">▶</button></div></div>`
         : `<button class="thumb" data-act="viewPhoto" data-id="${t.id}" data-i="${i}" data-ph="${p.id}" aria-label="Page ${i + 1}">${I.image}<span class="pg">${i + 1}</span></button>`)
         + gaps.filter(g => g.after === p.id).map(gapTile).join('')).join('')}</div>
-      ${AI.on && rest ? `<button class="btn tinted block" data-act="txAll" data-id="${t.id}">✨ Transcrire ${rest > 1 ? 'les ' + rest + ' pages restantes' : 'la page restante'}</button>` : ''}
       <div class="row">${ph.length > 1 ? `<button class="btn ${ro ? 'primary' : 'ghost'}" data-act="phReorder" data-id="${t.id}">${ro ? I.check + 'Terminé' : '↔️ Réorganiser'}</button>` : ''}${AI.on && ntx && !ro ? `<button class="btn ghost" data-act="gapCheck" data-id="${t.id}">🔍 Vérifier s’il manque des pages</button>` : ''}</div>` : ''}
   </div>`;
 }
@@ -4069,6 +4103,7 @@ async function fillSchem() { fitMasks(); for (const el of $$('.schem[data-ph]'))
 function queueTx(topicId, ids, model) {
   for (const id of ids) if (!AI.busy.has(id)) { AI.busy.add(id); AI.queue.push({topicId, id, model}); }
   refreshTxBadges(); runTx();
+  if (location.hash === '#/t/' + topicId && !VW) render();  // « Transcription en cours » dans les étapes
 }
 async function runTx() {
   if (AI.running) return; AI.running = true;
@@ -4721,7 +4756,7 @@ ACT.genCards = async ({id}) => {
     if (upd) for (const c of [...list]) if (c.dup || c.task || c.goal === 0) list.splice(list.indexOf(c), 1);
     const nSch = (h => schemaList(t).filter(x => !h.has(schemaKey({topicId: id, a: x.l.answer, fig: x.fig}))).length)(new Set(cardsOf(id).filter(c => c.fig).map(schemaKey)));
     const nPic = newPics(t).length;
-    if (!list.length && !nSch && !nPic && !tidy?.n && !tidy?.nf) { if (!tidy || tidy.done) { setTidy(t, sig0); save(); } closeModal(); return toast('Aucune nouvelle fiche : ce cours est déjà entièrement en fiches'); }
+    if (!list.length && !nSch && !nPic && !tidy?.n && !tidy?.nf) { if (!tidy || tidy.done) { setTidy(t, sig0); save(); } closeModal(); render(); return toast('Aucune nouvelle fiche : ce cours est déjà entièrement en fiches'); }
     if (aim) list.sort((x, y) => (x.goal || 99) - (y.goal || 99));
     showProposals(id, list, miss, nSch, 0, nPic, 0, aim, tidy, sig0);
   } catch (e) { console.warn(e); if (!cancelled()) closeModal(); toast(e.msg || AI.errMsg(e)); }
@@ -7042,6 +7077,10 @@ ACT.demo = () => {
    restées ouvertes voient qu'une version plus récente est en ligne (Upd lit ce numéro dans index.html, garder la forme « {v: N, »).
    Phrases courtes, pour l'élève : ce qui change pour lui, pas la technique. */
 const NEWS = [
+  {v: 34, d: '2026-12-28', list: [
+    ['📷', '« Saisie » s’appelle maintenant « Préparer ». Les étapes d’une leçon y sont dans l’ordre : photos, essentiel, fiches. Un gros bouton te montre la prochaine.'],
+    ['🧠', '« Réviser » ne sert plus qu’à réviser : lire le cours et l’essentiel, les fiches, les exercices, les jeux et le contrôle blanc.'],
+    ['✨', '« Depuis le cours » est devenu l’étape « Fiches » de « Préparer ».']]},
   {v: 33, d: '2026-12-27', list: [
     ['💶', '« Depuis le cours » coûte moins cher : seules les pages nouvelles ou modifiées sont lues, et le ménage ne revoit pas les fiches déjà vérifiées.'],
     ['🔎', 'Quand tu ajoutes des pages, tu choisis : lire seulement les nouvelles (éco) ou tout le cours pour chercher aussi les oublis. Le prix des deux est affiché.']]},
