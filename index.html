@@ -6178,7 +6178,7 @@ const ESS_SCHEMA = {type: 'object', additionalProperties: false, required: ['goa
   sections: {type: 'array', items: {type: 'object', additionalProperties: false, required: ['title', 'icon', 'items'], properties: {title: {type: 'string'}, icon: {type: 'string'}, items: {type: 'array', items: {type: 'string'}}}}},
   traps: {type: 'array', items: {type: 'string'}},
   check: {type: 'array', items: {type: 'object', additionalProperties: false, required: ['q', 'a'], properties: {q: {type: 'string'}, a: {type: 'string'}}}}}};
-const ESS_SYSTEM = `Tu écris « L'essentiel du chapitre » : la page qu'un élève de lycée relit la veille d'un contrôle. Tu t'appuies uniquement sur son cours (texte transcrit de ses photos) et ses fiches.
+const ESS_SYSTEM = `Tu écris « L'essentiel du chapitre » : la page qu'un élève de lycée relit la veille d'un contrôle. Tu t'appuies uniquement sur son cours (texte transcrit de ses photos) ou, s'il n'y a pas de cours, sur ses fiches.
 
 - goals : seulement s'il y a une fiche objectifs (page marquée « [FICHE OBJECTIFS …] »), sinon une liste vide. Un élément par objectif de la fiche, dans son ordre, regroupés quand ils sont nombreux (« Définir et utiliser dans une phrase : croissance démographique, taux de natalité… »). goal : l'objectif en une ligne, avec son verbe (définir, situer, expliquer, citer, connaître, savoir faire). ok : true si le cours fourni permet de le réviser, false sinon. how : si ok, la réponse en très bref ou où la trouver (« Inde : 357 millions en 1950, 1,465 milliard en 2026 ») ; sinon, ce qui manque et quoi faire (« Les parties du microscope ne sont pas dans tes photos : photographie la fiche méthode ou demande-la. »).
 - Les rubriques couvrent en priorité tout ce que demande la fiche objectifs.
@@ -6272,17 +6272,18 @@ const essOk = t => (t.photos || []).some(p => p.tx) || cardsOf(t.id).length > 0;
 ACT.essentiel = ({id}) => { const t = byId(S.topics, id); if (t.essentiel) go('/e/' + id); else makeEssentiel(id); };
 async function makeEssentiel(id) {
   const t = byId(S.topics, id), {s, y} = ctx(id);
-  if (!essOk(t)) return toast('Ajoute d’abord des fiches ou des pages de cours transcrites');
-  if (!await costOk(t.essentiel ? 'Réécrire l’essentiel ?' : 'Écrire l’essentiel ?', (t.essentiel ? 'Remplacer cette page en relisant' : 'Relire') + ' ton cours et tes fiches', 1 + 0.3 * (t.photos || []).filter(p => p.tx).length + aimMissing([t]).length)) return;
+  if (!essOk(t)) return toast('Transcris d’abord une page du cours');
+  // L'essentiel vient avant les fiches : il se fait à partir du cours seul. Les fiches ne servent que s'il n'y a aucune page transcrite
+  const course = courseFor(t), from = course ? 'ton cours' : 'tes fiches';
+  if (!await costOk(t.essentiel ? 'Réécrire l’essentiel ?' : 'Écrire l’essentiel ?', (t.essentiel ? 'Remplacer cette page en relisant' : 'Relire') + ' ' + from, 1 + 0.3 * (t.photos || []).filter(p => p.tx).length + aimMissing([t]).length)) return;
   openModal(`<h2>📌 L’essentiel du chapitre</h2><div id="es-body" class="empty" style="padding:18px 0"><div class="art"><i></i><i></i><i>📌</i></div>
-    <p>${AI.name} lit ton cours et tes fiches et prépare la page à retenir… (30 s à 1 min)</p></div><button class="btn ghost" data-close>Annuler</button>`);
+    <p>${AI.name} lit ${from} et prépare la page à retenir… (30 s à 1 min)</p></div><button class="btn ghost" data-close>Annuler</button>`);
   const cancelled = () => !$('#es-body');
   try {
     await needAims([t], s, y?.label, cancelled); if (cancelled()) return;
-    const course = courseFor(t) || '(aucun cours transcrit)';
-    const cards = cardsOf(id).filter(c => !c.fig && !c.pic).map(c => `- ${c.q.replace(/\n/g, ' ')} → ${c.a.replace(/\n/g, ' ')}`).join('\n') || '(aucune)';
+    const cards = course ? '' : cardsOf(id).filter(c => !c.fig && !c.pic).map(c => `- ${c.q.replace(/\n/g, ' ')} → ${c.a.replace(/\n/g, ' ')}`).join('\n') || '(aucune)';
     const r = await aiCall({model: AI.model.id, max_tokens: 16000, output_config: {effort: 'medium', format: {type: 'json_schema', schema: ESS_SCHEMA}}, system: sysFor(ESS_SYSTEM + kindGuide(s, [t]), y?.label),
-      messages: [{role: 'user', content: `Matière : ${s.name}\nNiveau : ${y?.label || 'lycée'}\nChapitre : ${t.name}\n\n${aimText(t.aim)}<fiches>\n${cards}\n</fiches>\n\n<cours>\n${course}\n</cours>\n\nÉcris l’essentiel du chapitre.`}]});
+      messages: [{role: 'user', content: `Matière : ${s.name}\nNiveau : ${y?.label || 'lycée'}\nChapitre : ${t.name}\n\n${aimText(t.aim)}${course ? `<cours>\n${course}\n</cours>` : `<fiches>\n${cards}\n</fiches>`}\n\nÉcris l’essentiel du chapitre.`}]});
     if (r.stop_reason === 'refusal') throw Object.assign(new Error('refus'), {msg: AI.name + ' n’a pas pu écrire l’essentiel'});
     if (r.stop_reason === 'max_tokens') throw Object.assign(new Error('long'), {msg: 'Chapitre trop long'});
     const o = JSON.parse(r.content.filter(b => b.type === 'text').map(b => b.text).join(''));
@@ -6327,7 +6328,7 @@ ACT.essListen = ({id}) => {
     toast('🔊 Lecture de l’essentiel · touche encore 🔊 pour arrêter');
   } catch (err) { toast('Lecture à voix haute indisponible'); }
 };
-ACT.essRedo = async ({id}) => { if (AI.gemini || AI.c.ask === false ? await confirmBox('Réécrire l’essentiel ?', AI.name + ' va relire ton cours et remplacer cette page.', 'Réécrire', false) : true) makeEssentiel(id); };
+ACT.essRedo = async ({id}) => { if (AI.gemini || AI.c.ask === false ? await confirmBox('Réécrire l’essentiel ?', AI.name + ' va relire ' + (courseFor(byId(S.topics, id)) ? 'ton cours' : 'tes fiches') + ' et remplacer cette page.', 'Réécrire', false) : true) makeEssentiel(id); };
 ACT.essToCards = ({id}) => {
   const t = byId(S.topics, id), have = new Set(cardsOf(id).map(c => normTxt(c.q))), now = Date.now(); let n = 0;
   for (const c of t.essentiel.check) if (!have.has(normTxt(c.q))) { S.cards.push({id: uid(), topicId: id, q: c.q, a: c.a, created: now + n, stats: {ok: 0, ko: 0}}); n++; }
@@ -7074,6 +7075,8 @@ ACT.demo = () => {
    restées ouvertes voient qu'une version plus récente est en ligne (Upd lit ce numéro dans index.html, garder la forme « {v: N, »).
    Phrases courtes, pour l'élève : ce qui change pour lui, pas la technique. */
 const NEWS = [
+  {v: 36, d: '2026-12-28', list: [
+    ['📌', 'L’essentiel se fait maintenant à partir de ton cours seul, puisqu’il vient avant les fiches. Il ne lit tes fiches que si la leçon n’a aucune page transcrite.']]},
   {v: 35, d: '2026-12-28', list: [
     ['🔀', 'Dans une matière, « Réviser toute la matière » est maintenant tout en haut de la page.'],
     ['🧹', '« Imprimer » et « Envoyer à un copain » ne sont plus en bas de la page : tu les trouves dans le menu ⋮ en haut à droite.']]},
