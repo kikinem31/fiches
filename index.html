@@ -6686,10 +6686,35 @@ function offerPack(pack, yearId) {
     <div class="savestat"><b>${esc((ps.emoji || '📚') + ' ' + (ps.name || 'Matière'))}</b><span class="muted">${plural(tps.length, 'chapitre', 'chapitres')} · ${plural(nC, 'fiche', 'fiches')}${nP ? ` · ${plural(nP, 'page de cours', 'pages de cours')}${nI < nP ? ' (texte seul pour ' + (nP - nI) + ')' : ''}` : ''}${pack.level ? ' · ' + esc(pack.level) : ''}</span>
       <span class="muted">${tps.map(t => esc(t.name)).join(' · ')}</span></div>
     ${years.length ? `<label class="field">Ranger dans l’année<select id="pk-y">${years.map(y => `<option value="${y.id}" ${y.id === (yearId || curYear()?.id) ? 'selected' : ''}>${esc(y.name)}${y.label ? ' · ' + esc(y.label) : ''}</option>`).join('')}</select></label>` : '<p class="hint">Ton année scolaire sera créée automatiquement.</p>'}
-    <p class="hint">Si tu as déjà cette matière ou ces chapitres (même nom), le paquet les complète : rien n’est ajouté deux fois et ta progression est gardée.</p>
+    <p class="hint">${pack.fix ? 'Ce paquet corrige une matière : si tu l’as déjà, ses pages, ses fiches et ses « essentiels » corrigés remplacent les tiens. Ce que tu as modifié depuis n’est pas touché, et ta progression est gardée.' : 'Si tu as déjà cette matière ou ces chapitres (même nom), le paquet les complète : rien n’est ajouté deux fois et ta progression est gardée.'}</p>
     <button class="btn primary big block" id="pk-ok">Importer</button><button class="btn ghost" data-close>Annuler</button>`, d => {
     $('#pk-ok', d).onclick = async () => { const b = $('#pk-ok', d); b.disabled = true; b.textContent = 'Import…'; try { await importPack(pack, $('#pk-y', d)?.value); } catch (e) { console.warn(e); toast('Import impossible'); } closeModal(); };
   });
+}
+/* Paquet de correction (pack.fix) : un cours relu hors de l'appli revient sur le téléphone sans doublon ni perte de progression.
+   Chaque élément corrigé porte « was », son état au moment de l'export : s'il a changé depuis sur ce téléphone, on n'y touche pas.
+   pt.gone : fiches retirées (elles vont dans la corbeille). Les repères « déjà mis en fiches » suivent, pour ne rien refaire payer. */
+function fixTopic(t, pt, fillCard) {
+  const now = Date.now(), by = new Map(cardsOf(t.id).map(c => [c.src || c.id, c])), n = {c: 0, p: 0, e: 0, g: 0}, fresh = t.essentiel && !essStale(t);
+  for (const pc of pt.cards || []) {
+    const c = pc.was && by.get(pc.src); if (!c || cardKey(c) !== pc.was) continue;
+    const a = {}; fillCard(a, pc); const FF = [...CARD_FIELDS, 'cite'], sig = x => JSON.stringify(FF.map(f => x[f])); if (sig(a) === sig(c)) continue;
+    for (const f of FF) delete c[f];
+    Object.assign(c, a, {edited: now}); n.c++;
+  }
+  const out = new Set((pt.gone || []).map(g => { const c = by.get(g.src); return c && cardKey(c) === g.was ? c : null; }).filter(Boolean));
+  for (const c of out) addGone(c, t);
+  if (out.size) { S.cards = S.cards.filter(c => !out.has(c)); n.g = out.size; }
+  for (const pp of pt.photos || []) {
+    const p = pp.was && (t.photos || []).find(x => (x.src || x.id) === pp.src);
+    if (!p?.tx || String(p.tx.edited || p.tx.date) !== String(pp.was) || typeof pp.tx?.html !== 'string') continue;
+    const a = pageSig(p); p.tx = {...pp.tx, date: p.tx.date, edited: now}; const b = pageSig(p); n.p++;
+    if (t.tidy) t.tidy = t.tidy.replace(a, b);
+    if (t.aim?.sig) t.aim.sig = t.aim.sig.replace(a, b);
+  }
+  if (pt.essWas && t.essentiel?.date === pt.essWas && Array.isArray(pt.essentiel?.sections)) { t.essentiel = {...pt.essentiel, date: now, sig: essSig(t)}; n.e++; }
+  else if (fresh && n.p) t.essentiel.sig = essSig(t);
+  return n;
 }
 async function importPack(pack, yearId) {
   let y = byId(S.years, yearId) || curYear();
@@ -6697,9 +6722,16 @@ async function importPack(pack, yearId) {
   const ps = pack.subject || {};
   let s = subjectsOf(y.id).find(x => normTxt(x.name) === normTxt(ps.name || ''));
   if (!s) { s = {id: uid(), yearId: y.id, name: String(ps.name || 'Matière').slice(0, 60), emoji: String(ps.emoji || '📚').slice(0, 8), color: /^#[0-9a-f]{6}$/i.test(ps.color || '') ? ps.color : '#6C4DFF', created: Date.now()}; if (typeof ps.lang === 'string') s.lang = ps.lang; S.subjects.push(s); }
-  let nC = 0, nP = 0; const now = Date.now();
+  let nC = 0, nP = 0; const now = Date.now(), nF = {c: 0, p: 0, e: 0, g: 0};
+  const fillCard = (c, pc) => {
+    for (const f of CARD_FIELDS) if (pc[f] !== undefined) c[f] = typeof pc[f] === 'string' ? pc[f].slice(0, 5000) : pc[f];
+    if (c.kind && !MEMO[c.kind]) delete c.kind;
+    if (pc.cite && typeof pc.cite.txt === 'string' && pc.cite.txt.trim()) c.cite = {txt: pc.cite.txt.trim().slice(0, 300), ...(typeof pc.cite.ph === 'string' ? {ph: pc.cite.ph.slice(0, 40)} : {})};
+  };
   for (const pt of pack.topics || []) {
     let t = topicsOf(s.id).find(x => normTxt(x.name) === normTxt(pt.name || ''));
+    if (!t && pack.fix) { const ps = new Set((pt.photos || []).map(p => p.src)); t = topicsOf(s.id).find(x => (x.photos || []).some(p => ps.has(p.src || p.id))); }  // leçon renommée depuis
+    if (t && pack.fix) { const n = fixTopic(t, pt, fillCard); for (const k in n) nF[k] += n[k]; }
     if (!t) {
       t = {id: uid(), subjectId: s.id, name: String(pt.name || 'Chapitre').slice(0, 80), created: now + nC}; S.topics.push(t);
       if (typeof pt.chapter === 'string' && pt.chapter.trim()) {
@@ -6712,10 +6744,8 @@ async function importPack(pack, yearId) {
     const have = cardsOf(t.id), srcs = new Set(have.map(c => c.src || c.id)), keys = new Set(have.map(cardKey));
     for (const pc of pt.cards || []) {
       const c = {id: uid(), topicId: t.id, created: now + nC, stats: {ok: 0, ko: 0}, src: String(pc.src || '')};
-      for (const f of CARD_FIELDS) if (pc[f] !== undefined) c[f] = typeof pc[f] === 'string' ? pc[f].slice(0, 5000) : pc[f];
+      fillCard(c, pc);
       if (!c.q || !c.a || (c.src && srcs.has(c.src)) || keys.has(cardKey(c))) continue;
-      if (c.kind && !MEMO[c.kind]) delete c.kind;
-      if (pc.cite && typeof pc.cite.txt === 'string' && pc.cite.txt.trim()) c.cite = {txt: pc.cite.txt.trim().slice(0, 300), ...(typeof pc.cite.ph === 'string' ? {ph: pc.cite.ph.slice(0, 40)} : {})};
       const fg = pc.fig, nums = a => Array.isArray(a) && a.length === 4 && a.every(v => typeof v === 'number');
       if (fg && typeof fg.ph === 'string' && nums(fg.box) && Array.isArray(fg.lab) && fg.lab.every(nums) && Number.isInteger(fg.i) && fg.lab[fg.i]) c.fig = {ph: fg.ph.slice(0, 40), n: +fg.n || 0, box: fg.box, lab: fg.lab.slice(0, 40), i: fg.i};
       const pg = pc.pic; if (pg && typeof pg.ph === 'string' && nums(pg.box)) c.pic = {ph: pg.ph.slice(0, 40), box: pg.box, ...(pg.back ? {back: 1} : {})};
@@ -6736,6 +6766,8 @@ async function importPack(pack, yearId) {
   }
   repairOld(topicsOf(s.id));
   save(); go('/s/' + s.id); render();
+  const nX = nF.c + nF.p + nF.e + nF.g;
+  if (nX) return toast(`📥 Corrigé : ${[nF.p && plural(nF.p, 'page', 'pages'), nF.e && plural(nF.e, 'essentiel', 'essentiels'), nF.c && plural(nF.c, 'fiche', 'fiches'), nC && plural(nC, 'nouvelle fiche', 'nouvelles fiches'), nF.g && plural(nF.g, 'fiche retirée', 'fiches retirées')].filter(Boolean).join(', ')}`);
   toast(nC || nP ? `📥 ${[nC && plural(nC, 'fiche', 'fiches'), nP && plural(nP, 'page de cours', 'pages de cours')].filter(Boolean).join(' et ')} ajouté${nC + nP > 1 ? 's' : ''}` : 'Tu avais déjà tout ce paquet');
 }
 
@@ -7316,7 +7348,8 @@ const NEWS = [
     ['✏️', 'Transcription : les mots barrés ne sont plus recopiés, et les erreurs de conjugaison et de grammaire sont signalées dans les leçons de français.'],
     ['🟠', 'Les mots difficiles à lire sont devinés d’après la phrase et écrits en orange dans la page : touche un mot pour le corriger. Les nouvelles photos sont aussi envoyées plus nettes à l’IA.'],
     ['🔍', 'Passage à vérifier : tu peux maintenant écrire toi-même le bon texte dans l’encadré.'],
-    ['📚', 'Conjugaison : une seule fiche avec toutes les personnes, au lieu d’une fiche par personne.']]},
+    ['📚', 'Conjugaison : une seule fiche avec toutes les personnes, au lieu d’une fiche par personne.'],
+    ['📥', 'Un paquet corrigé peut mettre à jour une matière que tu as déjà : pages, fiches et « essentiels », sans perdre ta progression.']]},
   {v: 39, d: '2026-12-29', list: [
     ['🔗', 'Jeux « relier » : il n’y a plus qu’une seule bonne réponse possible, et la définition ne contient plus le mot à trouver (il est remplacé par « … » jusqu’à la correction).'],
     ['⏳', 'Jeu des dates : deux dates qui se chevauchent, comme 1914-1918 et 1916, ne tombent plus dans la même partie, et les siècles sont mieux classés.']]},
