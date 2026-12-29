@@ -323,7 +323,7 @@ button.week{border:0;background:none;color:inherit;padding:0;font:inherit;cursor
 .prop .px:focus{background:var(--surface2);box-shadow:0 0 0 2px var(--accent)}
 .match{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:10px}
 .mcol{display:flex;flex-direction:column;gap:10px}
-.mt{flex:1;border:3px solid transparent;background:var(--surface);border-radius:14px;padding:10px 12px;box-shadow:var(--shadow);text-align:left;cursor:pointer;font-weight:700;font-size:.9rem;white-space:pre-wrap;display:flex;flex-direction:column;gap:4px;justify-content:center;min-height:64px}
+.mt{flex:1 0 auto;border:3px solid transparent;background:var(--surface);border-radius:14px;padding:10px 12px;box-shadow:var(--shadow);text-align:left;cursor:pointer;font-weight:700;font-size:.9rem;white-space:pre-wrap;display:flex;flex-direction:column;gap:4px;justify-content:center;min-height:64px}
 .mt.left{font-family:var(--f-display);font-weight:800;color:var(--c)}
 .mt.sel{border-color:var(--ink)}
 .mt.pr0{border-color:#FF8A3D;background:color-mix(in srgb,#FF8A3D 12%,var(--surface))}
@@ -2019,18 +2019,41 @@ const memoSort = (a, b) => a.kind === 'date' ? a.sort - b.sort || a.created - b.
 const memoOf = (sid, kind) => topicIdsOfSubject(sid).flatMap(cardsOf).filter(c => c.kind === kind).sort(memoSort);
 const datesOf = sid => memoOf(sid, 'date');
 const MOIS = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre'];
+const dateTxt = str => String(str).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[–—]/g, '-');
+/* Période couverte par une date écrite : [début, fin[, en années. « 1789 » couvre toute l'année, « XVe siècle » cent ans,
+   « 14 juillet 1789 » un jour. null si le texte ne donne pas d'année (« 25 décembre », « il y a 4 milliards d'années »). */
+function dateSpan(str) {
+  const t = dateTxt(str), BC = /^[^\d]*?\bav(\.|ant)?\s*(j|notre)/, AD = /^[^\d]*?\bap(\.|r\.?|res)?\s*(j|notre)/;
+  if (/milli(on|ard|er)|millenaire|\bil y a\b/.test(t)) return null;
+  if (/siecle|\bs\./.test(t)) {
+    const R = {i: 1, v: 5, x: 10, l: 50}, bc = /\bav(\.|ant)?\s*(j|notre)/.test(t);
+    const n = [...t.matchAll(/\b([ivxl]+|\d{1,2})(?:er|eme|ieme|e)?(?=\s*(?:-|\/|et\b|au\b|a\b|siecle|s\.))/g)].map(([, w]) => /\d/.test(w) ? +w : [...w].reduce((a, ch, i) => a + (R[ch] < (R[w[i + 1]] || 0) ? -R[ch] : R[ch]), 0)).filter(x => x > 0);
+    if (!n.length) return null;
+    const a = Math.min(...n), b = Math.max(...n);
+    return bc ? [-b * 100, -(a - 1) * 100] : [(a - 1) * 100 + 1, b * 100 + 1];
+  }
+  const era = /\b(av|ap)(\.|ant|r\.?|res)?\s*(j|notre)|^-\d/.test(t), pts = [];
+  // jour et mois facultatifs, puis l'année : « 14 juillet 1789 », « 14/07/1789 », « mai 1968 », « 52 »
+  const re = new RegExp('(?:(?:\\b(\\d{1,2})(?:er)?\\s+(?:de\\s+)?)?\\b(' + MOIS.join('|') + ')\\s+(?:de\\s+)?|\\b(\\d{1,2})[/.](\\d{1,2})[/.])?(-?)\\b(\\d{' + (era ? 1 : 3) + ',4})\\b', 'g');
+  let last = 0;
+  for (const x of t.matchAll(re)) {
+    const y = +x[6], mo = x[2] ? MOIS.indexOf(x[2]) : x[4] ? +x[4] - 1 : -1, d = +(x[1] || x[3] || 0), rest = t.slice(x.index + x[0].length);
+    pts.push({y, mo, d, neg: BC.test(rest) || (!!x[5] && /(^|\s)$/.test(t.slice(0, x.index)) && (!pts.length || pts[pts.length - 1].neg)), pos: AD.test(rest), dec: /annees\s*$/.test(t.slice(last, x.index))});
+    last = x.index + x[0].length;
+    const sh = !era && y > 999 && /^\s*-\s*(\d{2})(?![\d/])/.exec(rest);  // « 1939-45 »
+    if (sh) pts.push({y: Math.floor(y / 100) * 100 + +sh[1], mo: -1, d: 0});
+  }
+  if (!pts.length) return null;
+  for (let i = pts.length - 2; i >= 0; i--) if (!pts[i].neg && !pts[i].pos) pts[i].neg = pts[i + 1].neg;  // « 58-51 av. J.-C. »
+  const sp = pts.map(p => { const a = (p.neg ? -p.y : p.y) + (p.mo >= 0 ? p.mo / 12 : 0) + (p.d ? (p.d - 1) / 372 : 0); return [a, a + (p.d ? 1 / 372 : p.mo >= 0 ? 1 / 12 : p.dec ? 10 : 1)]; });
+  return [Math.min(...sp.map(x => x[0])), Math.max(...sp.map(x => x[1]))];
+}
 // « 14 juillet 1789 », « 1914-1918 », « 52 av. J.-C. », « XVe siècle » → nombre pour trier
 function parseDateSort(str) {
-  const t = String(str).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-  const bc = /av(\.|ant)?\s*(j|jc|j\.-?c)/.test(t) ? -1 : 1;
-  const sc = /\b([ivxlc]+)e?\s*s(iecle|\.)/.exec(t);
-  if (sc) { const r = {i: 1, v: 5, x: 10, l: 50, c: 100}; let n = 0; const w = sc[1]; for (let i = 0; i < w.length; i++) { const v = r[w[i]], nx = r[w[i + 1]] || 0; n += v < nx ? -v : v; } return bc * (n - 1) * 100 + (bc < 0 ? -50 : 50); }
-  const mi = MOIS.findIndex(m => t.includes(m));
-  const dm = mi >= 0 ? new RegExp('\\b(\\d{1,2})(er)?\\s+' + MOIS[mi]).exec(t) : null;
-  const rest = dm ? t.replace(dm[0], MOIS[mi]) : t;
-  const yr = /\d+/.exec(rest);
-  if (!yr) return 0;
-  return +yr[0] * bc + (mi >= 0 ? mi / 12 : 0) + (dm ? (+dm[1] - 1) / 372 : 0);
+  const t = dateTxt(str), sp = dateSpan(str);
+  if (sp) return /siecle|\bs\./.test(t) ? Math.round((sp[0] + sp[1]) / 2) : sp[0];
+  const mi = MOIS.findIndex(m => t.includes(m)), n = /\d+/.exec(t);
+  return n ? +n[0] + (mi >= 0 ? mi / 12 : 0) : 0;
 }
 // Question / réponse selon le sens (0 ou 1)
 function memoQA(c, dir) {
@@ -2151,11 +2174,52 @@ function gamePool(sid, kind, scope) {
   const all = memoOf(sid, kind); if (!scope) return all;
   const tids = new Set(Array.isArray(scope) ? scope : topicsOfChapter(sid, scope).map(t => t.id)); return all.filter(x => tids.has(x.topicId));
 }
+/* Une partie n'a qu'une seule bonne réponse. Deux éléments ne sont jamais posés ensemble si on peut les confondre :
+   dates qui se chevauchent (« 1914-1918 » et « 1916 »), même titre, même texte, même formule écrite dans l'autre sens.
+   gameClash : 2 = jamais ensemble, 1 = à éviter s'il y a mieux (« Facteurs » et « Facteurs d'un produit », texte de l'un qui cite l'autre,
+   deux longs textes sur la même chose), 0 = sans risque. Deux contraires (« latitude » et « longitude ») vont bien ensemble. */
+const gameSpan = c => { const sp = dateSpan(c.date); if (sp) return sp; const t = dateTxt(c.date); return !c.sort || MOIS.some(m => t.includes(m)) || !/milli|il y a|\bans\b/.test(t) ? null : [c.sort, c.sort]; };
+const gameInfo = c => c.kind === 'date' ? {c, span: gameSpan(c)} : {c, t: dupWords(memoTitle(c)), b: dupWords(memoBody(c)), nt: normTxt(memoTitle(c)), nb: memoBody(c).replace(/\s/g, ''),
+  eq: c.kind === 'formula' ? memoBody(c).replace(/\s/g, '').split('=').sort().join('=') : ''};
+function gameClash(x, y) {
+  if (x.span && y.span) return x.span[0] !== y.span[0] && (x.span[1] <= y.span[0] || y.span[1] <= x.span[0]) ? 0 : 2;
+  const inside = (a, b) => a.size > 0 && [...a].every(w => b.has(w));
+  if (x.nt === y.nt || x.nb === y.nb || (x.eq && x.eq === y.eq)) return 2;
+  if (x.c.kind === 'formula') return 0;
+  return inside(x.t, y.t) || inside(y.t, x.t) || inside(x.t, y.b) || inside(y.t, x.b) || (Math.min(x.b.size, y.b.size) >= 8 && isNear([x.b], y.b, 0.22)) ? 1 : 0;
+}
+// Choisit au plus max éléments sans confusion possible (liste vide s'il n'y en a pas au moins 3)
+function gamePick(list, max) {
+  const pool = list.filter(c => !c.warn).map(gameInfo).filter(x => x.c.kind !== 'date' || x.span), pick = [];
+  for (const lim of [0, 1]) {
+    if (lim && pick.length >= 3) break;
+    for (const x of pool) if (pick.length < max && !pick.includes(x) && pick.every(y => gameClash(x, y) <= lim)) pick.push(x);
+  }
+  return pick.length >= 3 ? pick.map(x => x.c) : [];
+}
+function gameDraw(list, max) {
+  let best = [];
+  for (let i = 0; i < 12 && best.length < max; i++) { const p = gamePick(shuffle(list.slice()), max); if (p.length > best.length) best = p; }
+  return best.length ? best : gamePick(list, max);
+}
+/* Texte à relier : les mots du titre y sont cachés (« Registre issu de la … »), sauf ceux qui sont aussi dans un autre titre de la partie.
+   En langue, seul le mot exact est caché : « hablo, hablas… » doit rester lisible pour « Hablar ». */
+function gameText(c, others) {
+  let body = memoBody(c);
+  const words = x => normTxt(memoTitle(x)).split(' ').filter(w => w.length > 2 && !DUP_STOP.has(w)), lang = subjLang(ctx(c.topicId)?.s), f = c.kind === 'formula';
+  const same = (a, b) => { if (a.replace(/[sx]$/, '') === b.replace(/[sx]$/, '')) return true; if (lang) return false; if (f && b.length > 2 && a.startsWith(b)) return true; let n = 0; while (n < a.length && a[n] === b[n]) n++; return n >= 4 && n * 2 >= Math.max(a.length, b.length); };
+  const seen = others.filter(x => x !== c).flatMap(words), mine = words(c).filter(w => !seen.some(v => same(w, v)));
+  if (f) { const k = body.indexOf('='), left = body.slice(0, k).replace(/\s/g, ''); if (k > 0 && left.length > 2 && memoTitle(c).replace(/\s/g, '').includes(left)) body = '… ' + body.slice(k); }
+  let n = 0, hid = 0;
+  const out = body.replace(/[\p{L}\p{M}]+/gu, w => { const v = normTxt(w); if (v.length < 3 || DUP_STOP.has(v)) return w; n++; if (!mine.some(m => same(m, v))) return w; hid++; return '…'; });
+  const sym = lang || f ? '' : (/\(([^\s()]{1,6})\)/.exec(memoTitle(c)) || [])[1];
+  const res = !hid || (hid * 2 > n && !f) ? body : out;
+  return (sym ? res.split(new RegExp('(?<![\\p{L}\\d])' + sym.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}\\d])', 'u')).join('…') : res).replace(/…(\s*…)+/g, '…');
+}
+// L'événement ne doit pas donner sa date avant la correction
+const gameEvent = c => { const ys = new Set(String(c.date).match(/\d{3,4}/g) || []); return c.event.replace(/\d{3,4}/g, y => ys.has(y) ? '…' : y); };
 function gamesOf(sid, scope) {
-  return MEMO_KINDS.map(k => {
-    const p = gamePool(sid, k, scope || ''), n = new Set(p.map(x => k === 'date' ? x.sort : memoTitle(x))).size;
-    return n >= 3 ? {k, n, ...GAMES[k]} : null;
-  }).filter(Boolean);
+  return MEMO_KINDS.map(k => { const n = gamePick(gamePool(sid, k, scope || ''), 5).length; return n ? {k, n, ...GAMES[k]} : null; }).filter(Boolean);
 }
 // Boutons des jeux pour une matière : toute la matière (tids absent) ou seulement quelques leçons
 const gameBtns = (sid, tids) => gamesOf(sid, tids).map(g => `<button class="chip-btn" data-act="${g.act}" data-id="${sid}" data-k="${g.k}" ${tids ? `data-t="${tids.join(',')}"` : 'data-c=""'}>${g.icon} ${g.label}</button>`).join('');
@@ -2171,23 +2235,23 @@ const gameBack = () => (location.hash || '#/').slice(1);
 let ORD = null;
 ACT.orderGame = ({id, c, t, again}) => {
   const back = again && ORD?.back || gameBack(), scope = gameScope(t, c, again, ORD);
-  const pool = shuffle(gamePool(id, 'date', scope).slice()), pick = [];
-  for (const c of pool) { if (!pick.some(x => x.sort === c.sort)) pick.push(c); if (pick.length === 5) break; }
-  if (pick.length < 3) return toast('Il faut au moins 3 dates différentes');
+  const pick = gameDraw(gamePool(id, 'date', scope), 5);
+  if (!pick.length) return toast('Il faut au moins 3 dates différentes, avec leur année');
   ORD = {sid: id, scope, back, ids: shuffle(pick.map(x => x.id)), picks: [], checked: false, xp: 0};
   go('/order');
 };
+const orderRight = items => [...items].sort((a, b) => (gameSpan(a)?.[0] ?? a.sort) - (gameSpan(b)?.[0] ?? b.sort));
 function viewOrder() {
   if (!ORD) return go('/');
   const s = byId(S.subjects, ORD.sid), items = ORD.ids.map(i => byId(S.cards, i)).filter(Boolean), on = onColor(s.color);
-  const right = [...items].sort((a, b) => a.sort - b.sort);
+  const right = orderRight(items);
   const okAt = id => ORD.checked && right[ORD.picks.indexOf(id)]?.id === id;
   const nOk = ORD.checked ? ORD.picks.filter((id, i) => right[i].id === id).length : 0;
   app.innerHTML = `<div class="study" style="--c:${s.color};--on:${on}">${bar('Remettre dans l’ordre', null, {sub: s.emoji + ' ' + s.name, actions: `<button class="icon-btn" data-act="orderQuit" aria-label="Fermer">${I.x}</button>`})}
   <div class="wrap">
     <p class="hint" style="font-size:1rem">${ORD.checked ? (nOk === items.length ? '🎉 Parfait, tout est dans le bon ordre !' : `${nOk} sur ${items.length} à la bonne place. Voici les dates :`) : 'Touche les événements <b>du plus ancien au plus récent</b>. Touche à nouveau le dernier choisi pour l’annuler.'}</p>
     <div class="order">${(ORD.checked ? right : items).map(c => { const n = ORD.picks.indexOf(c.id); const cls = ORD.checked ? (okAt(c.id) ? 'ok' : 'ko') : n >= 0 ? 'on' : '';
-      return `<button class="ord ${cls}" data-act="orderPick" data-id="${c.id}" ${ORD.checked ? 'disabled' : ''}><span class="num">${ORD.checked ? (okAt(c.id) ? '✓' : '✗') : n >= 0 ? n + 1 : ''}</span><span class="ev">${esc(c.event)}${ORD.checked ? `<b>${esc(c.date)}</b>` : ''}</span></button>`; }).join('')}</div>
+      return `<button class="ord ${cls}" data-act="orderPick" data-id="${c.id}" ${ORD.checked ? 'disabled' : ''}><span class="num">${ORD.checked ? (okAt(c.id) ? '✓' : '✗') : n >= 0 ? n + 1 : ''}</span><span class="ev">${esc(ORD.checked ? c.event : gameEvent(c))}${ORD.checked ? `<b>${esc(c.date)}</b>` : ''}</span></button>`; }).join('')}</div>
     ${ORD.checked ? `<div class="gains"><span class="xpg">+${ORD.xp} XP</span></div><div class="row"><button class="btn" data-act="orderQuit">Terminer</button><button class="btn primary" data-act="orderGame" data-id="${ORD.sid}" data-again="1">Rejouer</button></div>`
       : `<button class="btn primary big block" data-act="orderCheck" ${ORD.picks.length === items.length ? '' : 'disabled'}>${I.check}Vérifier</button>`}
   </div></div>`;
@@ -2199,7 +2263,7 @@ ACT.orderPick = ({id}) => {
   viewOrder();
 };
 ACT.orderCheck = () => {
-  const items = ORD.ids.map(i => byId(S.cards, i)).filter(Boolean), right = [...items].sort((a, b) => a.sort - b.sort);
+  const items = ORD.ids.map(i => byId(S.cards, i)).filter(Boolean), right = orderRight(items);
   let combo = 0, all = true;
   ORD.picks.forEach((id, i) => { const ok = right[i]?.id === id, c = byId(S.cards, id); combo = ok ? combo + 1 : 0; all &&= ok; ORD.xp += G.record(ok, combo, G.kind(c)); if (c) { c.stats = c.stats || {ok: 0, ko: 0}; c.stats[ok ? 'ok' : 'ko']++; c.stats.last = Date.now(); c.stats.run = ok ? (c.stats.run || 0) + 1 : 0; ORD.xp += srReview(c, ok); } });
   if (all) { ORD.xp += 20; G.addXp(20); }
@@ -2211,9 +2275,8 @@ ACT.orderQuit = () => { const b = ORD?.back, sid = ORD?.sid; ORD = null; go(b ||
 let REL = null;
 ACT.matchGame = ({id, k, c, t, again}) => {
   const back = again && REL?.back || gameBack(), kind = k || (again && REL?.kind) || FRISE.tab, scope = gameScope(t, c, again, REL);
-  const pool = shuffle(gamePool(id, kind, scope).slice()), pick = [];
-  for (const c of pool) { if (!pick.some(x => memoBody(x) === memoBody(c) || memoTitle(x) === memoTitle(c))) pick.push(c); if (pick.length === 4) break; }
-  if (pick.length < 3) return toast('Il faut au moins 3 éléments différents');
+  const pick = gameDraw(gamePool(id, kind, scope), 4);
+  if (!pick.length) return toast('Il faut au moins 3 éléments bien différents');
   REL = {sid: id, kind, scope, back, left: shuffle(pick.map(c => c.id)), right: shuffle(pick.map(c => c.id)), pairs: {}, sel: null, checked: false, xp: 0};
   go('/match');
 };
@@ -2221,7 +2284,7 @@ function viewMatch() {
   if (!REL) return go('/');
   const s = byId(S.subjects, REL.sid), on = onColor(s.color), get = i => byId(S.cards, i);
   const paired = Object.keys(REL.pairs), used = Object.values(REL.pairs);
-  const colorOf = l => paired.indexOf(l);
+  const colorOf = l => paired.indexOf(l), all = REL.left.map(get).filter(Boolean), txt = r => REL.checked ? memoBody(get(r)) : gameText(get(r), all);
   const leftOf = r => paired.find(l => REL.pairs[l] === r);
   const nOk = REL.checked ? paired.filter(l => REL.pairs[l] === l).length : 0;
   app.innerHTML = `<div class="study" style="--c:${s.color};--on:${on}">${bar('Relie', null, {sub: s.emoji + ' ' + s.name + ' · ' + MEMO[REL.kind].tab, actions: `<button class="icon-btn" data-act="matchQuit" aria-label="Fermer">${I.x}</button>`})}
@@ -2231,7 +2294,7 @@ function viewMatch() {
       <div class="mcol">${REL.left.map(l => { const k = colorOf(l), ok = REL.checked && REL.pairs[l] === l;
         return `<button class="mt left ${REL.sel === l ? 'sel' : ''} ${k >= 0 ? 'pr' + k : ''} ${REL.checked ? (ok ? 'ok' : 'ko') : ''}" data-act="matchL" data-id="${l}" ${REL.checked ? 'disabled' : ''}>${esc(memoTitle(get(l)))}</button>`; }).join('')}</div>
       <div class="mcol">${REL.right.map(r => { const l = leftOf(r), k = l ? colorOf(l) : -1;
-        return `<button class="mt right ${k >= 0 ? 'pr' + k : ''}" data-act="matchR" data-id="${r}" ${REL.checked ? 'disabled' : ''}>${REL.kind === 'formula' ? fmtFormula(get(r).formula) : esc(memoBody(get(r)))}${REL.checked && REL.pairs[r] !== r ? `<small>→ ${esc(memoTitle(get(r)))}</small>` : ''}</button>`; }).join('')}</div>
+        return `<button class="mt right ${k >= 0 ? 'pr' + k : ''}" data-act="matchR" data-id="${r}" ${REL.checked ? 'disabled' : ''}>${REL.kind === 'formula' ? fmtFormula(txt(r)) : esc(txt(r))}${REL.checked && REL.pairs[r] !== r ? `<small>→ ${esc(memoTitle(get(r)))}</small>` : ''}</button>`; }).join('')}</div>
     </div>
     ${REL.checked ? `<div class="gains"><span class="xpg">+${REL.xp} XP</span></div><div class="row"><button class="btn" data-act="matchQuit">Terminer</button><button class="btn primary" data-act="matchGame" data-id="${REL.sid}" data-again="1">Rejouer</button></div>`
       : `<button class="btn primary big block" data-act="matchCheck" ${paired.length === REL.left.length ? '' : 'disabled'}>${I.check}Vérifier</button>`}
@@ -7193,6 +7256,9 @@ ACT.demo = () => {
    restées ouvertes voient qu'une version plus récente est en ligne (Upd lit ce numéro dans index.html, garder la forme « {v: N, »).
    Phrases courtes, pour l'élève : ce qui change pour lui, pas la technique. */
 const NEWS = [
+  {v: 39, d: '2026-12-29', list: [
+    ['🔗', 'Jeux « relier » : il n’y a plus qu’une seule bonne réponse possible, et la définition ne contient plus le mot à trouver (il est remplacé par « … » jusqu’à la correction).'],
+    ['⏳', 'Jeu des dates : deux dates qui se chevauchent, comme 1914-1918 et 1916, ne tombent plus dans la même partie, et les siècles sont mieux classés.']]},
   {v: 38, d: '2026-12-29', list: [
     ['🔍', 'Dès la transcription, l’appli te montre les passages de ton cours qui semblent faux (une date, un calcul…). Tu choisis de corriger ta page ou de la garder, avant de faire l’essentiel et les fiches.'],
     ['📷', 'Les pages déjà transcrites ne changent pas. Pour les vérifier aussi, ouvre la page, puis « Retranscrire cette page ».']]},
