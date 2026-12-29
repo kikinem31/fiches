@@ -6155,9 +6155,24 @@ document.addEventListener('click', e => {
    envoyé à Gemini, qui écoute vraiment les sons et donne des conseils précis (offre gratuite de Google, comme la voix).
    Rien n'est gardé : ni enregistrement, ni score (seulement l'XP gagnée). */
 const PRON_N = 6;
-var PRON = null, PREC = null;
+var PRON = null, PREC = null, PRECO = null;
 const NUMW = {en: 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty', es: 'cero uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince dieciseis diecisiete dieciocho diecinueve veinte', de: 'null eins zwei drei vier funf sechs sieben acht neun zehn elf zwolf dreizehn vierzehn funfzehn sechzehn siebzehn achtzehn neunzehn zwanzig', it: 'zero uno due tre quattro cinque sei sette otto nove dieci undici dodici tredici quattordici quindici sedici diciassette diciotto diciannove venti', pt: 'zero um dois tres quatro cinco seis sete oito nove dez onze doze treze catorze quinze dezasseis dezassete dezoito dezanove vinte'};
 const NUMI = Object.fromEntries(Object.entries(NUMW).map(([k, v]) => [k, Object.fromEntries(v.split(' ').map((w, i) => [w, String(i)]))]));
+const NUMR = {es: [], en: []};   // 31 → « treinta y uno » : les chiffres entendus redeviennent des mots
+// Nombres jusqu'à 100 en espagnol et en anglais (le téléphone écrit souvent « 25 » pour « veinticinco ») : sans accents, comme pnorm
+(() => {
+  const es = NUMI.es, en = NUMI.en, esT = ['', '', 'veinti', 'treinta', 'cuarenta', 'cincuenta', 'sesenta', 'setenta', 'ochenta', 'noventa'], enT = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+  const esU = NUMW.es.split(' '), enU = NUMW.en.split(' ');
+  for (let n = 21; n < 100; n++) {
+    const t = Math.floor(n / 10), u = n % 10;
+    es[t === 2 ? (u ? esT[2] + (u === 1 ? 'uno' : esU[u]) : 'veinte') : u ? esT[t] + 'y' + esU[u] : esT[t]] = String(n);
+    NUMR.es[n] = t === 2 ? (u ? esT[2] + (u === 1 ? 'uno' : esU[u]) : 'veinte') : u ? esT[t] + ' y ' + esU[u] : esT[t];
+    NUMR.en[n] = u ? enT[t] + ' ' + enU[u] : enT[t];
+    en[u ? enT[t] + enU[u] : enT[t]] = String(n);
+  }
+  es.cien = es.ciento = '100'; en.hundred = '100'; NUMR.es[100] = 'cien'; NUMR.en[100] = 'one hundred';
+  esU.forEach((w, i) => NUMR.es[i] = w); enU.forEach((w, i) => NUMR.en[i] = w);
+})();
 // Forme comparée d'un mot : minuscules, sans accents ni apostrophes ni ponctuation (marche aussi pour le russe, l'arabe…)
 const pnorm = x => String(x).toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/ß/g, 'ss').replace(/[’'`´]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const noSpaceLang = lang => /^(zh|ja)/.test(lang);
@@ -6170,7 +6185,8 @@ function pronTokens(text, lang) {
 const enLong = t => t.replace(/[’]/g, "'").replace(/\bcan't\b/gi, 'cannot').replace(/\bwon't\b/gi, 'will not').replace(/\bshan't\b/gi, 'shall not').replace(/n't\b/gi, ' not')
   .replace(/'re\b/gi, ' are').replace(/\bI'm\b/gi, 'I am').replace(/'ll\b/gi, ' will').replace(/'ve\b/gi, ' have').replace(/\blet's\b/gi, 'let us')
   .replace(/\b(it|that|what|he|she|there|here|who|where|how)'s\b/gi, '$1 is');
-const pronHeard = (txt, lang) => noSpaceLang(lang) ? [...pnorm(txt).replace(/ /g, '')] : pnorm(lang.startsWith('en') ? enLong(String(txt)) : txt).split(' ').filter(Boolean);
+const pronHeard = (txt, lang) => noSpaceLang(lang) ? [...pnorm(txt).replace(/ /g, '')] : pnorm(lang.startsWith('en') ? enLong(String(txt)) : txt).split(' ').filter(Boolean)
+  .flatMap(w => /^\d+$/.test(w) && NUMR[lang.slice(0, 2)]?.[+w] && +w > 20 ? NUMR[lang.slice(0, 2)][+w].split(' ') : [w]);
 // 2 = même mot, 1 = mot proche (un son de travers), 0 = autre chose
 function pronEq(a, b, l2) {
   if (a === b) return 2;
@@ -6205,6 +6221,30 @@ function pronEval(text, alts, lang) {
   }
   return best;
 }
+/* Une réponse de fiche → la phrase à dire. Les fiches mélangent souvent français et langue étudiée
+   (« Me llamo Ana. (ou : Soy Ana.) », « Comme « é » : aprende », « Écris en espagnol : … ») : on enlève les
+   parenthèses, on garde la partie après « : » quand ce qui précède est en français, et on écarte ce qui reste français. */
+const FR_ONLY = new Set('le les des est et dans avec sur au aux ils elle elles nous vous je mon mes ses leur cette sont comme presque devant ou quoi pour une pas mais aussi avant apres entre toujours quand chaque mots mot phrase verbe exemple definis enonce ecris cite donne traduis conjugue complete devient signifie veut dire prononce'.split(' '));
+const FR_KEEP = {it: ['le', 'ne', 'e'], de: ['so'], en: [], es: [], pt: ['e']};
+function looksFr(t, lang) {
+  if (/[«»]|[èêàçùâîôœëûï]/i.test(t) || /\b(qu|l|d|c|j|n|s)['’]\p{L}/iu.test(t)) return true;
+  const keep = new Set([...(FR_KEEP[lang.slice(0, 2)] || []), ...(WSET[lang.slice(0, 2)] || [])]);
+  return pnorm(t).split(' ').some(w => FR_ONLY.has(w) && !keep.has(w));
+}
+function pronClean(text, lang) {
+  let t = String(text).replace(/\s*\([^)]*\)/g, '').replace(/\s*\[[^\]]*\]/g, '').trim();
+  const parts = t.split(/\s+:\s+|\s*:\s+(?=\p{Lu}|[¿¡])/u);
+  if (parts.length === 2 && looksFr(parts[0], lang)) t = parts[1].trim();
+  else if (parts.length > 2) return '';
+  t = t.replace(/^[\s,;/–-]+|[\s,;/–-]+$/g, '').replace(/\s*\.$/, '').trim();
+  return !t || looksFr(t, lang) ? '' : t;
+}
+// Traduction affichée : « Comment dit-on « Je m'appelle Ana » en espagnol ? » → « Je m'appelle Ana »
+function pronTr(q) {
+  const g = [...String(q).matchAll(/«\s*([^»]+?)\s*»/g)].map(m => m[1]);
+  if (g.length && /^\s*comment\s+(dit|demande|demandes|dire)/i.test(q)) return g.join(' · ');
+  return q;
+}
 // Phrases à prononcer : le côté des fiches écrit dans la langue étudiée (traduction : l'autre côté, s'il est en français)
 function pronItems(tids, lang, max = Infinity) {
   const out = [], seen = new Set();
@@ -6215,10 +6255,10 @@ function pronItems(tids, lang, max = Infinity) {
     if (!sides.length) continue;
     // les deux côtés semblent dans la langue (un mot français sans accent, « penser ») : celui qui a le moins l'air français, sinon la réponse
     const side = sides.length > 1 ? (frScore(qa.q, lang) < frScore(qa.a, lang) ? 'q' : 'a') : sides[0], other = side === 'q' ? 'a' : 'q';
-    const text = speakable(qa[side], lang).replace(/\s*\.$/, '').trim(), k = pnorm(text);
+    const text = pronClean(speakable(qa[side], lang), lang), k = pnorm(text);
     if (!k || seen.has(k) || !/\p{L}/u.test(text) || text.length > 160 || (noSpaceLang(lang) ? k.length > 40 : k.split(' ').length > 25)) continue;
     seen.add(k);
-    const tr = (L[other] === 'fr-FR' || sides.length > 1) && qa[other] ? speakable(qa[other], 'fr-FR') : '';
+    const tr = (L[other] === 'fr-FR' || sides.length > 1) && qa[other] ? speakable(pronTr(qa[other]), 'fr-FR') : '';
     out.push({text, tr: tr.length > 140 ? tr.slice(0, 138) + '…' : tr, cid: c.id});
     if (out.length >= max) return out;
   }
@@ -6257,7 +6297,8 @@ function viewPron() {
   const it = p.items[p.i], r = it.last, toks = pronTokens(it.text, p.lang), listening = PREC && PREC.it === it;
   const words = toks.map((t, i) => t.k ? `<button class="pw ${r ? pronCls(r.marks[i]?.v) : ''}" data-act="pronWord" data-w="${esc(t.t)}">${esc(t.t)}</button>` : esc(t.t)).join('');
   const bad = r ? toks.map((t, i) => [t, r.marks[i]]).filter(([, m]) => m && m.v < 2) : [];
-  const ai = it.ai;
+  const ai = it.ai, recording = PRECO && PRECO.it === it;
+  const recRow = window.MediaRecorder && navigator.mediaDevices?.getUserMedia ? `<div class="row exorow"><button class="btn ${recording ? 'micbig on' : ''}" data-act="pronRec">${recording ? '⏹ Arrêter' : '🎙️ M’enregistrer'}</button>${it.rec && !recording ? `<button class="btn" data-act="pronMine">▶ Ma voix</button>` : ''}${pronKey() && it.rec && !recording ? `<button class="btn" data-act="pronAI" ${it.aiBusy ? 'disabled' : ''}>✨ Avis Gemini</button>` : ''}</div>${it.aiBusy ? `<p class="muted">✨ Gemini écoute ta voix… (10 à 20 s)</p>` : ''}` : '';
   app.innerHTML = head(` · ${p.i + 1}/${p.items.length}`, `
     <div class="exodots">${p.items.map((x, k) => `<i class="${x.best !== null && k !== p.i ? (x.best >= 85 ? 'ok' : x.best >= 50 ? 'mid' : 'ko') : k === p.i ? 'cur' : ''}"></i>`).join('')}</div>
     <div class="panel exq pronq">
@@ -6270,24 +6311,39 @@ function viewPron() {
       ${r ? `<div class="exoverd ${r.score >= 85 ? 'ok' : r.score >= 50 ? 'mid' : 'ko'}">${r.score >= 85 ? '🎉' : r.score >= 50 ? '🟡' : '❌'} ${r.score} % des mots compris${it.best > r.score ? ` <small>(meilleur essai : ${it.best} %)</small>` : ''}</div>
         <p class="pronheard">Le téléphone a compris : « ${esc(r.heard)} »</p>
         ${bad.length ? `<ul class="pronbad">${bad.map(([t, m]) => `<li><button class="pw ${pronCls(m.v)}" data-act="pronWord" data-w="${esc(t.t)}">${esc(t.t)}</button> ${m.v ? `: compris « ${esc(m.h)} »` : ': pas compris'}</li>`).join('')}</ul>` : ''}
-        ${it.rec || pronKey() ? `<div class="row exorow">${it.rec ? `<button class="btn" data-act="pronMine">▶ Ma voix</button>` : ''}${pronKey() && it.rec ? `<button class="btn" data-act="pronAI" ${it.aiBusy ? 'disabled' : ''}>✨ Conseils de Gemini</button>` : ''}</div>` : ''}
-        ${it.aiBusy ? `<p class="muted">✨ Gemini écoute ta voix… (10 à 20 s)</p>` : ''}
+        ${recRow}
         ${ai ? `<div class="pronai"><div class="exh"><span>✨ Gemini</span><span>${ai.score}/100</span></div>
           ${ai.heard ? `<p class="pronheard">A entendu : « ${esc(ai.heard)} »</p>` : ''}
           ${(ai.words || []).filter(w => w.st !== 'ok' && w.tip).map(w => `<p><button class="pw ${w.st === 'mid' ? 'mid' : 'ko'}" data-act="pronWord" data-w="${esc(w.word)}">${esc(w.word)}</button> : ${esc(w.tip)}</p>`).join('')}
           ${ai.tip ? `<div class="exohint">💡 ${esc(ai.tip)}</div>` : ''}</div>` : ''}
         <p class="hint">Le téléphone dit ce qu’il a compris, il ne note pas l’accent : un mot vert est compréhensible, pas forcément parfait.${!pronKey() ? ' Avec une clé Gemini gratuite (Paramètres › Voix de lecture), Gemini peut écouter ta voix et te dire quels sons corriger.' : ''}</p>`
-      : `<p class="hint">Écoute le modèle, puis touche le micro et dis la phrase. Touche un mot pour l’entendre seul.</p>`}
+      : `${p.deaf ? `<div class="exohint">🎤 Le téléphone ne t’entend pas ? Vérifie que Chrome a le droit d’utiliser le micro (Paramètres du téléphone › Applications › Chrome › Autorisations › Micro), que l’appli Google est activée, et que tu es connecté à Internet. Parle juste après avoir touché le micro.</div>` : `<p class="hint">Écoute le modèle, puis touche le micro et dis la phrase. Touche un mot pour l’entendre seul.</p>`}${recRow}`}
     </div>
     <button class="btn ${r ? 'primary' : 'ghost'} big block" data-act="pronNext">${p.i + 1 < p.items.length ? (r ? 'Phrase suivante' : 'Passer') : 'Voir le résultat'} ${I.next}</button>`);
 }
 const pronRedraw = () => { const y = scrollY; viewPron(); scrollTo(0, y); };
-ACT.pronHear = ({slow}) => { const p = PRON, it = p?.items[p.i]; if (!it || PREC) return; speakSeq([[it.text, p.lang]], p.lang, slow ? .65 : 1); };
-ACT.pronWord = ({w}) => { if (!PRON || PREC) return; speakSeq([[w, PRON.lang]], PRON.lang, .8); };
+ACT.pronHear = ({slow}) => { const p = PRON, it = p?.items[p.i]; if (!it || PREC || PRECO) return; speakSeq([[it.text, p.lang]], p.lang, slow ? .65 : 1); };
+ACT.pronWord = ({w}) => { if (!PRON || PREC || PRECO) return; speakSeq([[w, PRON.lang]], PRON.lang, .8); };
 ACT.pronMine = () => {
   const it = PRON?.items[PRON.i]; if (!it?.rec) return;
   ttsStop(); const a = new Audio(URL.createObjectURL(it.rec)); TTSA.audio = a;
   a.onended = () => URL.revokeObjectURL(a.src); a.play().catch(() => toast('Impossible de relire l’enregistrement'));
+};
+// Enregistrement à part (pour se réécouter et pour Gemini) : toucher pour commencer, toucher à nouveau pour arrêter (30 s au plus)
+ACT.pronRec = async () => {
+  const p = PRON, it = p?.items[p.i]; if (!it) return;
+  if (PRECO) { const o = PRECO; PRECO = null; const blob = await pronRecStop(o); if (blob && blob.size > 2000 && PRON === p) { it.rec = blob; it.ai = null; } else toast('Enregistrement trop court'); return pronRedraw(); }
+  if (PREC) pronStop();
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return toast('Ce navigateur ne sait pas enregistrer la voix');
+  ttsStop();
+  const o = PRECO = {it, chunks: []};
+  try {
+    o.stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}});
+    if (PRECO !== o) { o.stream.getTracks().forEach(t => t.stop()); return; }
+    o.mr = new MediaRecorder(o.stream); o.mr.ondataavailable = e => { if (e.data?.size) o.chunks.push(e.data); }; o.mr.start();
+  } catch (e) { if (PRECO === o) PRECO = null; o.stream?.getTracks().forEach(t => t.stop()); pronRedraw(); return toast(/NotAllowed/.test(e?.name) ? 'Autorise le micro pour cette appli dans les réglages' : 'Impossible d’enregistrer'); }
+  setTimeout(() => { if (PRECO === o) ACT.pronRec(); }, 30000);
+  pronRedraw();
 };
 // Fin de l'enregistrement : le son enregistré (ou null)
 function pronRecStop(cur) {
@@ -6297,25 +6353,21 @@ function pronRecStop(cur) {
     mr.onstop = done; try { mr.stop(); } catch (e) { done(); }
   });
 }
-function pronStop() { const c = PREC; if (!c) return; PREC = null; try { c.r?.abort(); } catch (e) {} pronRecStop(c); }
-const PRON_NOREC = 'mes-fiches-pron-sans-enreg';
-// Micro : on enregistre la voix (pour la réécouter et pour Gemini) pendant que le téléphone écoute ; toucher à nouveau = fini
-ACT.pronMic = async () => {
+function pronStop() {
+  const c = PREC; if (c) { PREC = null; try { c.r?.abort(); } catch (e) {} }
+  const o = PRECO; if (o) { PRECO = null; pronRecStop(o); }
+}
+/* Micro : le téléphone écoute (reconnaissance vocale seule). On n'enregistre plus la voix en même temps :
+   sur beaucoup d'Android (Samsung Galaxy S21 par exemple), le micro pris par l'enregistrement laisse la
+   reconnaissance sourde. Pour se réécouter ou demander l'avis de Gemini, il y a un enregistrement à part. */
+ACT.pronMic = () => {
   const p = PRON, it = p?.items[p.i]; if (!it) return;
-  if (PREC) { const c = PREC; if (c.r) { try { c.r.stop(); } catch (e) { pronEnd(c); } } return; }
+  if (PREC) { const c = PREC; try { c.r.stop(); } catch (e) { pronEnd(c); } return; }
   if (!SR) return toast('La reconnaissance vocale n’est pas disponible sur ce navigateur');
+  if (PRECO) { const o = PRECO; PRECO = null; pronRecStop(o); }
   ttsStop(); stopListening(); dictStop();
-  const cur = PREC = {it, chunks: [], alts: [], t0: Date.now()};
-  pronRedraw();
-  let norec = false; try { norec = localStorage.getItem(PRON_NOREC) === '1'; } catch (e) {}
-  if (!norec && !p.norec && navigator.mediaDevices?.getUserMedia && window.MediaRecorder) {
-    try {
-      cur.stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}});
-      cur.mr = new MediaRecorder(cur.stream); cur.mr.ondataavailable = e => { if (e.data?.size) cur.chunks.push(e.data); }; cur.mr.start();
-    } catch (e) { cur.stream?.getTracks().forEach(t => t.stop()); cur.stream = cur.mr = null; if (/NotAllowed/.test(e?.name)) { PREC = null; pronRedraw(); return toast('Autorise le micro pour cette appli dans les réglages'); } }
-  }
-  if (PREC !== cur) { pronRecStop(cur); return; }
-  const r = cur.r = new SR(); r.lang = p.lang; r.interimResults = true; r.maxAlternatives = 5; r.continuous = false;
+  const cur = PREC = {it, alts: [], t0: Date.now()};
+  const r = cur.r = new SR(); r.lang = p.lang; r.interimResults = true; r.maxAlternatives = 3; r.continuous = false;
   r.onresult = ev => {
     const res = [...ev.results], n = Math.max(1, ...res.map(x => x.length));
     cur.alts = Array.from({length: n}, (_, k) => res.map(x => x[Math.min(k, x.length - 1)]?.transcript || '').join(' ').replace(/\s+/g, ' ').trim());
@@ -6323,28 +6375,27 @@ ACT.pronMic = async () => {
   };
   r.onerror = ev => { cur.err = ev.error; };
   r.onend = () => pronEnd(cur);
-  try { r.start(); } catch (e) { cur.err = 'start'; pronEnd(cur); }
+  try { r.start(); } catch (e) { cur.err = 'start'; pronEnd(cur); return; }
+  pronRedraw();
 };
 async function pronEnd(cur) {
   if (PREC !== cur) return; PREC = null;
-  const blob = await pronRecStop(cur), p = PRON, it = p?.items[p.i];
+  const p = PRON, it = p?.items[p.i];
   if (!it || it !== cur.it || location.hash !== '#/pron') return;
   if (!cur.alts.some(Boolean)) {
     const e = cur.err;
     if (e === 'not-allowed' || e === 'service-not-allowed') toast('Autorise le micro pour cette appli dans les réglages');
     else if (e === 'network') toast('L’écoute a besoin d’Internet');
     else if (e === 'language-not-supported') toast('Ce téléphone ne sait pas écouter cette langue');
-    else if (cur.mr && (e === 'audio-capture' || (e === 'no-speech' && ++p.ns >= 2))) {
-      // Certains téléphones ne savent pas enregistrer et écouter en même temps : on continue sans garder la voix
-      p.norec = true; if (e === 'audio-capture') try { localStorage.setItem(PRON_NOREC, '1'); } catch (x) {}
-      toast('Ton téléphone n’arrive pas à enregistrer et écouter à la fois : réessaie, ta voix ne sera plus enregistrée');
-    } else toast(e === 'no-speech' || !e ? 'Je n’ai rien entendu : touche le micro et parle tout de suite' : 'Le micro n’a pas marché, réessaie');
+    else if (e === 'audio-capture') toast('Le micro est pris par une autre appli : ferme-la et réessaie');
+    else if (++p.ns >= 2) { p.deaf = true; toast('Je ne t’entends toujours pas : regarde les conseils sous le micro'); }
+    else toast('Je n’ai rien entendu : touche le micro et parle tout de suite');
     return pronRedraw();
   }
   p.ns = 0; it.tries++;
   // seulement la proposition la plus sûre du téléphone : les autres rendraient la note trop indulgente
   const r = pronEval(it.text, cur.alts.slice(0, 1), p.lang); if (!r) return pronRedraw();
-  it.last = r; it.ai = null; it.rec = blob && blob.size > 2000 ? blob : null;
+  p.deaf = false; it.last = r;
   if (it.best === null || r.score >= it.best) { it.best = r.score; it.bad = pronTokens(it.text, p.lang).filter((t, i) => r.marks[i] && r.marks[i].v < 2).map(t => t.t.replace(/[^\p{L}\p{N}'’-]/gu, '')).filter(Boolean); }
   pronRedraw();
 }
@@ -7348,6 +7399,9 @@ ACT.demo = () => {
    restées ouvertes voient qu'une version plus récente est en ligne (Upd lit ce numéro dans index.html, garder la forme « {v: N, »).
    Phrases courtes, pour l'élève : ce qui change pour lui, pas la technique. */
 const NEWS = [
+  {v: 42, d: '2026-12-29', list: [
+    ['🗣️', 'Prononciation : le micro marche maintenant sur les téléphones qui n’entendaient rien (Samsung notamment). Pour te réécouter ou demander l’avis de Gemini, touche « 🎙️ M’enregistrer ».'],
+    ['🇪🇸', 'Les phrases à dire sont mieux choisies : plus de morceaux en français ni de « (ou : …) », et la traduction est plus courte. Les nombres dits en chiffres sont reconnus jusqu’à 100.']]},
   {v: 41, d: '2026-12-29', list: [
     ['🧹', 'Page de cours remplacée ou retirée : au prochain « Fiches », ses anciennes fiches sont comparées au cours actuel. Celles qui disent autre chose ou font doublon te sont proposées à la suppression.'],
     ['🔍', 'Les erreurs du cours (dates, pays, qui a fait quoi) sont cherchées une par une, et les phrases mal lues sont relues avant de t’être montrées.']]},
