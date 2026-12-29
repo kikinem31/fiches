@@ -475,6 +475,10 @@ button.week{border:0;background:none;color:inherit;padding:0;font:inherit;cursor
 .gap{display:inline-flex;align-items:center;gap:4px;vertical-align:middle;border:2px dashed #F0435F;background:#FFF0F2;border-radius:8px;padding:2px 6px;margin:0 2px;cursor:pointer;font:inherit;color:#C2185B;font-weight:800;max-width:100%}
 .gap canvas{height:1.5em;width:auto;max-width:9em;border-radius:4px;display:block}
 .gapinfo{background:#FFF0F2;color:#9C1B3A;border-radius:12px;padding:10px 12px;font-weight:700;font-size:.9rem;margin-bottom:12px}
+.dbt{background:#FFF8E6;color:#3d2f0a;border:2px solid #FFC94D;border-radius:14px;padding:12px 14px;margin-bottom:12px;font-size:.95rem}
+.dbt>b{display:block;margin-bottom:4px}.txview .dbt p{margin:0 0 8px}.dbt .dcrop canvas{max-width:100%;max-height:150px;display:block;margin:0 auto 8px;border-radius:8px;border:1px solid #ecd9a4}
+.dbt .dq span{display:block;font-size:.78rem;font-weight:800;color:#7a5b10}.dbt .dq.ok{font-weight:800;color:#1B6B33}.dbt .dq.ok span{color:#1B6B33}
+.dbt small{display:block;color:#6b5a2c;margin-bottom:10px}.dbt .btn:not(.primary){background:#fff;color:#3d2f0a}
 .gapimg canvas{max-width:100%;height:auto;border-radius:10px;border:1px solid var(--line);display:block;margin:0 auto}
 .txview.editing{outline:none;box-shadow:inset 0 0 0 3px #6C4DFF55;border-radius:12px}
 .txview.editing:empty::before{content:"Tape le texte de la page…";color:#999}
@@ -3318,9 +3322,10 @@ function stepsPanel(t) {
   // Pages ajoutées ou corrigées depuis les dernières fiches (une leçon d'avant ce suivi n'est pas dite « à compléter »)
   const seen = pagesDone(t), fresh = n && seen.size ? ph.filter(p => p.tx && !seen.has(pageSig(p))).length : 0, stale = essStale(t);
   const inEss = stale ? new Set(essParts(t.essentiel.sig).ph.split(',')) : null, essNew = stale ? ph.filter(p => p.tx && !inEss.has(pageSig(p))).length : 0;
+  const nd = todo > 0 ? 0 : doubtCount(t);  // erreurs du cours à régler avant l'essentiel et les fiches
   const steps = [
-    {ok: ph.length && !rest, can: todo > 0, ti: 'Photos et transcription', act: 'txAll', big: `✨ Transcrire ${ntx ? (todo > 1 ? `les ${todo} pages restantes` : 'la page restante') : todo > 1 ? `les ${todo} pages` : 'la page'}`,
-      su: busy ? `✨ Transcription en cours… (${plural(busy, 'page', 'pages')})` : !ph.length ? 'Pas de photo du cours dans cette leçon' : rest ? `${ntx} sur ${plural(ph.length, 'page transcrite', 'pages transcrites')}` : plural(ph.length, 'page transcrite', 'pages transcrites')},
+    {ok: ph.length && !rest && !nd, can: todo > 0 || nd, ti: 'Photos et transcription', act: nd ? 'doubts' : 'txAll', big: nd ? `🔍 Vérifier ${plural(nd, 'passage', 'passages')} du cours` : `✨ Transcrire ${ntx ? (todo > 1 ? `les ${todo} pages restantes` : 'la page restante') : todo > 1 ? `les ${todo} pages` : 'la page'}`,
+      su: busy ? `✨ Transcription en cours… (${plural(busy, 'page', 'pages')})` : !ph.length ? 'Pas de photo du cours dans cette leçon' : rest ? `${ntx} sur ${plural(ph.length, 'page transcrite', 'pages transcrites')}` : plural(ph.length, 'page transcrite', 'pages transcrites') + (nd ? ' · il y a peut-être une erreur dans ton cours' : '')},
     {ok: t.essentiel && !stale, can: essOk(t), ti: 'L’essentiel', act: t.essentiel ? 'essRedo' : 'essentiel', big: t.essentiel ? '📌 Refaire l’essentiel' : '📌 Écrire l’essentiel', small: t.essentiel && !stale ? 'Refaire' : '',
       su: stale ? (essNew ? `${plural(essNew, 'page ajoutée ou modifiée', 'pages ajoutées ou modifiées')} depuis` : 'Ton cours a changé depuis') : t.essentiel ? 'Écrit le ' + fmtDate(t.essentiel.date) : 'Le résumé du cours en une page, pour bien le comprendre'},
     {ok: n && !fresh, can: ntx > 0, ti: 'Fiches', act: 'genCards', big: n ? '✨ Compléter les fiches' : '✨ Créer les fiches', small: n && !fresh ? 'Compléter' : '',
@@ -3635,9 +3640,10 @@ async function viewerAct(a) {
     art.querySelectorAll('.gap').forEach(g => { const sp = document.createElement('span'); sp.dataset.unk = g.dataset.n; if (g.dataset.st) sp.setAttribute('style', g.dataset.st); g.replaceWith(sp); });
     art.querySelectorAll('.gapinfo,.src,.txbusy').forEach(x => x.remove());
     const d = document.createElement('div'); d.appendChild(cleanTx(art.innerHTML));
-    p.tx.html = d.innerHTML.replace(/<p>(\s|<br>)*<\/p>/g, '') || '<p></p>';
+    const old = p.tx.html; p.tx.html = d.innerHTML.replace(/<p>(\s|<br>)*<\/p>/g, '') || '<p></p>';
     const left = new Set([...d.querySelectorAll('span[data-unk]')].map(x => x.dataset.unk));
     p.tx.unk = (p.tx.unk || []).filter(u => left.has(String(u.n)));
+    if (p.tx.doubts && p.tx.html !== old) { const b = txDoc(p.tx.html).body; p.tx.doubts = p.tx.doubts.filter(x => findTx(b, x.quote)); }  // passage réécrit : réglé
     p.tx.edited = Date.now(); if (p.tx.model === 'toi') p.tx.date = Date.now();
     if (p.tx.model === 'toi' && !txPlain(p.tx.html)) delete p.tx;
     VWEDIT = false; save(); toast('Texte enregistré'); return drawViewer();
@@ -3856,7 +3862,7 @@ const PIC_RULES = `Images à reconnaître (champ pictures) : les images dont le 
   · reverse : la question inverse, qui donne le nom et demande desc, quand savoir à quoi ressemble la chose est utile (couleurs d'un drapeau, aspect d'un monument) : « De quelles couleurs est le drapeau de l'Argentine ? ». Chaîne vide sinon (une œuvre, un personnage, un animal, un objet), ou si desc est vide.
   Recopie aussi les noms dans html comme le reste du texte (par exemple le tableau des noms sous les drapeaux). Si la page n'a pas d'image à reconnaître, pictures est vide.`;
 const TX_SCHEMA = {
-  type: 'object', additionalProperties: false, required: ['title', 'html', 'figures', 'unknown', 'pictures'],
+  type: 'object', additionalProperties: false, required: ['title', 'html', 'figures', 'unknown', 'pictures', 'doubts'],
   properties: {
     title: {type: 'string'},
     html: {type: 'string'},
@@ -3864,7 +3870,9 @@ const TX_SCHEMA = {
       properties: {n: {type: 'integer'}, x: {type: 'number'}, y: {type: 'number'}, w: {type: 'number'}, h: {type: 'number'}, guess: {type: 'string'}}}},
     figures: {type: 'array', items: {type: 'object', additionalProperties: false, required: ['n', 'x', 'y', 'w', 'h', 'caption', 'svg', 'labels'],
       properties: {n: {type: 'integer'}, x: {type: 'number'}, y: {type: 'number'}, w: {type: 'number'}, h: {type: 'number'}, caption: {type: 'string'}, svg: {type: 'string'}, labels: LABELS_SCHEMA}}},
-    pictures: PIC_SCHEMA
+    pictures: PIC_SCHEMA,
+    doubts: {type: 'array', items: {type: 'object', additionalProperties: false, required: ['quote', 'fix', 'why', 'x', 'y', 'w', 'h'],
+      properties: {quote: {type: 'string'}, fix: {type: 'string'}, why: {type: 'string'}, x: {type: 'number'}, y: {type: 'number'}, w: {type: 'number'}, h: {type: 'number'}}}}
   }
 };
 const TX_SYSTEM = `Tu transcris la photo d'une page de cours d'un élève de lycée (cahier manuscrit, manuel ou polycopié) en une page web propre, en français.
@@ -3894,6 +3902,14 @@ Si la page n'a pas de schéma, figures est vide.
 
 ${PIC_RULES}
 
+Passages à vérifier (champ doubts), une fois la page recopiée. html garde toujours ce qui est écrit sur la page, même faux : c'est l'élève qui décidera de corriger ou non.
+- Relis la page comme un professeur de la matière : refais les calculs, vérifie les dates, les unités, l'ordre des chronologies, qui a fait quoi, les équations (élément oublié), et dans un cours de langue les mots et les conjugaisons étrangers. Signale aussi deux passages de la page qui se contredisent.
+- Ne signale que les erreurs certaines, celles que tu pourrais prouver. Pas les simplifications du professeur, les arrondis, les formulations maladroites, les abréviations, l'orthographe du français, ni les phrases volontairement fausses d'un exercice (vrai ou faux, erreurs à trouver). Au moindre doute, ne signale rien : liste vide si tout est juste, c'est le cas le plus fréquent. 6 au plus, les plus importantes d'abord.
+- Avant de signaler, regarde à nouveau ce mot ou ce nombre sur la photo : si c'est toi qui l'as mal lu, mets dans fix ce que dit la photo et commence why par « Mal lu : ».
+- quote : le passage exact, copié depuis html sans les balises, en quelques mots, assez long pour n'apparaître qu'une fois dans la page. fix : ce même passage, avec seulement l'erreur corrigée. Exemple : quote « fondé en 1998 », fix « fondé en 1988 ».
+- why : une ou deux phrases simples pour l'élève, avec la preuve (le calcul refait, la bonne date). Tutoie-le.
+- x, y, w, h : cadre de la ligne concernée sur la photo, en fractions de la largeur et de la hauteur, avec une petite marge.
+
 title : le titre principal de la page s'il y en a un, sinon une chaîne vide.`;
 function blobToB64(b) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(b); }); }
 function txLevel(p) { const t = S.topics.find(x => (x.photos || []).includes(p)); return t ? ctx(t.id).y?.label : ''; }
@@ -3921,9 +3937,43 @@ async function transcribe(p, modelId) {
   const txt = r.content.filter(b => b.type === 'text').map(b => b.text).join('');
   const out = JSON.parse(txt);
   const clamp = v => Math.max(0, Math.min(1, +v || 0));
-  p.tx = {title: out.title || '', html: out.html || '', model: m.name, date: Date.now(),
+  const kept = new Set((p.tx?.doubts || []).filter(d => d.no).map(d => d.quote));
+  p.tx = {title: out.title || '', html: out.html || '', model: m.name, date: Date.now(), doubts: cleanDoubts(out.doubts, kept),
     unk: (out.unknown || []).map(u => ({n: u.n | 0, x: clamp(u.x), y: clamp(u.y), w: clamp(u.w), h: clamp(u.h), guess: String(u.guess || '').slice(0, 80)})),
     labelsV: LABELS_V, picsV: PICS_V, pics: cleanPics(out.pictures), figs: (out.figures || []).map(f => ({n: f.n, x: clamp(f.x), y: clamp(f.y), w: clamp(f.w), h: clamp(f.h), caption: f.caption || '', svg: String(f.svg || '').slice(0, 60000), labels: cleanLabels(f.labels)})).filter(f => (f.w > .02 && f.h > .02) || f.svg)};
+}
+/* Passages à vérifier : p.tx.doubts = [{quote, fix, why, x, y, w, h, no}]. L'IA les signale, le texte recopié n'est jamais changé sans l'élève.
+   Corrigé → retiré de la liste ; gardé comme sur la feuille → no: 1 (le professeur peut attendre cette version), et l'IA n'en reparle plus. */
+function cleanDoubts(list, kept = new Set()) {
+  const clamp = v => Math.max(0, Math.min(1, +v || 0)), str = (v, n) => String(v || '').trim().slice(0, n);
+  return (Array.isArray(list) ? list : []).map(d => ({quote: str(d.quote, 300), fix: str(d.fix, 300), why: str(d.why, 400), x: clamp(d.x), y: clamp(d.y), w: clamp(d.w), h: clamp(d.h)}))
+    .filter(d => d.quote && d.fix && d.why && d.quote !== d.fix).slice(0, 6).map(d => kept.has(d.quote) ? {...d, no: 1} : d);
+}
+const openDoubts = p => (p.tx?.doubts || []).filter(d => !d.no), doubtCount = t => (t.photos || []).reduce((n, p) => n + openDoubts(p).length, 0);
+// Même longueur que l'original, pour garder les positions
+const SUPS = '⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻₀₁₂₃₄₅₆₇₈₉₊₋', flatTx = s => s.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻₀-₋]/g, c => '0123456789+-'[SUPS.indexOf(c) % 12] || c).replace(/[−–‐‑]/g, '-').replace(/[’‘]/g, "'").replace(/\s/g, ' ');
+// Endroit d'un passage dans le texte d'une page, même coupé par des balises : null s'il est absent ou présent plusieurs fois
+function findTx(root, quote) {
+  const w = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT), at = []; let txt = '', n;
+  while ((n = w.nextNode())) { const v = flatTx(n.nodeValue); for (let i = 0; i < v.length; i++) if (v[i] !== ' ' || !txt.endsWith(' ')) { txt += v[i]; at.push([n, i]); } }
+  const q = flatTx(quote).replace(/ +/g, ' ').trim(), i = q ? txt.indexOf(q) : -1;
+  return i < 0 || txt.indexOf(q, i + 1) >= 0 ? null : at.slice(i, i + q.length);
+}
+const txDoc = html => new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
+// Remplace seulement les caractères qui changent : les couleurs, exposants et encadrés restent. Rend null si le passage n'est pas retrouvé
+function fixTx(html, quote, fix) {
+  const doc = txDoc(html), at = findTx(doc.body, quote); if (!at) return null;
+  const q = flatTx(quote).replace(/ +/g, ' ').trim(), raw = fix.replace(/\s+/g, ' ').trim(), f = flatTx(raw);
+  let a = 0, z = 0; while (a < q.length && a < f.length && q[a] === f[a]) a++;
+  while (z < q.length - a && z < f.length - a && q[q.length - 1 - z] === f[f.length - 1 - z]) z++;
+  const cut = at.slice(a, q.length - z), small = x => x.parentNode.closest('sup,sub');
+  let [n, i] = cut[0] || (a && !(small(at[a - 1][0]) && at[a]) ? [at[a - 1][0], at[a - 1][1] + 1] : at[a]);
+  if (!cut.length && small(n)) { n = small(n).insertAdjacentElement(i ? 'afterend' : 'beforebegin', doc.createElement('span')).appendChild(doc.createTextNode('')); i = 0; }  // un ajout ne va pas dans un exposant
+  const put = (small(n) ? f : raw).slice(a, f.length - z), del = new Map();
+  for (const [x, k] of cut) { if (!del.has(x)) del.set(x, new Set()); del.get(x).add(k); }
+  if (!del.has(n)) del.set(n, new Set());
+  for (const [x, ks] of del) x.nodeValue = [...Array(x.nodeValue.length + 1).keys()].map(k => (x === n && k === i ? put : '') + (ks.has(k) ? '' : x.nodeValue[k] || '')).join('');
+  return doc.body.innerHTML;
 }
 const PICS_V = 1;
 function cleanPics(list) {
@@ -4155,7 +4205,8 @@ async function runTx() {
     if (VW && VW.topicId === topicId && byId(S.topics, topicId)?.photos?.[VW.i]?.id === id) drawViewer();
   }
   AI.running = false;
-  if (fail || done) toast(fail ? fail : `✨ ${plural(done, 'page transcrite', 'pages transcrites')}`);
+  const nd = [...touched].reduce((n, i) => { const t = byId(S.topics, i); return n + (t ? doubtCount(t) : 0); }, 0);
+  if (fail || done) toast(fail ? fail : `✨ ${plural(done, 'page transcrite', 'pages transcrites')}${nd ? ` · 🔍 ${plural(nd, 'passage', 'passages')} à vérifier` : ''}`);
   if (/^#\/t\//.test(location.hash) && !VW) render();
   if (!fail && done) for (const tid of touched) { const t = byId(S.topics, tid); if (t && (t.photos || []).every(p => p.tx)) checkGaps(tid, true); }
 }
@@ -4320,6 +4371,15 @@ async function drawTxView(box, p, edit) {
   });
   const nGap = art.querySelectorAll('.gap').length;
   if (nGap && !edit) art.prepend(Object.assign(document.createElement('div'), {className: 'gapinfo', textContent: `✏️ ${plural(nGap, 'mot n’a pas pu être lu', 'mots n’ont pas pu être lus')} : touche les cases avec un « ? » pour les compléter.`}));
+  if (!edit) openDoubts(p).reverse().forEach(d => {
+    const e = document.createElement('div'), n = p.tx.doubts.indexOf(d); e.className = 'dbt';
+    e.innerHTML = `<b>🔍 À vérifier</b><p>${esc(d.why)}</p><div class="dcrop"></div>
+      <p class="dq"><span>Ta page dit</span> ${esc(d.quote)}</p><p class="dq ok"><span>Ce serait</span> ${esc(d.fix)}</p>
+      <small>L’IA peut se tromper. En cas de doute, demande à ton professeur.</small>
+      <div class="row"><button class="btn" data-act="dbtNo" data-n="${n}">Garder ma page</button><button class="btn primary" data-act="dbtFix" data-n="${n}">Corriger</button></div>`;
+    if (bmp && d.w > .02 && d.h > .005) { const y = Math.max(0, d.y - .015), x = Math.max(0, d.x - .03); e.querySelector('.dcrop').appendChild(cropCanvas(bmp, {x, y, w: Math.min(1 - x, d.w + .06), h: Math.min(1 - y, d.h + .03)})); }
+    art.prepend(e);
+  });
   if (!edit) art.appendChild(Object.assign(document.createElement('div'), {className: 'src', textContent: p.tx.model === 'toi' ? `Écrit à la main le ${fmtDate(p.tx.date)}` : `Transcrit par ${aiLabel(p.tx.model)} le ${fmtDate(p.tx.date)}${p.tx.edited ? ' · corrigé le ' + fmtDate(p.tx.edited) : ''} · vérifie avec la photo en cas de doute`}));
   box.innerHTML = ''; box.style.background = '#fff';
   if (window.innerWidth >= 1100) {
@@ -4339,6 +4399,26 @@ function cropCanvas(bmp, f, maxH) {
   const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(sw * k)); cv.height = Math.max(1, Math.round(sh * k));
   cv.getContext('2d').drawImage(bmp, sx, sy, sw, sh, 0, 0, cv.width, cv.height); return cv;
 }
+// Passage signalé : l'élève corrige sa page ou la garde. On passe ensuite à la page suivante qui en a un
+function dbtNext(t, msg) {
+  save(); const p = t.photos[VW.i];
+  if (!openDoubts(p).length) { const i = t.photos.findIndex(x => openDoubts(x).length); if (i >= 0) { VW.i = i; msg += ` · suite page ${i + 1}`; } }
+  toast(msg); drawViewer();
+}
+ACT.dbtFix = ({n}) => {
+  if (!VW || VWEDIT) return;
+  const t = byId(S.topics, VW.topicId), p = t.photos[VW.i], d = p.tx.doubts?.[n]; if (!d) return;
+  const html = fixTx(p.tx.html, d.quote, d.fix);
+  if (html === null) { VWEDIT = true; toast(`Corrige le passage dans le texte : ${d.fix}`); return drawViewer(); }
+  p.tx.html = html; p.tx.edited = Date.now(); p.tx.doubts = p.tx.doubts.filter(x => x !== d);
+  dbtNext(t, '✅ Page corrigée. Corrige aussi ton cahier');
+};
+ACT.dbtNo = ({n}) => {
+  if (!VW || VWEDIT) return;
+  const t = byId(S.topics, VW.topicId), d = t.photos[VW.i].tx.doubts?.[n]; if (!d) return;
+  d.no = 1; dbtNext(t, 'Page gardée telle quelle');
+};
+ACT.doubts = ({id}) => { const i = (byId(S.topics, id)?.photos || []).findIndex(p => openDoubts(p).length); if (i >= 0) { VWMODE = 'text'; openViewer(id, i); } };
 // Compléter un mot illisible
 ACT.gapFix = async ({n}) => {
   if (!VW || VWEDIT) return;
@@ -6283,11 +6363,12 @@ ACT.evalStudy = ({id}) => {
 };
 // Texte du cours pour l'IA : pages transcrites dans l'ordre, avec un repère à la place des pages manquantes
 const GAP_MARK = n => `[PAGES MANQUANTES : ${n} page${n > 1 ? 's' : ''} du cours que l'élève n'a pas encore (absent ce jour-là)]`;
+const keptMark = p => (p.tx.doubts || []).filter(d => d.no).map(d => `\n[Passage déjà vérifié par l'élève, qui garde la version de sa feuille ; ne le signale plus : « ${d.quote} »]`).join('');
 function courseFor(t, head = i => `--- Page ${i + 1} ---`) {
   const out = [], gaps = t.gaps || [], ph = t.photos || [];
   const gapAt = after => gaps.filter(g => (after === null ? !g.after || !ph.some(p => p.id === g.after) : g.after === after)).forEach(g => out.push(GAP_MARK(g.n)));
   let i = 0; gapAt(null);
-  for (const p of ph) { if (p.tx) out.push(`${head(i++)}${isObjPage(p) ? OBJ_MARK : ''}\n${txToText(p)}`); gapAt(p.id); }
+  for (const p of ph) { if (p.tx) out.push(`${head(i++)}${isObjPage(p) ? OBJ_MARK : ''}\n${txToText(p)}${keptMark(p)}`); gapAt(p.id); }
   return i ? out.join('\n\n') : '';
 }
 const essSig = t => `${(t.photos || []).filter(p => p.tx).map(p => p.id + p.tx.date + (p.tx.edited || '')).join(',')}|${cardsOf(t.id).length}${(t.gaps || []).length ? '|g' + t.gaps.reduce((n, g) => n + g.n, 0) : ''}`;
@@ -6705,7 +6786,7 @@ const pickCard = (a, b, base) => {
   }
   return out;
 };
-const pickPhoto = (a, b) => { const ta = a.tx ? a.tx.edited || a.tx.date || 0 : 0, tb = b.tx ? b.tx.edited || b.tx.date || 0 : 0; const w = tb > ta ? b : a, o = w === a ? b : a; return {...w, driveId: w.driveId || o.driveId}; };
+const pickPhoto = (a, b) => { const ta = a.tx ? a.tx.edited || a.tx.date || 0 : 0, tb = b.tx ? b.tx.edited || b.tx.date || 0 : 0; const w = tb > ta ? b : a, o = w === a ? b : a; const no = w.tx?.doubts && o.tx?.date === w.tx.date ? new Set((o.tx.doubts || []).filter(d => d.no).map(d => d.quote)) : null; return {...w, ...(no?.size ? {tx: {...w.tx, doubts: w.tx.doubts.map(d => no.has(d.quote) ? {...d, no: 1} : d)}} : {}), driveId: w.driveId || o.driveId}; };
 const pickNewer = (a, b) => (b.done || b.created || 0) > (a.done || a.created || 0) ? b : a;
 function mergeTopics(L, B, R) {
   const strip = a => (a || []).map(t => { const {photos, ...x} = t; return x; });
@@ -7112,6 +7193,9 @@ ACT.demo = () => {
    restées ouvertes voient qu'une version plus récente est en ligne (Upd lit ce numéro dans index.html, garder la forme « {v: N, »).
    Phrases courtes, pour l'élève : ce qui change pour lui, pas la technique. */
 const NEWS = [
+  {v: 38, d: '2026-12-29', list: [
+    ['🔍', 'Dès la transcription, l’appli te montre les passages de ton cours qui semblent faux (une date, un calcul…). Tu choisis de corriger ta page ou de la garder, avant de faire l’essentiel et les fiches.'],
+    ['📷', 'Les pages déjà transcrites ne changent pas. Pour les vérifier aussi, ouvre la page, puis « Retranscrire cette page ».']]},
   {v: 37, d: '2026-12-28', list: [
     ['🔍', 'Si ton cours contient une erreur certaine (une date, un calcul…), les nouvelles fiches et L’essentiel te la signalent pour que tu demandes à ton professeur.'],
     ['📖', 'Mémo : les citations du cours sans rapport avec l’entrée sont retirées, et les entrées rangées dans la mauvaise leçon sont remises à leur place.'],
